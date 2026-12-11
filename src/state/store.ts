@@ -25,6 +25,19 @@ export interface CellMenu {
   dir: number;
 }
 
+export type ExportFormat = 'png' | 'jpg' | 'svg' | 'mp4';
+export type ExportFps = 'source' | 24 | 30 | 60;
+
+/** Export 팝오버 선택값 — 닫아도 유지된다 */
+export interface ExportOpts {
+  format: ExportFormat;
+  scale: number;
+  side: number;
+  fps: ExportFps;
+}
+
+export const DEFAULT_EXPORT: ExportOpts = { format: 'png', scale: 2, side: 1080, fps: 'source' };
+
 interface State {
   doc: Doc;
   past: Doc[];
@@ -49,6 +62,7 @@ interface State {
   thumbs: Record<string, string>;
   toast: string | null;
   busy: { label: string; progress: number } | null;
+  exp: ExportOpts;
 
   mutate: (fn: (d: Doc) => Doc, opts?: { fresh?: boolean }) => void;
   undo: () => void;
@@ -75,6 +89,7 @@ interface State {
   clearStrokes: () => void;
 
   ui: (p: Partial<UiPatch>) => void;
+  setExp: (p: Partial<ExportOpts>) => void;
   notify: (msg: string) => void;
 }
 
@@ -127,6 +142,7 @@ export const useStore = create<State>()((set, get) => ({
   thumbs: {},
   toast: null,
   busy: null,
+  exp: { ...DEFAULT_EXPORT },
 
   // 연속 드래그(550ms 이내)는 하나의 undo 스텝으로 합친다.
   mutate: (fn, opts) => {
@@ -296,6 +312,7 @@ export const useStore = create<State>()((set, get) => ({
   clearStrokes: () => get().mutate((d) => ({ ...d, pen: { ...d.pen, strokes: [] } }), { fresh: true }),
 
   ui: (p) => set(p),
+  setExp: (p) => set((s) => ({ exp: { ...s.exp, ...p } })),
   notify: (msg) => {
     set({ toast: msg });
     window.clearTimeout(toastTimer);

@@ -79,6 +79,24 @@ export function imageSize(scale: number): { w: number; h: number } {
   return { w, h };
 }
 
+export type FpsChoice = 'source' | 24 | 30 | 60;
+
+/** 소스 FPS 옵션을 실제 인코딩 FPS 로 확정한다(측정값이 없으면 30) */
+export function resolveFps(choice: FpsChoice): number {
+  if (choice !== 'source') return choice;
+  const measured = engine.srcFps;
+  if (!measured) return 30;
+  return Math.max(12, Math.min(60, Math.round(measured)));
+}
+
+/** MP4 출력 크기 — 패널 표기와 인코더가 같은 값을 쓰도록 한 곳에서 계산한다 */
+export function mp4Size(maxSide: number): { w: number; h: number } {
+  const maxTex = engine.renderer?.maxTex ?? 8192;
+  const long = Math.max(1, Math.max(engine.srcW, engine.srcH));
+  const k = Math.min(1, maxSide / long, maxTex / long);
+  return { w: even(engine.srcW * k), h: even(engine.srcH * k) };
+}
+
 export async function exportImage(format: 'png' | 'jpg', scale: number): Promise<void> {
   const st = useStore.getState();
   const { w, h } = imageSize(scale);
@@ -203,6 +221,7 @@ export interface Mp4Result {
   height: number;
   codec: string;
   hasAudio: boolean;
+  audioCodec: 'aac' | 'opus' | null;
   encodeSeconds: number;
 }
 
@@ -235,15 +254,63 @@ export function mp4Supported(): boolean {
   return typeof VideoEncoder !== 'undefined' && typeof VideoFrame !== 'undefined';
 }
 
+type AudioCodec = 'aac' | 'opus';
+
+/**
+ * isConfigSupported 는 AAC 를 지원한다고 답해도 실제 encode 에서 실패하는 브라우저가 있다(Chrome/Windows).
+ * 짧은 무음 프레임을 실제로 인코딩해 보고 쓸 수 있는 코덱만 고른다.
+ */
+async function probeAudio(codec: AudioCodec, sampleRate: number, channels: number): Promise<boolean> {
+  if (typeof AudioEncoder === 'undefined' || typeof AudioData === 'undefined') return false;
+  const cfg = { codec: codec === 'aac' ? 'mp4a.40.2' : 'opus', sampleRate, numberOfChannels: channels, bitrate: 192000 };
+  try {
+    const sup = await AudioEncoder.isConfigSupported(cfg);
+    if (!sup.supported) return false;
+    let failed = false;
+    let out = 0;
+    const enc = new AudioEncoder({
+      output: () => {
+        out++;
+      },
+      error: () => {
+        failed = true;
+      },
+    });
+    enc.configure(cfg);
+    const n = 960;
+    const ad = new AudioData({
+      format: 'f32-planar',
+      sampleRate,
+      numberOfFrames: n,
+      numberOfChannels: channels,
+      timestamp: 0,
+      data: new Float32Array(n * channels),
+    });
+    enc.encode(ad);
+    ad.close();
+    await enc.flush();
+    if (enc.state !== 'closed') enc.close();
+    return !failed && out > 0;
+  } catch {
+    return false;
+  }
+}
+
+async function pickAudioCodec(buffer: AudioBuffer): Promise<{ codec: AudioCodec; sampleRate: number; channels: number } | null> {
+  const channels = Math.min(2, buffer.numberOfChannels);
+  if (await probeAudio('aac', buffer.sampleRate, channels)) return { codec: 'aac', sampleRate: buffer.sampleRate, channels };
+  // AAC 인코딩이 없는 브라우저에서는 Opus(MP4)로 대체한다 — 대부분의 플레이어가 읽는다
+  if (await probeAudio('opus', 48000, channels)) return { codec: 'opus', sampleRate: 48000, channels };
+  return null;
+}
+
 export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
   if (!mp4Supported()) throw new Error('이 브라우저는 WebCodecs(VideoEncoder)를 지원하지 않습니다');
   const st = useStore.getState();
   const doc = st.doc;
-  const fps = opts.fps ?? 60;
+  const fps = Math.max(1, Math.round(opts.fps ?? 30));
   const total = Math.max(1, Math.round(opts.seconds * fps));
-  const k = Math.min(1, opts.maxSide / Math.max(engine.srcW, engine.srcH));
-  const W = even(engine.srcW * k);
-  const H = even(engine.srcH * k);
+  const { w: W, h: H } = mp4Size(opts.maxSide);
   const bitrate = Math.round(Math.max(4e6, Math.min(45e6, W * H * fps * 0.11)));
   const t0 = performance.now();
 
@@ -259,12 +326,8 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
 
   // 업로드한 오디오가 우선, 없으면 영상 자체의 오디오 트랙을 쓴다
   const buffer = engine.audio.buffer ?? engine.audio.videoBuffer;
-  let audioCfg: { sampleRate: number; numberOfChannels: number } | null = null;
-  if (buffer && typeof AudioEncoder !== 'undefined') {
-    const cfg = { codec: 'mp4a.40.2', sampleRate: buffer.sampleRate, numberOfChannels: Math.min(2, buffer.numberOfChannels), bitrate: 192000 };
-    const sup = await AudioEncoder.isConfigSupported(cfg);
-    if (sup.supported) audioCfg = { sampleRate: cfg.sampleRate, numberOfChannels: cfg.numberOfChannels };
-  }
+  const audioCfg0 = buffer ? await pickAudioCodec(buffer) : null;
+  let audioCfgSafe = audioCfg0;
 
   const wasPlaying = st.playing;
   const video = engine.video;
@@ -273,11 +336,71 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
   st.ui({ playing: false });
   video?.pause();
 
+  // 오디오는 영상 루프 전에 전부 인코딩해 둔다 — 실패하면 오디오 트랙만 조용히 빠진다.
+  const audioChunks: { chunk: EncodedAudioChunk; meta?: EncodedAudioChunkMetadata }[] = [];
+  if (audioCfgSafe && buffer) {
+    const codecCfg = audioCfgSafe;
+    opts.onProgress(0.01, '오디오 인코딩');
+    let audioErr = false;
+    try {
+      const { codec, sampleRate: sr, channels: ch } = codecCfg;
+      const aenc = new AudioEncoder({
+        output: (chunk, meta) => audioChunks.push({ chunk, meta: meta ?? undefined }),
+        error: () => {
+          audioErr = true;
+        },
+      });
+      aenc.configure({ codec: codec === 'aac' ? 'mp4a.40.2' : 'opus', sampleRate: sr, numberOfChannels: ch, bitrate: 192000 });
+      const srcRate = buffer.sampleRate;
+      const chans: Float32Array[] = [];
+      for (let c = 0; c < ch; c++) chans.push(buffer.getChannelData(Math.min(c, buffer.numberOfChannels - 1)));
+      const totalSamples = Math.round(opts.seconds * sr);
+      const CHUNK = 4096;
+      for (let off = 0; off < totalSamples; off += CHUNK) {
+        const n = Math.min(CHUNK, totalSamples - off);
+        const data = new Float32Array(n * ch);
+        for (let c = 0; c < ch; c++) {
+          const src = chans[c];
+          const len = src.length;
+          for (let s = 0; s < n; s++) {
+            const pos = ((off + s) * srcRate) / sr;
+            const i0 = Math.floor(pos) % len;
+            const i1 = (i0 + 1) % len;
+            const fr = pos - Math.floor(pos);
+            data[c * n + s] = src[i0] * (1 - fr) + src[i1] * fr;
+          }
+        }
+        const ad = new AudioData({
+          format: 'f32-planar',
+          sampleRate: sr,
+          numberOfFrames: n,
+          numberOfChannels: ch,
+          timestamp: Math.round((off / sr) * 1e6),
+          data,
+        });
+        aenc.encode(ad);
+        ad.close();
+        if (aenc.encodeQueueSize > 16) await nextTask();
+      }
+      await aenc.flush();
+      if (aenc.state !== 'closed') aenc.close();
+      if (audioErr || !audioChunks.length) {
+        audioChunks.length = 0;
+        audioCfgSafe = null;
+      }
+    } catch {
+      audioChunks.length = 0;
+      audioCfgSafe = null;
+    }
+  }
+
   const r = makeRenderer(W, H);
   const muxer = new Muxer({
     target: new ArrayBufferTarget(),
     video: { codec: chosen.mux, width: W, height: H, frameRate: fps },
-    audio: audioCfg ? { codec: 'aac', sampleRate: audioCfg.sampleRate, numberOfChannels: audioCfg.numberOfChannels } : undefined,
+    audio: audioCfgSafe
+      ? { codec: audioCfgSafe.codec, sampleRate: audioCfgSafe.sampleRate, numberOfChannels: audioCfgSafe.channels }
+      : undefined,
     fastStart: 'in-memory',
     firstTimestampBehavior: 'offset',
   });
@@ -368,50 +491,16 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
       // 인코더 백프레셔: 큐가 쌓이면 비워질 때까지 기다린다(프레임을 버리지 않는다)
       while (venc.encodeQueueSize > 8) await nextTask();
       if (i % 3 === 0) {
-        opts.onProgress((i / total) * (audioCfg ? 0.92 : 0.98), `프레임 ${i + 1} / ${total}`);
+        opts.onProgress((i / total) * 0.94, `프레임 ${i + 1} / ${total}`);
         await nextTask();
       }
     }
     await venc.flush();
     if (encError) throw encError;
 
-    if (audioCfg && buffer) {
-      opts.onProgress(0.93, '오디오 인코딩');
-      const aenc = new AudioEncoder({
-        output: (chunk, meta) => muxer.addAudioChunk(chunk, meta ?? undefined),
-        error: (e) => {
-          encError = e;
-        },
-      });
-      aenc.configure({ codec: 'mp4a.40.2', sampleRate: audioCfg.sampleRate, numberOfChannels: audioCfg.numberOfChannels, bitrate: 192000 });
-      const sr = audioCfg.sampleRate;
-      const ch = audioCfg.numberOfChannels;
-      const totalSamples = Math.round(opts.seconds * sr);
-      const CHUNK = 4096;
-      const chans: Float32Array[] = [];
-      for (let c = 0; c < ch; c++) chans.push(buffer.getChannelData(Math.min(c, buffer.numberOfChannels - 1)));
-      for (let off = 0; off < totalSamples; off += CHUNK) {
-        const n = Math.min(CHUNK, totalSamples - off);
-        const data = new Float32Array(n * ch);
-        for (let c = 0; c < ch; c++) {
-          const srcData = chans[c];
-          for (let s = 0; s < n; s++) data[c * n + s] = srcData[(off + s) % srcData.length];
-        }
-        const ad = new AudioData({
-          format: 'f32-planar',
-          sampleRate: sr,
-          numberOfFrames: n,
-          numberOfChannels: ch,
-          timestamp: Math.round((off / sr) * 1e6),
-          data,
-        });
-        aenc.encode(ad);
-        ad.close();
-        if (aenc.encodeQueueSize > 16) await nextTask();
-      }
-      await aenc.flush();
-      aenc.close();
-      if (encError) throw encError;
+    if (audioCfgSafe && audioChunks.length) {
+      opts.onProgress(0.96, '오디오 합치기');
+      for (const c of audioChunks) muxer.addAudioChunk(c.chunk, c.meta);
     }
 
     muxer.finalize();
@@ -424,7 +513,8 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
       width: W,
       height: H,
       codec: chosen.codec,
-      hasAudio: !!audioCfg,
+      hasAudio: !!audioCfgSafe && audioChunks.length > 0,
+      audioCodec: audioCfgSafe?.codec ?? null,
       encodeSeconds: (performance.now() - t0) / 1000,
     };
   } finally {

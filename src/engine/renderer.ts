@@ -46,24 +46,28 @@ export class Renderer {
   w = 0;
   h = 0;
   hasSource = false;
+  lost = false;
   typoLayout: TypoLayout | null = null;
+  /** 컨텍스트 손실/복구를 UI 에 알린다 */
+  onEvent: ((kind: 'lost' | 'restored') => void) | null = null;
+  private saved: { src: TexImageSource; sw: number; sh: number; opts: { video: boolean; hasAlpha: boolean; bgLuma?: number; fgLuma?: number } } | null = null;
 
-  private vao: WebGLVertexArrayObject;
-  private cellVao: WebGLVertexArrayObject;
-  private cellBuf: WebGLBuffer;
+  private vao!: WebGLVertexArrayObject;
+  private cellVao!: WebGLVertexArrayObject;
+  private cellBuf!: WebGLBuffer;
   private cellCount = 0;
   private cellsVersion = -1;
 
-  private pCopy: Program;
-  private pPrep: Program;
-  private pPresent: Program;
-  private pBlur: Program;
-  private pOverlay: Program;
-  private pCells: Program;
+  private pCopy!: Program;
+  private pPrep!: Program;
+  private pPresent!: Program;
+  private pBlur!: Program;
+  private pOverlay!: Program;
+  private pCells!: Program;
   private fx = new Map<ShaderKind, Fx>();
 
-  private srcTex: WebGLTexture;
-  private black: WebGLTexture;
+  private srcTex!: WebGLTexture;
+  private black!: WebGLTexture;
   private hasAlpha = false;
   private autoKey = 0.42;
   private autoDark = false;
@@ -76,17 +80,17 @@ export class Renderer {
 
   private typoCanvas = document.createElement('canvas');
   private typoCtx = this.typoCanvas.getContext('2d')!;
-  private typoTex: WebGLTexture;
+  private typoTex!: WebGLTexture;
   private typoKey: [number, unknown, number, number] = [-1, null, 0, 0];
 
   private hudCanvas = document.createElement('canvas');
   private hudCtx = this.hudCanvas.getContext('2d')!;
-  private hudTex: WebGLTexture;
+  private hudTex!: WebGLTexture;
   private hudEmpty = true;
 
   private penCanvas = document.createElement('canvas');
   private penCtx = this.penCanvas.getContext('2d')!;
-  private penTex: WebGLTexture;
+  private penTex!: WebGLTexture;
   private penKey: [unknown, number, unknown, number, number] = [null, 0, null, 0, 0];
 
   constructor(
@@ -105,6 +109,34 @@ export class Renderer {
     if (!gl) throw new Error('WebGL2 를 사용할 수 없는 브라우저입니다');
     this.gl = gl;
     this.maxTex = Math.min(8192, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
+    this.initGL();
+    // GPU 컨텍스트가 날아가면(대형 내보내기·GPU 메모리 압박) 화면이 빈 캔버스로 남는다.
+    // 기본 동작(복구 거부)을 막고, 복구되면 리소스를 다시 만든다.
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.lost = true;
+      this.onEvent?.('lost');
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.lost = false;
+      this.rebuild();
+      this.onEvent?.('restored');
+    });
+  }
+
+  /** 모든 GL 리소스 생성 (생성자·컨텍스트 복구 공용) */
+  private initGL(): void {
+    const gl = this.gl;
+    this.fx.clear();
+    this.history.clear();
+    this.base = null;
+    this.pp = [];
+    this.half = [];
+    this.quarter = [];
+    this.cellsVersion = -1;
+    this.typoKey = [-1, null, 0, 0];
+    this.penKey = [null, 0, null, 0, 0];
+    this.hudEmpty = true;
 
     this.vao = gl.createVertexArray()!;
     this.pCopy = compile(gl, S.VS_FULL, S.FS_COPY, 'copy');
@@ -145,6 +177,21 @@ export class Renderer {
     gl.disable(gl.BLEND);
   }
 
+  /** 컨텍스트 복구: 리소스를 새로 만들고 마지막 소스를 다시 올린다 */
+  private rebuild(): void {
+    this.initGL();
+    const w = this.w;
+    const h = this.h;
+    this.w = 0;
+    this.h = 0;
+    if (w > 1 && h > 1) this.resize(w, h);
+    if (this.saved) {
+      this.setSource(this.saved.src, this.saved.sw, this.saved.sh, this.saved.opts);
+      this.hasSource = true;
+      this.clearHistory();
+    }
+  }
+
   // ── 소스 ────────────────────────────────────────────────────────────
   setSource(
     src: TexImageSource,
@@ -175,6 +222,7 @@ export class Renderer {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     }
     this.hasAlpha = opts.hasAlpha;
+    this.saved = { src, sw, sh, opts };
     if (opts.bgLuma !== undefined && opts.fgLuma !== undefined) {
       this.autoKey = Math.max(0.08, Math.min(0.92, (opts.bgLuma + opts.fgLuma) / 2));
       this.autoDark = opts.fgLuma < opts.bgLuma;
@@ -193,6 +241,7 @@ export class Renderer {
 
   clearSource(): void {
     this.hasSource = false;
+    this.saved = null;
   }
 
   resize(w: number, h: number): void {

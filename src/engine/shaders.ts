@@ -190,8 +190,13 @@ void main() {
   streak /= 3.0;
   float pulse = 1.0 + u_react * 1.6;
   vec3 col = base * (1.0 - u_dim);
-  col += u_color * rim * u_intensity * pulse;
-  col += mix(u_color2, u_color, clamp(gl * 1.4, 0.0, 1.0)) * (gl * 1.7 + streak) * u_glow * pulse;
+  vec3 add = u_color * rim * u_intensity * pulse;
+  add += mix(u_color2, u_color, clamp(gl * 1.4, 0.0, 1.0)) * (gl * 1.7 + streak) * u_glow * pulse;
+  // 고디테일 소스에서는 림·글로우가 전 면적에 쌓여 화면이 흰색으로 타 버린다.
+  // 최대 채널 기준으로 눈금을 눌러 색은 유지하고 클리핑만 막는다.
+  float amp = max(max(add.r, add.g), add.b);
+  add *= min(1.0, 1.7 / max(amp, 1e-4));
+  col += add;
   o = vec4(mix(base, col, u_mix), 1.0);
 }`;
 
