@@ -600,7 +600,7 @@ export function OutputPanel() {
       </Section>
       <Section title="About">
         <p className="text-[11.5px] leading-relaxed text-fg3">
-          KneticVFX — 100% 클라이언트 사이드 WebGL2. 업로드한 파일은 브라우저 밖으로 나가지 않습니다. 기본 샘플은 NASA · The Met Open
+          FRACT — 100% 클라이언트 사이드 WebGL2. 업로드한 파일은 브라우저 밖으로 나가지 않습니다. 기본 샘플은 NASA · The Met Open
           Access 의 퍼블릭 도메인 이미지입니다.
         </p>
       </Section>
