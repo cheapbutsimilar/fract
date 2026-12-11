@@ -14,7 +14,7 @@ function Logo() {
         <path d="M5 5h7v7H5zM5 14h7v13H5zM14 5h13v5H14zM14 12h5v15h-5zM21 12h6v6h-6zM21 20h6v7h-6z" fill="#d7ff3e" />
       </svg>
       <h1 className="text-[13.5px] font-semibold tracking-tight">
-        Knetic<span className="text-fg3">VFX</span>
+        FRACT
       </h1>
     </div>
   );
