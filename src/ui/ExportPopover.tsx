@@ -199,6 +199,9 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
             <p className={cx('text-[11.5px] leading-snug', audioSource ? 'text-fg2' : 'text-fg3')}>
               {audioSource ? `오디오 포함 · ${audioSource}` : '무음 · 오디오 트랙이 없습니다'}
             </p>
+            {audioSource && (
+              <p className="mt-1 text-[10.5px] leading-snug text-fg3">AAC 로 저장하고, 브라우저가 AAC 인코딩을 지원하지 않으면 Opus 로 저장됩니다.</p>
+            )}
           </div>
           <p className="mt-2 text-[11.5px] leading-relaxed text-fg3">
             오프스크린에서 한 프레임씩 순차 렌더 → WebCodecs 인코딩. 화면 녹화가 아니라서 프레임 드랍이 없습니다.

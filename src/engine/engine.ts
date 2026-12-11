@@ -224,16 +224,16 @@ class Engine {
     const hook = (_now: number, meta: VideoFrameCallbackMetadata) => {
       if (this.video !== v) return;
       this.newVideoFrame = true;
-      // 소스 FPS 추정: 연속 프레임의 mediaTime 차이를 모아 중앙값을 쓴다
+      // 소스 FPS 추정: 연속 프레임의 mediaTime 차이를 모은다.
+      // 프레임을 놓치면 간격이 커지므로 중앙값 대신 가장 짧은 간격을 기준으로 한다.
       if (this.lastMediaTime >= 0) {
         const d = meta.mediaTime - this.lastMediaTime;
         if (d > 0.0005 && d < 0.2) {
           this.fpsDeltas.push(d);
           if (this.fpsDeltas.length > 45) this.fpsDeltas.shift();
-          if (this.fpsDeltas.length >= 8) {
-            const sorted = [...this.fpsDeltas].sort((a, b) => a - b);
-            const med = sorted[Math.floor(sorted.length / 2)];
-            this.srcFps = med > 0 ? Math.min(120, Math.round((1 / med) * 100) / 100) : 0;
+          if (this.fpsDeltas.length >= 5) {
+            const min = Math.min(...this.fpsDeltas);
+            this.srcFps = min > 0 ? Math.min(120, Math.round((1 / min) * 100) / 100) : 0;
           }
         }
       }
