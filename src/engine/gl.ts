@@ -19,7 +19,7 @@ function shader(gl: GL, type: number, src: string, label: string): WebGLShader {
   if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
     const log = gl.getShaderInfoLog(s) ?? '';
     gl.deleteShader(s);
-    console.error(`[KneticVFX] shader compile failed: ${label}\n${log}`);
+    console.error(`[FRACT] shader compile failed: ${label}\n${log}`);
     throw new Error(`Shader compile failed (${label}): ${log}`);
   }
   return s;
@@ -36,7 +36,7 @@ export function compile(gl: GL, vs: string, fs: string, label: string): Program 
   gl.deleteShader(f);
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
     const log = gl.getProgramInfoLog(prog) ?? '';
-    console.error(`[KneticVFX] program link failed: ${label}\n${log}`);
+    console.error(`[FRACT] program link failed: ${label}\n${log}`);
     throw new Error(`Program link failed (${label}): ${log}`);
   }
   const cache = new Map<string, WebGLUniformLocation | null>();
