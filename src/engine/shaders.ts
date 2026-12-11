@@ -1,5 +1,9 @@
 // 모든 GLSL 소스. 좌표 규칙: v_uv 는 좌하단 원점(y-up), "img" 좌표는 좌상단 원점(y-down).
-import type { ShaderKind } from '../state/types';
+import type { CoreShaderKind, ShaderKind } from '../state/types';
+import { EXT_FX } from '../fx';
+import { FX, HEAD, type FxSource } from './glsl';
+
+export type { FxSource };
 
 export const VS_FULL = /* glsl */ `#version 300 es
 out vec2 v_uv;
@@ -8,12 +12,6 @@ void main() {
   v_uv = p;
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
-
-const HEAD = /* glsl */ `#version 300 es
-precision highp float;
-in vec2 v_uv;
-out vec4 o;
-`;
 
 export const FS_COPY = `${HEAD}
 uniform sampler2D u_tex;
@@ -104,44 +102,6 @@ void main() {
   img = abs(mod(img + 1.0, 2.0) - 1.0);
   o = vec4(texture(u_tex, vec2(img.x, 1.0 - img.y)).rgb, 1.0);
 }`;
-
-// ── 시그니처 셰이더 공통 헤더 ─────────────────────────────────────────
-const FX = `${HEAD}
-uniform sampler2D u_tex;
-uniform sampler2D u_src;
-uniform sampler2D u_mask;
-uniform sampler2D u_blur;
-uniform sampler2D u_prev;
-uniform sampler2D u_pen;
-uniform vec2 u_res;
-uniform float u_px;
-uniform float u_time;
-uniform float u_loop;
-uniform float u_bass;
-uniform float u_treble;
-uniform float u_react;
-uniform float u_mix;
-uniform float u_hasAlpha;
-const float TAU = 6.28318530718;
-float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
-float hash12(vec2 p) {
-  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-  p3 += dot(p3, p3.yzx + 33.33);
-  return fract((p3.x + p3.y) * p3.z);
-}
-float vnoise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), f.x),
-             mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-float fbm(vec2 p) {
-  float a = 0.5, s = 0.0;
-  for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + 17.1; a *= 0.5; }
-  return s;
-}
-vec2 loopVec(float k) { return vec2(cos(TAU * u_loop * k), sin(TAU * u_loop * k)); }
-`;
 
 // Rim Light ──────────────────────────────────────────────────────────
 const RIM_PRE = `${FX}
@@ -508,16 +468,7 @@ void main() {
   o = vec4(mix(base, clamp(c, 0.0, 1.0), u_mix), 1.0);
 }`;
 
-export interface FxSource {
-  main: string;
-  pre?: string;
-  /** 프리패스 블러 반경을 결정하는 파라미터 key */
-  blurKey?: string;
-  /** 이전 프레임 피드백 사용 */
-  history?: boolean;
-}
-
-export const FX_SOURCES: Record<ShaderKind, FxSource> = {
+const CORE_FX: Record<CoreShaderKind, FxSource> = {
   rim: { main: RIM_MAIN, pre: RIM_PRE, blurKey: 'width' },
   shadow: { main: SHADOW_MAIN, pre: SHADOW_PRE, blurKey: 'soft' },
   threshold: { main: THRESHOLD },
@@ -527,3 +478,8 @@ export const FX_SOURCES: Record<ShaderKind, FxSource> = {
   acid: { main: ACID },
   crt: { main: CRT },
 };
+
+export const FX_SOURCES: Record<ShaderKind, FxSource> = {
+  ...CORE_FX,
+  ...Object.fromEntries(Object.entries(EXT_FX).map(([k, m]) => [k, m.source])),
+} as Record<ShaderKind, FxSource>;

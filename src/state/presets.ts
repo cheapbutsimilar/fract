@@ -293,8 +293,22 @@ export function buildLook(spec: LookSpec, prev?: Doc, opts?: { seed?: number }):
   const seed = prevStretch?.seedLocked ? prevStretch.seed : (opts?.seed ?? prevStretch?.seed ?? 1337);
   const reactive: ReactiveParams = { ...(prev?.reactive ?? defaultReactive()), ...(spec.reactive ?? {}) };
 
+  const branches = prev?.branches ?? [];
+  const loose = prev?.loose ?? [];
+  const alive = new Set([...pipeline, ...branches.flatMap((b) => b.pipeline), ...loose].map((n) => n.id));
+  const layout: Doc['layout'] = {};
+  // 좌표는 살아 있는 노드·고정 노드(source/audio/output)·분기 출력(out:<branchId>)만 유지한다
+  for (const [id, p] of Object.entries(prev?.layout ?? {})) {
+    if (alive.has(id) || id === 'source' || id === 'audio' || id === 'output' || id.startsWith('out:')) layout[id] = p;
+  }
+
   return {
     pipeline,
+    branches,
+    loose,
+    // 룩을 바꿔도 남아 있는 노드에 꽂힌 와이어는 유지한다
+    mods: (prev?.mods ?? []).filter((m) => alive.has(m.node)),
+    layout,
     stretch: {
       ...defaultStretch(),
       ...(spec.stretch ?? {}),
@@ -310,6 +324,26 @@ export function buildLook(spec: LookSpec, prev?: Doc, opts?: { seed?: number }):
 }
 
 export const defaultDoc = (): Doc => buildLook(LOOKS[0]);
+
+/** 저장본·구버전 Doc 을 현재 스키마로 맞춘다(없는 필드는 기본값) */
+export function normalizeDoc(d: Partial<Doc> | null | undefined): Doc {
+  const base = defaultDoc();
+  if (!d || !Array.isArray(d.pipeline)) return base;
+  return {
+    ...base,
+    ...d,
+    pipeline: d.pipeline,
+    branches: Array.isArray(d.branches) ? d.branches : [],
+    loose: Array.isArray(d.loose) ? d.loose : [],
+    mods: Array.isArray(d.mods) ? d.mods : [],
+    layout: d.layout && typeof d.layout === 'object' ? d.layout : {},
+    stretch: { ...base.stretch, ...(d.stretch ?? {}) },
+    typo: { ...base.typo, ...(d.typo ?? {}) },
+    hud: { ...base.hud, ...(d.hud ?? {}) },
+    reactive: { ...base.reactive, ...(d.reactive ?? {}) },
+    pen: d.pen ?? base.pen,
+  };
+}
 
 export const SAMPLES: { file: string; title: string }[] = [
   { file: 'eva.jpg', title: 'Untethered EVA' },

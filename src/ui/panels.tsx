@@ -24,7 +24,7 @@ import { Btn, ColorRow, cx, IconBtn, Section, Segmented, Select, Slider, Switch,
 export const NODE_LABEL: Record<NodeType, string> = {
   stretch: 'Grid Stretch',
   typo: 'Swiss Typo',
-  hud: 'BabyTrack HUD',
+  hud: 'TrackingHUD',
   shader: 'Signature Shader',
 };
 
@@ -163,7 +163,7 @@ export function TypoPanel() {
   );
 }
 
-// ── 3. BabyTrack HUD ──────────────────────────────────────────────────
+// ── 3. TrackingHUD ──────────────────────────────────────────────────
 export function HudPanel() {
   const p = useStore((s) => s.doc.hud);
   const set = useStore((s) => s.setHud);

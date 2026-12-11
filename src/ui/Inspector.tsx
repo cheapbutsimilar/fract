@@ -7,7 +7,7 @@ import { HudPanel, LayersPanel, OutputPanel, ReactivePanel, ShaderPanel, Stretch
 const TABS: { id: TabId; label: string; icon: ReactNode; layer?: 'stretch' | 'typo' | 'hud' | 'shader' }[] = [
   { id: 'stretch', label: 'Grid Stretch', icon: <Grid2x2 size={17} strokeWidth={1.6} />, layer: 'stretch' },
   { id: 'typo', label: 'Swiss Typo', icon: <Type size={17} strokeWidth={1.6} />, layer: 'typo' },
-  { id: 'hud', label: 'BabyTrack HUD', icon: <Crosshair size={17} strokeWidth={1.6} />, layer: 'hud' },
+  { id: 'hud', label: 'TrackingHUD', icon: <Crosshair size={17} strokeWidth={1.6} />, layer: 'hud' },
   { id: 'shader', label: 'Signature Shaders', icon: <Zap size={17} strokeWidth={1.6} />, layer: 'shader' },
   { id: 'reactive', label: 'Audio Reactive', icon: <AudioLines size={17} strokeWidth={1.6} /> },
   { id: 'layers', label: 'Layers', icon: <Layers size={17} strokeWidth={1.6} /> },

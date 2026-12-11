@@ -1,54 +1,14 @@
-import type { ShaderKind, ShaderState } from './types';
+import { EXT_FX, EXT_ORDER } from '../fx';
+import { col, f, sel, type ShaderDef } from '../fx/params';
+import type { CoreShaderKind, ShaderKind, ShaderState } from './types';
 
-export interface PDef {
-  key: string;
-  label: string;
-  min: number;
-  max: number;
-  step: number;
-  def: number;
-  unit?: string;
-  /** 있으면 슬라이더 대신 셀렉트 (값 = 인덱스) */
-  options?: string[];
-}
+export type { CDef, FxCat, PDef, ShaderDef } from '../fx/params';
+export { FX_CAT_LABEL } from '../fx/params';
 
-export interface CDef {
-  key: string;
-  label: string;
-  def: string;
-}
-
-export interface ShaderDef {
-  kind: ShaderKind;
-  label: string;
-  blurb: string;
-  params: PDef[];
-  colors: CDef[];
-}
-
-const f = (key: string, label: string, min: number, max: number, def: number, step = 0.01, unit?: string): PDef => ({
-  key,
-  label,
-  min,
-  max,
-  step,
-  def,
-  unit,
-});
-const sel = (key: string, label: string, options: string[], def = 0): PDef => ({
-  key,
-  label,
-  min: 0,
-  max: options.length - 1,
-  step: 1,
-  def,
-  options,
-});
-const col = (key: string, label: string, def: string): CDef => ({ key, label, def });
-
-export const SHADER_DEFS: Record<ShaderKind, ShaderDef> = {
+const CORE_DEFS: Record<CoreShaderKind, ShaderDef> = {
   rim: {
     kind: 'rim',
+    cat: 'light',
     label: 'Rim Light',
     blurb: '엣지·알파·펜 패스를 따라 흐르는 네온 역광',
     params: [
@@ -66,6 +26,7 @@ export const SHADER_DEFS: Record<ShaderKind, ShaderDef> = {
   },
   shadow: {
     kind: 'shadow',
+    cat: 'light',
     label: 'Shadow + Reflection',
     blurb: '방향성 그림자와 바닥 반사',
     params: [
@@ -85,6 +46,7 @@ export const SHADER_DEFS: Record<ShaderKind, ShaderDef> = {
   },
   threshold: {
     kind: 'threshold',
+    cat: 'color',
     label: 'Color Threshold',
     blurb: '2~3톤 임계값 팝/펑크 컬러 분리',
     params: [
@@ -99,6 +61,7 @@ export const SHADER_DEFS: Record<ShaderKind, ShaderDef> = {
   },
   dualbit: {
     kind: 'dualbit',
+    cat: 'print',
     label: 'Dual Bitmap',
     blurb: '하이라이트와 섀도우를 서로 다른 비트맵으로',
     params: [
@@ -118,6 +81,7 @@ export const SHADER_DEFS: Record<ShaderKind, ShaderDef> = {
   },
   chrome: {
     kind: 'chrome',
+    cat: 'distort',
     label: 'Liquid Chrome',
     blurb: '명암을 높이맵으로 읽는 흐르는 크롬',
     params: [
@@ -133,6 +97,7 @@ export const SHADER_DEFS: Record<ShaderKind, ShaderDef> = {
   },
   thermal: {
     kind: 'thermal',
+    cat: 'time',
     label: 'Thermal Heat Trace',
     blurb: '열화상 팔레트와 잔열 트레일',
     params: [
@@ -146,6 +111,7 @@ export const SHADER_DEFS: Record<ShaderKind, ShaderDef> = {
   },
   acid: {
     kind: 'acid',
+    cat: 'color',
     label: 'Acid Negative',
     blurb: '반전·솔라라이즈·채널 분리의 사이키델릭',
     params: [
@@ -162,6 +128,7 @@ export const SHADER_DEFS: Record<ShaderKind, ShaderDef> = {
   },
   crt: {
     kind: 'crt',
+    cat: 'distort',
     label: 'Night Vision & CRT 98',
     blurb: '스캔라인·색수차·필름 그레인',
     params: [
@@ -181,16 +148,12 @@ export const SHADER_DEFS: Record<ShaderKind, ShaderDef> = {
   },
 };
 
-export const SHADER_ORDER: ShaderKind[] = [
-  'rim',
-  'shadow',
-  'threshold',
-  'dualbit',
-  'chrome',
-  'thermal',
-  'acid',
-  'crt',
-];
+export const SHADER_DEFS: Record<ShaderKind, ShaderDef> = {
+  ...CORE_DEFS,
+  ...Object.fromEntries(Object.entries(EXT_FX).map(([k, m]) => [k, m.def])),
+} as Record<ShaderKind, ShaderDef>;
+
+export const SHADER_ORDER: ShaderKind[] = ['rim', 'shadow', 'threshold', 'dualbit', 'chrome', 'thermal', 'acid', 'crt', ...EXT_ORDER];
 
 export function defaultShader(kind: ShaderKind, over?: Partial<ShaderState>): ShaderState {
   const def = SHADER_DEFS[kind];

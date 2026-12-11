@@ -1,4 +1,4 @@
-// BabyTrack: 임계값 마스크 → Connected-Component 블롭 → 이전 프레임 트랙과 매칭 → EMA 스무딩 + 지속 ID.
+// TrackingHUD: 임계값 마스크 → Connected-Component 블롭 → 이전 프레임 트랙과 매칭 → EMA 스무딩 + 지속 ID.
 import type { HudParams } from '../state/types';
 
 export interface Blob {

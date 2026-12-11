@@ -1,10 +1,14 @@
 import { create } from 'zustand';
+import * as G from './graph';
+import { loadSavedDoc } from './persist';
 import { buildLook, defaultDoc, LOOKS, uid } from './presets';
 import { defaultShader, SHADER_DEFS, SHADER_ORDER } from './shaderDefs';
 import type {
   AudioMeta,
   Doc,
   HudParams,
+  ModSource,
+  NodePos,
   PipeNode,
   ReactiveParams,
   ShaderKind,
@@ -68,6 +72,11 @@ interface State {
   /** 비디오 파일 자체 오디오 트랙 디코딩 완료 여부 */
   videoAudio: boolean;
 
+  /** 인트로(랜딩) 화면 표시 중 — 같은 세션에서 한 번 ENTER 하면 다시 띄우지 않는다 */
+  intro: boolean;
+  enterStudio: () => void;
+  showIntro: () => void;
+
   mutate: (fn: (d: Doc) => Doc, opts?: { fresh?: boolean }) => void;
   undo: () => void;
   redo: () => void;
@@ -91,6 +100,24 @@ interface State {
   cellAction: (path: string, action: 'pin' | 'flip' | 'split' | 'reset') => void;
   addStroke: (pts: number[]) => void;
   clearStrokes: () => void;
+
+  // ── Flow 2.0 그래프 (src/state/graph.ts 래퍼) ──
+  flowSetPos: (id: string, pos: NodePos, opts?: { fresh?: boolean }) => void;
+  flowSetLayout: (layout: Record<string, NodePos>) => void;
+  /** 새 노드 id 반환 */
+  flowAdd: (spec: G.NewNodeSpec, opts?: { pos?: NodePos; at?: { chain: string; after: string } }) => string;
+  flowDuplicate: (id: string) => string | null;
+  flowDisconnect: (id: string) => void;
+  flowDelete: (id: string) => void;
+  /** 노드를 chain 의 after(노드 id 또는 'source') 뒤에 연결 */
+  flowConnect: (id: string, chain: string, after: string) => void;
+  flowAddBranch: (fromNode?: string) => string;
+  flowRemoveBranch: (id: string) => void;
+  flowPromote: (id: string) => void;
+  flowRenameBranch: (id: string, name: string) => void;
+  modAdd: (src: ModSource, node: string, key: string, amount?: number) => string;
+  modSet: (id: string, amount: number) => void;
+  modRemove: (id: string) => void;
 
   ui: (p: Partial<UiPatch>) => void;
   setExp: (p: Partial<ExportOpts>) => void;
@@ -120,13 +147,34 @@ type UiPatch = Pick<
 >;
 
 const GESTURE_MS = 550;
+/** 한 체인에 쌓을 수 있는 셰이더 노드 수(Studio "+ 레이어") */
+const MAX_SHADERS = 12;
 const HISTORY_MAX = 60;
 let toastTimer = 0;
 
 const toggle = (list: string[], v: string): string[] => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
+const INTRO_KEY = 'fract.entered';
+const introSeen = (): boolean => {
+  try {
+    return sessionStorage.getItem(INTRO_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
 export const useStore = create<State>()((set, get) => ({
-  doc: defaultDoc(),
+  doc: loadSavedDoc() ?? defaultDoc(),
+  intro: !introSeen(),
+  enterStudio: () => {
+    try {
+      sessionStorage.setItem(INTRO_KEY, '1');
+    } catch {
+      /* private mode */
+    }
+    set({ intro: false });
+  },
+  showIntro: () => set({ intro: true, exportOpen: false, cellMenu: null }),
   past: [],
   future: [],
   lastEdit: 0,
@@ -189,42 +237,27 @@ export const useStore = create<State>()((set, get) => ({
       bandGains[i] = v;
       return { ...d, reactive: { ...d.reactive, bandGains } };
     }),
-  setNode: (id, p) =>
-    get().mutate((d) => ({ ...d, pipeline: d.pipeline.map((n) => (n.id === id ? { ...n, ...p } : n)) })),
+  // 노드 단위 setter 는 메인·분기·떠 있는 노드 어디에 있든 동작한다(Flow 카드의 Options 패널 공용)
+  setNode: (id, p) => get().mutate((d) => G.updateNode(d, id, (n) => ({ ...n, ...p }))),
   setShaderParam: (id, key, v) =>
-    get().mutate((d) => ({
-      ...d,
-      pipeline: d.pipeline.map((n) =>
-        n.id === id && n.shader ? { ...n, shader: { ...n.shader, p: { ...n.shader.p, [key]: v } } } : n,
-      ),
-    })),
+    get().mutate((d) => G.updateNode(d, id, (n) => (n.shader ? { ...n, shader: { ...n.shader, p: { ...n.shader.p, [key]: v } } } : n))),
   setShaderColor: (id, key, v) =>
-    get().mutate((d) => ({
-      ...d,
-      pipeline: d.pipeline.map((n) =>
-        n.id === id && n.shader ? { ...n, shader: { ...n.shader, c: { ...n.shader.c, [key]: v } } } : n,
-      ),
-    })),
-  setShaderMix: (id, v) =>
-    get().mutate((d) => ({
-      ...d,
-      pipeline: d.pipeline.map((n) => (n.id === id && n.shader ? { ...n, shader: { ...n.shader, mix: v } } : n)),
-    })),
+    get().mutate((d) => G.updateNode(d, id, (n) => (n.shader ? { ...n, shader: { ...n.shader, c: { ...n.shader.c, [key]: v } } } : n))),
+  setShaderMix: (id, v) => get().mutate((d) => G.updateNode(d, id, (n) => (n.shader ? { ...n, shader: { ...n.shader, mix: v } } : n))),
   setShaderKind: (id, kind) =>
     get().mutate(
-      (d) => ({
-        ...d,
-        pipeline: d.pipeline.map((n) =>
-          n.id === id && n.type === 'shader' ? { ...n, enabled: true, shader: defaultShader(kind) } : n,
-        ),
-      }),
+      (d) => {
+        const next = G.updateNode(d, id, (n) => (n.type === 'shader' ? { ...n, enabled: true, shader: defaultShader(kind) } : n));
+        // 이펙트 종류가 바뀌면 이전 파라미터를 가리키던 와이어는 의미가 없다(mix 는 공통이라 유지)
+        return { ...next, mods: next.mods.filter((m) => m.node !== id || m.key === 'mix') };
+      },
       { fresh: true },
     ),
   addShader: (kind) => {
     const s = get();
     const count = s.doc.pipeline.filter((n) => n.type === 'shader').length;
-    if (count >= 4) {
-      s.notify('셰이더 레이어는 최대 4개까지 쌓을 수 있습니다');
+    if (count >= MAX_SHADERS) {
+      s.notify(`셰이더 레이어는 최대 ${MAX_SHADERS}개까지 쌓을 수 있습니다`);
       return;
     }
     const used = new Set(s.doc.pipeline.filter((n) => n.shader).map((n) => n.shader!.kind));
@@ -241,7 +274,7 @@ export const useStore = create<State>()((set, get) => ({
       s.setNode(id, { enabled: false });
       return;
     }
-    s.mutate((d) => ({ ...d, pipeline: d.pipeline.filter((n) => n.id !== id) }), { fresh: true });
+    s.mutate((d) => G.deleteNode(d, id), { fresh: true });
     if (s.shaderSel === id) set({ shaderSel: null });
   },
   moveNode: (id, toIndex) =>
@@ -318,6 +351,78 @@ export const useStore = create<State>()((set, get) => ({
   addStroke: (pts) =>
     get().mutate((d) => ({ ...d, pen: { ...d.pen, strokes: [...d.pen.strokes, pts] } }), { fresh: true }),
   clearStrokes: () => get().mutate((d) => ({ ...d, pen: { ...d.pen, strokes: [] } }), { fresh: true }),
+
+  flowSetPos: (id, pos, opts) => get().mutate((d) => G.setPos(d, id, pos), opts),
+  flowSetLayout: (layout) => get().mutate((d) => ({ ...d, layout: { ...d.layout, ...layout } }), { fresh: true }),
+  flowAdd: (spec, opts) => {
+    let id = '';
+    get().mutate(
+      (d) => {
+        const r = G.addNode(d, spec, opts);
+        id = r.id;
+        return r.doc;
+      },
+      { fresh: true },
+    );
+    return id;
+  },
+  flowDuplicate: (id) => {
+    let out: string | null = null;
+    get().mutate(
+      (d) => {
+        const r = G.duplicateNode(d, id);
+        out = r.id;
+        return r.doc;
+      },
+      { fresh: true },
+    );
+    return out;
+  },
+  flowDisconnect: (id) => get().mutate((d) => G.disconnectNode(d, id), { fresh: true }),
+  flowDelete: (id) => {
+    const loc = G.locate(get().doc, id);
+    if (loc && G.isCoreSingleton(loc.node)) get().notify('기본 레이어는 삭제 대신 연결을 끊고 끕니다');
+    get().mutate((d) => G.deleteNode(d, id), { fresh: true });
+    if (get().shaderSel === id) set({ shaderSel: null });
+  },
+  flowConnect: (id, chain, after) =>
+    get().mutate(
+      (d) => {
+        const loc = G.locate(d, id);
+        return loc ? G.insertNode(d, loc.node, chain, after) : d;
+      },
+      { fresh: true },
+    ),
+  flowAddBranch: (fromNode) => {
+    let id = '';
+    get().mutate(
+      (d) => {
+        const r = G.addBranch(d, fromNode);
+        id = r.id;
+        return r.doc;
+      },
+      { fresh: true },
+    );
+    return id;
+  },
+  flowRemoveBranch: (id) => get().mutate((d) => G.removeBranch(d, id), { fresh: true }),
+  flowPromote: (id) => get().mutate((d) => G.promoteBranch(d, id), { fresh: true }),
+  flowRenameBranch: (id, name) =>
+    get().mutate((d) => ({ ...d, branches: d.branches.map((b) => (b.id === id ? { ...b, name } : b)) }), { fresh: true }),
+  modAdd: (src, node, key, amount) => {
+    let id = '';
+    get().mutate(
+      (d) => {
+        const r = G.addMod(d, src, node, key, amount);
+        id = r.id;
+        return r.doc;
+      },
+      { fresh: true },
+    );
+    return id;
+  },
+  modSet: (id, amount) => get().mutate((d) => G.setModAmount(d, id, amount)),
+  modRemove: (id) => get().mutate((d) => G.removeMod(d, id), { fresh: true }),
 
   ui: (p) => set(p),
   setExp: (p) => set((s) => ({ exp: { ...s.exp, ...p } })),

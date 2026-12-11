@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { engine } from './engine/engine';
 import { generateThumbs } from './engine/thumbs';
+import { startPersistence } from './state/persist';
 import { useStore } from './state/store';
 import { ActionBar } from './ui/ActionBar';
 import { inspire, openFiles } from './ui/actions';
@@ -77,6 +78,8 @@ export default function App() {
     engine.start();
     // 컨텍스트 손실 중 만들어진 썸네일은 비어 있을 수 있으므로 복구 시 다시 만든다
     engine.onGlRestored = () => void generateThumbs();
+    // 노드 그래프·설정 자동 저장 + 이탈 경고 (브라우저 제스처로 인한 작업 손실 방지)
+    return startPersistence(useStore.subscribe, useStore.getState);
   }, []);
 
   // 썸네일은 소스가 바뀔 때만 한 번 생성한다.

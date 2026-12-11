@@ -4,6 +4,7 @@ import { SHADER_DEFS, type ShaderDef } from '../state/shaderDefs';
 import type { Doc, PipeNode, ShaderKind, ShaderState } from '../state/types';
 import { compile, freeTarget, hexToRgb, makeTarget, makeTexture, type GL, type Program, type Target } from './gl';
 import { drawHud } from './hud';
+import { hasMods, modValue, type Signals } from './mods';
 import { packCells, type Cell } from './quadtree';
 import * as S from './shaders';
 import type { Track } from './tracker';
@@ -27,6 +28,8 @@ export interface FrameInput {
   /** Before/After 분할 (-1 = 끔) */
   split: number;
   liveStroke: number[] | null;
+  /** 실시간 데이터 패칭 신호(Audio·TrackingHUD) — doc.mods 와이어가 파라미터에 적용한다 */
+  signals: Signals;
 }
 
 interface Fx {
@@ -73,6 +76,8 @@ export class Renderer {
   private srcTex!: WebGLTexture;
   private black!: WebGLTexture;
   private hasAlpha = false;
+  /** 지금 실행 중인 노드 id(와이어 적용 대상) */
+  private curNode: string | null = null;
   private autoKey = 0.42;
   private autoDark = false;
 
@@ -407,8 +412,12 @@ export class Renderer {
       gl.useProgram(p.prog);
       gl.bindVertexArray(this.cellVao);
       gl.uniform1i(p.u('u_tex'), 0);
-      gl.uniform1f(p.u('u_strength'), (f.doc.stretch.strength / 100) * f.reactStretch);
-      gl.uniform1f(p.u('u_motion'), f.doc.stretch.motion);
+      const sid = this.curNode;
+      const mods = f.doc.mods;
+      const strength = sid ? modValue(mods, sid, 'strength', f.doc.stretch.strength, 0, 100, f.signals) : f.doc.stretch.strength;
+      const motion = sid ? modValue(mods, sid, 'motion', f.doc.stretch.motion, 0, 1, f.signals) : f.doc.stretch.motion;
+      gl.uniform1f(p.u('u_strength'), (strength / 100) * f.reactStretch);
+      gl.uniform1f(p.u('u_motion'), motion);
       gl.uniform1f(p.u('u_loop'), f.loop);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.cellCount);
       gl.bindVertexArray(this.vao);
@@ -444,7 +453,16 @@ export class Renderer {
   }
 
   private runHud(cur: WebGLTexture, f: FrameInput): WebGLTexture {
-    const hud = f.doc.hud;
+    let hud = f.doc.hud;
+    const hid = this.curNode;
+    if (hid && hasMods(f.doc, hid)) {
+      hud = {
+        ...hud,
+        glow: modValue(f.doc.mods, hid, 'glow', hud.glow, 0, 2, f.signals),
+        lineWidth: modValue(f.doc.mods, hid, 'lineWidth', hud.lineWidth, 0.5, 6, f.signals),
+        textScale: modValue(f.doc.mods, hid, 'textScale', hud.textScale, 0.5, 2.5, f.signals),
+      };
+    }
     if (!f.tracks.length) {
       if (!this.hudEmpty) {
         this.hudCtx.clearRect(0, 0, this.w, this.h);
@@ -490,7 +508,10 @@ export class Renderer {
     this.penKey = [pen.strokes, pen.width, f.liveStroke, liveLen, this.w];
   }
 
-  private fxUniforms(p: Program, st: ShaderState, def: ShaderDef, f: FrameInput): void {
+  private fxUniforms(p: Program, st: ShaderState, def: ShaderDef, f: FrameInput, nodeId: string): void {
+    const modded = hasMods(f.doc, nodeId);
+    const val = (key: string, base: number, min: number, max: number): number =>
+      modded ? modValue(f.doc.mods, nodeId, key, base, min, max, f.signals) : base;
     const gl = this.gl;
     gl.uniform1i(p.u('u_tex'), 0);
     gl.uniform1i(p.u('u_src'), 1);
@@ -505,11 +526,14 @@ export class Renderer {
     gl.uniform1f(p.u('u_bass'), f.bass);
     gl.uniform1f(p.u('u_treble'), f.treble);
     gl.uniform1f(p.u('u_react'), f.reactGlow);
-    gl.uniform1f(p.u('u_mix'), st.mix);
+    gl.uniform1f(p.u('u_mix'), val('mix', st.mix, 0, 1));
+    gl.uniform1f(p.u('u_level'), f.signals.level);
+    gl.uniform1f(p.u('u_motionSig'), f.signals.motion);
+    gl.uniform2f(p.u('u_trackXY'), f.signals.trackX, f.signals.trackY);
     gl.uniform1f(p.u('u_hasAlpha'), this.hasAlpha ? 1 : 0);
     gl.uniform1f(p.u('u_autoKey'), this.autoKey);
     gl.uniform1f(p.u('u_autoDark'), this.autoDark ? 1 : 0);
-    for (const d of def.params) gl.uniform1f(p.u(`u_${d.key}`), st.p[d.key] ?? d.def);
+    for (const d of def.params) gl.uniform1f(p.u(`u_${d.key}`), d.options ? (st.p[d.key] ?? d.def) : val(d.key, st.p[d.key] ?? d.def, d.min, d.max));
     for (const c of def.colors) {
       const rgb = hexToRgb(st.c[c.key] ?? c.def);
       gl.uniform3f(p.u(`u_${c.key}`), rgb[0], rgb[1], rgb[2]);
@@ -529,7 +553,7 @@ export class Renderer {
 
     if (fx.pre) {
       this.begin(fx.pre, this.half[0]);
-      this.fxUniforms(fx.pre, st, def, f);
+      this.fxUniforms(fx.pre, st, def, f, node.id);
       this.tex(0, cur);
       this.tex(1, this.srcTex);
       this.tex(5, this.penTex);
@@ -557,7 +581,7 @@ export class Renderer {
     }
 
     this.begin(fx.main, target);
-    this.fxUniforms(fx.main, st, def, f);
+    this.fxUniforms(fx.main, st, def, f, node.id);
     this.tex(0, cur);
     this.tex(1, this.srcTex);
     this.tex(2, maskTex);
@@ -593,6 +617,7 @@ export class Renderer {
     const seen = new Set<string>();
     for (const node of f.doc.pipeline) {
       if (!node.enabled) continue;
+      this.curNode = node.id;
       if (node.type === 'stretch') cur = this.runStretch(cur, f);
       else if (node.type === 'typo') cur = this.runTypo(cur, f);
       else if (node.type === 'hud') cur = this.runHud(cur, f);

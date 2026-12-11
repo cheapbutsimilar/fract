@@ -1,4 +1,4 @@
-// BabyTrack HUD 드로잉 (2D 캔버스 → 텍스처 → WebGL 글로우 합성). SVG 내보내기도 같은 지오메트리를 쓴다.
+// TrackingHUD 드로잉 (2D 캔버스 → 텍스처 → WebGL 글로우 합성). SVG 내보내기도 같은 지오메트리를 쓴다.
 import type { HudParams } from '../state/types';
 import type { Track } from './tracker';
 import { FONT_MONO } from './typo';

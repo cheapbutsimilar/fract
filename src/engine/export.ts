@@ -8,6 +8,7 @@ import { FFT_SIZE, sliceMono, Spectrum } from './audio';
 import { engine, reactValues } from './engine';
 import { hudToSvg } from './hud';
 import type { Cell } from './quadtree';
+import { trackSignals } from './mods';
 import { Renderer, type FrameInput } from './renderer';
 import { toGray, Tracker, type Track } from './tracker';
 import { layoutTypo, typoToSvg } from './typo';
@@ -85,6 +86,7 @@ function stillFrame(doc: Doc, tracks: Track[]): FrameInput {
     tracks,
     split: -1,
     liveStroke: null,
+    signals: engine.signals,
   };
 }
 
@@ -625,7 +627,10 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
     const tracker = new Tracker();
     const spectrum = new Spectrum();
     const mono = new Float32Array(FFT_SIZE);
-    const hudOn = doc.pipeline.some((n) => n.type === 'hud' && n.enabled);
+    const hudOn =
+      doc.pipeline.some((n) => n.type === 'hud' && n.enabled) ||
+      doc.mods.some((m) => m.src === 'motion' || m.src === 'trackX' || m.src === 'trackY');
+    let tsig = { x: 0.5, y: 0.5, motion: 0 };
     const rc = doc.reactive;
     const dt = 1 / fps;
     let gray: Uint8Array | null = null;
@@ -672,6 +677,7 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
         tracker.step(dt, doc.hud.smoothing);
         tracks = tracker.visible(doc.hud.maxBlobs);
       }
+      tsig = trackSignals(tracks, tsig, dt);
 
       // GPU 리셋 중이면 빈 캔버스를 인코딩하게 된다 → 렌더 전후로 확인하고 중단한다
       assertAlive(r);
@@ -689,6 +695,7 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
         tracks,
         split: -1,
         liveStroke: null,
+        signals: { bass: spectrum.bass, treble: spectrum.treble, level: spectrum.level, motion: tsig.motion, trackX: tsig.x, trackY: tsig.y },
       });
       assertAlive(r);
 

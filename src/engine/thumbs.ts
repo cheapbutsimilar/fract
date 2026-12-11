@@ -4,6 +4,7 @@ import { buildLook, LOOKS } from '../state/presets';
 import { useStore } from '../state/store';
 import { engine } from './engine';
 import { analyze, buildCells } from './quadtree';
+import { ZERO_SIGNALS } from './mods';
 import { Renderer } from './renderer';
 import { toGray, Tracker } from './tracker';
 
@@ -84,6 +85,7 @@ export async function generateThumbs(): Promise<void> {
       tracks,
       split: -1,
         liveStroke: null,
+        signals: ZERO_SIGNALS,
       });
       if (r.contextLost()) return;
       out[spec.id] = r.canvas.toDataURL('image/jpeg', 0.82);

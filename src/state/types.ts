@@ -1,14 +1,25 @@
 // 프로젝트 문서(Doc) 타입. Doc 은 undo/redo 대상이며 렌더 루프가 매 프레임 직접 읽는다.
 
-export type ShaderKind =
-  | 'rim'
-  | 'shadow'
-  | 'threshold'
-  | 'dualbit'
-  | 'chrome'
-  | 'thermal'
-  | 'acid'
-  | 'crt';
+/** 기존(코어) 시그니처 셰이더 */
+export type CoreShaderKind = 'rim' | 'shadow' | 'threshold' | 'dualbit' | 'chrome' | 'thermal' | 'acid' | 'crt';
+
+/** 2.0 확장 이펙트 (src/fx/<kind>.ts 에 GLSL + 파라미터 정의) */
+export type ExtShaderKind =
+  | 'ascii'
+  | 'halftone'
+  | 'dither'
+  | 'pixelsort'
+  | 'mosh'
+  | 'glass'
+  | 'chroma'
+  | 'bloom'
+  | 'blend'
+  | 'glitch'
+  | 'duotone'
+  | 'kaleido'
+  | 'sketch';
+
+export type ShaderKind = CoreShaderKind | ExtShaderKind;
 
 export type NodeType = 'stretch' | 'typo' | 'shader' | 'hud';
 
@@ -117,8 +128,44 @@ export interface PenState {
   width: number;
 }
 
-export interface Doc {
+/** Flow 2.0: 같은 소스에서 갈라지는 비교용 병렬 체인 */
+export interface Branch {
+  id: string;
+  name: string;
   pipeline: PipeNode[];
+}
+
+/** 실시간 데이터 패칭 소스 — Audio 노드(bass/treble/level)·TrackingHUD 노드(motion/trackX/trackY) 출력 포트 */
+export type ModSource = 'bass' | 'treble' | 'level' | 'motion' | 'trackX' | 'trackY';
+
+/** 신호 → 파라미터 와이어. value = base + amount × (max − min) × signal (범위로 클램프) */
+export interface ModWire {
+  id: string;
+  src: ModSource;
+  /** 대상 노드 id (메인·분기·떠 있는 노드 모두 가능) */
+  node: string;
+  /** 대상 파라미터 key (src/engine/mods.ts 의 modTargets 참고) */
+  key: string;
+  /** -1..1 */
+  amount: number;
+}
+
+export interface NodePos {
+  x: number;
+  y: number;
+}
+
+export interface Doc {
+  /** 메인 체인 — Studio 화면·Output·내보내기가 쓰는 결과 */
+  pipeline: PipeNode[];
+  /** Flow 병렬 분기(비교용) */
+  branches: Branch[];
+  /** 어떤 체인에도 연결되지 않은 노드 */
+  loose: PipeNode[];
+  /** 신호 → 파라미터 와이어 */
+  mods: ModWire[];
+  /** Flow 캔버스 노드 좌표(월드 px). 없으면 자동 배치 */
+  layout: Record<string, NodePos>;
   stretch: StretchParams;
   typo: TypoParams;
   hud: HudParams;
