@@ -322,7 +322,8 @@ export const useStore = create<State>()((set, get) => ({
           if (!n.shader) continue;
           const def = SHADER_DEFS[n.shader.kind];
           const angle = def.params.find((p) => p.key === 'angle');
-          if (angle) n.shader.p.angle = Math.round(Math.random() * 360);
+          // 이펙트마다 angle 범위가 다르다(0..360 / 0..180) — 자기 범위 안에서만 섞는다
+          if (angle) n.shader.p.angle = Math.round(angle.min + Math.random() * (angle.max - angle.min));
           if (n.shader.kind === 'acid') n.shader.p.hue = Math.random();
         }
         return next;
@@ -381,7 +382,7 @@ export const useStore = create<State>()((set, get) => ({
   flowDisconnect: (id) => get().mutate((d) => G.disconnectNode(d, id), { fresh: true }),
   flowDelete: (id) => {
     const loc = G.locate(get().doc, id);
-    if (loc && G.isCoreSingleton(loc.node)) get().notify('기본 레이어는 삭제 대신 연결을 끊고 끕니다');
+    if (loc && G.isCoreSingleton(loc.node)) get().notify('기본 레이어는 삭제 대신 끕니다(바이패스)');
     get().mutate((d) => G.deleteNode(d, id), { fresh: true });
     if (get().shaderSel === id) set({ shaderSel: null });
   },

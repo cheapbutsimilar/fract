@@ -18,7 +18,7 @@ import { AudioCard, BranchOutCard, OutputCard, SourceCard } from './FixedNodes';
 import { PipeCard } from './FlowNode';
 import { buildModel, type VNode } from './graphModel';
 import { guardContextMenu, isEmptyCanvas, isInteractive, isTyping } from './input';
-import { boundsOf, resolvePositions } from './layout';
+import { boundsOf, keepPlaced, resolvePositions } from './layout';
 import { canvasMenu, nodeMenu, paramMenu, type MenuEnv } from './menus';
 import { Minimap } from './Minimap';
 import { addNodeAt, autoArrange, chainOf, connectImage, newBranchAt, type AddTarget } from './ops';
@@ -27,6 +27,8 @@ import { Toolbar } from './Toolbar';
 import { Wires } from './Wires';
 
 interface MenuState {
+  /** 열 때마다 증가 — Menu 를 새로 마운트해 이전 메뉴의 하위 메뉴·강조 상태를 버린다 */
+  seq: number;
   x: number;
   y: number;
   title?: string;
@@ -43,6 +45,8 @@ interface QuickState {
 
 /** 드래그 판정 임계값(화면 px) */
 const SLOP = 4;
+
+let menuSeq = 0;
 
 export function FlowCanvas() {
   const [ctl] = useState(() => new FlowController());
@@ -93,7 +97,7 @@ export function FlowCanvas() {
   ctl.openNodeMenu = (id, x, y) => {
     setQuick(null);
     setSelected(id);
-    setMenu({ x, y, items: nodeMenu(id, env) });
+    setMenu({ seq: ++menuSeq, x, y, items: nodeMenu(id, env) });
   };
 
   // ── 마운트: 뷰포트 연결 · 미니 프리뷰 활성 · 첫 진입 Fit ──
@@ -134,10 +138,10 @@ export function FlowCanvas() {
             const id = card.dataset.nodeId!;
             setSelected(id);
             const items = nodeMenu(id, env);
-            if (items.length) setMenu({ x, y, items });
+            if (items.length) setMenu({ seq: ++menuSeq, x, y, items });
             return;
           }
-          setMenu({ x, y, items: canvasMenu(ctl.vp.toWorld(x, y), env) });
+          setMenu({ seq: ++menuSeq, x, y, items: canvasMenu(ctl.vp.toWorld(x, y), env) });
         },
       ),
     [ctl, env],
@@ -307,7 +311,8 @@ export function FlowCanvas() {
           ctl.schedule();
           return;
         }
-        useStore.getState().flowSetPos(id, p, { fresh: true });
+        // 저장 좌표가 없는 뒤쪽 노드(·Output)가 놓은 카드를 따라 튀지 않도록 현재 좌표로 함께 고정 (한 번의 undo 스텝)
+        useStore.getState().mutate((d) => keepPlaced(d, G.setPos(d, id, p)), { fresh: true });
       },
     );
   };
@@ -368,7 +373,7 @@ export function FlowCanvas() {
             s.notify('이 노드에는 신호를 연결할 파라미터가 없습니다');
             return;
           }
-          setMenu({ x: ev.clientX, y: ev.clientY, title: `${sig.toUpperCase()} → 파라미터`, items: paramMenu(sig, target) });
+          setMenu({ seq: ++menuSeq, x: ev.clientX, y: ev.clientY, title: `${sig.toUpperCase()} → 파라미터`, items: paramMenu(sig, target) });
           return;
         }
 
@@ -445,7 +450,8 @@ export function FlowCanvas() {
   };
 
   const onDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!isEmptyCanvas(e.target as Element)) return;
+    // 헤더·포트를 누르면 root 가 포인터 캡처를 잡아 dblclick 대상도 root 가 된다 — 실제 커서 아래 요소로 판정
+    if (!isEmptyCanvas(document.elementFromPoint(e.clientX, e.clientY))) return;
     openQuick(e.clientX, e.clientY);
   };
 
@@ -514,7 +520,7 @@ export function FlowCanvas() {
           onReset={reset}
         />
         <Minimap />
-        {menu && <Menu x={menu.x} y={menu.y} title={menu.title} items={menu.items} onClose={() => setMenu(null)} />}
+        {menu && <Menu key={menu.seq} x={menu.x} y={menu.y} title={menu.title} items={menu.items} onClose={() => setMenu(null)} />}
         {quick && <QuickAdd x={quick.x} y={quick.y} title={quick.title} onPick={onQuickPick} onClose={() => setQuick(null)} />}
       </div>
     </FlowCtx.Provider>

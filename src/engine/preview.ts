@@ -27,6 +27,10 @@ const FEED_LONG = 480;
 const TICK_MS = 1000 / 14;
 /** 마지막 캔버스가 떨어지거나 비활성이 된 뒤 GPU 리소스를 내려놓기까지(ms) */
 const IDLE_DISPOSE_MS = 10000;
+/** 연속 실패가 이 횟수에 이르면 프리뷰를 끈다(같은 오류로 컨텍스트를 계속 다시 만들지 않는다) */
+const MAX_FAILS = 3;
+/** 반복 실패 시 재시도 간격 상한 */
+const MAX_BACKOFF_MS = 8000;
 
 /** 디버그·테스트용 통계 (UI 는 쓰지 않는다) */
 export const previewStats = {
@@ -59,6 +63,10 @@ class Hub implements PreviewHub {
   private feed = document.createElement('canvas');
   private feedCtx = this.feed.getContext('2d')!;
   private lastVideoTime = -1;
+  /** 연속 틱 실패 횟수 (성공하면 0) */
+  private fails = 0;
+  /** 실패 뒤 다음 틱까지 기다릴 최소 시간(ms) — 실패할 때마다 늘어난다 */
+  private backoff = 0;
 
   attach(key: string, canvas: HTMLCanvasElement): () => void {
     this.slots.set(canvas, { key, ctx: null, blank: false });
@@ -97,20 +105,28 @@ class Hub implements PreviewHub {
       }
     }
     previewStats.running = !!this.raf;
+    engine.previewActive = !!this.raf;
   }
 
   private loop = (now: number): void => {
     this.raf = requestAnimationFrame(this.loop);
     if (document.visibilityState !== 'visible') return;
     // 느린 GPU 에서는 틱 비용의 ~6배 간격으로 물러나 메인 루프 몫을 지킨다
-    if (now - this.lastTick < Math.max(TICK_MS, previewStats.ms * 6)) return;
+    if (now - this.lastTick < Math.max(TICK_MS, previewStats.ms * 6, this.backoff)) return;
     this.lastTick = now;
     try {
       this.tick();
+      this.fails = 0;
+      this.backoff = 0;
     } catch (e) {
-      // 한 번의 실패로 루프 전체를 죽이지 않는다 — 렌더러를 버리고 다음 틱에 새로 만든다
+      // 한 번의 실패로 루프 전체를 죽이지 않는다 — 렌더러를 버리고 물러난 뒤 새로 만든다.
+      // 같은 오류가 반복되면(예: 이 드라이버에서 컴파일이 안 되는 셰이더) 컨텍스트를 계속 다시 만들지 않고 끈다
       console.error('[FRACT] mini preview failed:', e);
       this.release();
+      this.fails++;
+      // 지수 백오프(상한 MAX_BACKOFF_MS) — 영구히 끄지 않으므로 문제 노드를 지우거나 그래프가 바뀌면 다시 살아난다
+      this.backoff = Math.min(MAX_BACKOFF_MS, TICK_MS * 2 ** this.fails);
+      if (this.fails === MAX_FAILS) console.warn('[FRACT] mini preview failing repeatedly — backing off');
     }
   };
 

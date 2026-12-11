@@ -3,7 +3,7 @@ import * as G from '../../state/graph';
 import { useStore } from '../../state/store';
 import type { Doc, NodePos } from '../../state/types';
 import { CARD_W, COL_GAP } from './constants';
-import { autoLayout, type SizeFn } from './layout';
+import { autoLayout, keepPlaced, resolvePositions, type SizeFn } from './layout';
 
 const st = () => useStore.getState();
 
@@ -90,43 +90,43 @@ export type AddTarget =
 /** 노드 추가 (위치 + 대상). 새 노드 id 반환 */
 export function addNodeAt(spec: G.NewNodeSpec, pos: NodePos, target: AddTarget = { kind: 'free' }): string {
   let id = '';
-  st().mutate(
-    (d) => {
-      if (target.kind === 'free') {
-        const r = G.addNode(d, spec, { pos });
-        id = r.id;
-        return r.doc;
-      }
-      if (target.kind === 'after' || target.kind === 'branch') {
-        const chain = target.kind === 'after' ? target.chain : target.branch;
-        const after = target.kind === 'after' ? target.after : G.SOURCE_ID;
-        const r = G.addNode(d, spec, { pos, at: { chain, after } });
-        id = r.id;
-        let out = r.doc;
-        // 분기 출력 카드가 새 노드와 겹치지 않게 오른쪽으로 민다
-        if (chain !== G.MAIN && chain !== G.LOOSE) {
-          const key = G.branchOutId(chain);
-          const op = out.layout[key];
-          if (op && op.x < pos.x + CARD_W.pipe + COL_GAP / 2 && Math.abs(op.y - pos.y) < 400) {
-            out = G.setPos(out, key, { x: pos.x + CARD_W.pipe + COL_GAP, y: pos.y });
-          }
-        }
-        return out;
-      }
-      const loc = G.locate(d, target.from);
-      if (!loc) {
-        const r = G.addNode(d, spec, { pos });
-        id = r.id;
-        return r.doc;
-      }
-      const b = withBranch(d, { x: pos.x + CARD_W.pipe + COL_GAP, y: pos.y });
-      const d1 = G.insertNode(b.doc, loc.node, b.id, G.SOURCE_ID);
-      const r = G.addNode(d1, spec, { pos, at: { chain: b.id, after: target.from } });
+  const add = (d: Doc): Doc => {
+    if (target.kind === 'free') {
+      const r = G.addNode(d, spec, { pos });
       id = r.id;
       return r.doc;
-    },
-    { fresh: true },
-  );
+    }
+    if (target.kind === 'after' || target.kind === 'branch') {
+      const chain = target.kind === 'after' ? target.chain : target.branch;
+      const after = target.kind === 'after' ? target.after : G.SOURCE_ID;
+      const r = G.addNode(d, spec, { pos, at: { chain, after } });
+      id = r.id;
+      let out = r.doc;
+      // 분기 출력 카드가 새 노드와 겹치지 않게 오른쪽으로 민다
+      if (chain !== G.MAIN && chain !== G.LOOSE) {
+        const key = G.branchOutId(chain);
+        // 저장 좌표가 없으면 편집 전 렌더 좌표 기준 (keepPlaced 가 그 자리에 고정하므로)
+        const op = out.layout[key] ?? resolvePositions(d)[key];
+        if (op && op.x < pos.x + CARD_W.pipe + COL_GAP / 2 && Math.abs(op.y - pos.y) < 400) {
+          out = G.setPos(out, key, { x: pos.x + CARD_W.pipe + COL_GAP, y: pos.y });
+        }
+      }
+      return out;
+    }
+    const loc = G.locate(d, target.from);
+    if (!loc) {
+      const r = G.addNode(d, spec, { pos });
+      id = r.id;
+      return r.doc;
+    }
+    const b = withBranch(d, { x: pos.x + CARD_W.pipe + COL_GAP, y: pos.y });
+    const d1 = G.insertNode(b.doc, loc.node, b.id, G.SOURCE_ID);
+    const r = G.addNode(d1, spec, { pos, at: { chain: b.id, after: target.from } });
+    id = r.id;
+    return r.doc;
+  };
+  // 끼워 넣은 노드 뒤의 (저장 좌표 없는) 노드·출력 카드가 새 노드를 따라 튀지 않도록 기존 좌표를 고정한다
+  st().mutate((d) => keepPlaced(d, add(d)), { fresh: true });
   return id;
 }
 

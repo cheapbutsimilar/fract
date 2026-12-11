@@ -67,30 +67,55 @@ export function hasMods(doc: Doc, nodeId: string): boolean {
   return doc.mods.length > 0 && doc.mods.some((m) => m.node === nodeId);
 }
 
+/** trackSignals 가 프레임 사이에 보관하는 상태 (호출자가 들고 있다) */
+export interface TrackSig {
+  motion: number;
+  /** 스무딩된 중심 (trackX/Y 로 나간다) */
+  x: number;
+  y: number;
+  /** 직전 프레임의 원시 중심 (centroid 이동량 계산용) */
+  cx: number;
+  cy: number;
+  /** 직전 프레임 트랙 집합의 키 — 0 이면 트랙이 없었다 */
+  key: number;
+}
+
+export const initTrackSig = (): TrackSig => ({ motion: 0, x: 0.5, y: 0.5, cx: 0.5, cy: 0.5, key: 0 });
+
 /**
- * 트래킹 신호: motion = 트랙 박스 이동량(프레임 간, 0..1 로 압축), trackX/Y = 신뢰도 가중 평균 중심.
- * prev 는 호출자가 보관하는 이전 중심(움직임 계산용).
+ * 트래킹 신호: motion = 트랙 박스 이동량(프레임 간, 0..1 로 압축), trackX/Y = 신뢰도 가중 평균 중심(스무딩).
+ * prev 는 호출자가 보관하는 이전 상태.
+ * 트래킹이 막 시작됐거나 트랙 집합이 바뀐 프레임에는 중심이 순간 이동하므로 centroid 항을 건너뛴다
+ * (첫 프레임은 x/y 도 새 중심으로 바로 맞춘다).
  */
-export function trackSignals(tracks: Track[], prev: { x: number; y: number; motion: number }, dt: number): { motion: number; x: number; y: number } {
+export function trackSignals(tracks: Track[], prev: TrackSig, dt: number): TrackSig {
+  const k = 1 - Math.exp(-dt * 10);
   if (!tracks.length) {
     const motion = prev.motion * Math.exp(-dt * 4);
-    return { motion, x: prev.x, y: prev.y };
+    return { motion, x: prev.x, y: prev.y, cx: prev.cx, cy: prev.cy, key: 0 };
   }
   let sx = 0;
   let sy = 0;
   let sw = 0;
   let move = 0;
+  let key = tracks.length;
   for (const t of tracks) {
     const w = Math.max(0.05, t.conf);
     sx += (t.x + t.w / 2) * w;
     sy += (t.y + t.h / 2) * w;
     sw += w;
     move += Math.hypot(t.tx - t.x, t.ty - t.y);
+    key = (key + (Math.imul(t.id + 1, 2654435761) >>> 0)) >>> 0;
   }
-  const x = sx / sw;
-  const y = sy / sw;
-  const raw = Math.hypot(x - prev.x, y - prev.y) / Math.max(dt, 1 / 240) * 0.35 + (move / tracks.length) * 6;
+  key = key || 1;
+  const cx = sx / sw;
+  const cy = sy / sw;
+  const first = prev.key === 0;
+  const sameSet = prev.key === key;
+  const centroid = sameSet ? (Math.hypot(cx - prev.cx, cy - prev.cy) / Math.max(dt, 1 / 240)) * 0.35 : 0;
+  const raw = centroid + (move / tracks.length) * 6;
   const target = raw / (1 + raw);
-  const k = 1 - Math.exp(-dt * 10);
-  return { motion: prev.motion + (target - prev.motion) * k, x, y };
+  const x = first ? cx : prev.x + (cx - prev.x) * k;
+  const y = first ? cy : prev.y + (cy - prev.y) * k;
+  return { motion: prev.motion + (target - prev.motion) * k, x, y, cx, cy, key };
 }

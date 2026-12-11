@@ -1,6 +1,6 @@
 // 고정 노드 카드: Source · Audio(신호 출력) · Output(라이브 캔버스) · Branch Output(분기 결과 미니 프리뷰)
 import { ArrowUpToLine, Trash2 } from 'lucide-react';
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { MOD_SOURCES } from '../../engine/mods';
 import { AUDIO_ID, OUTPUT_ID, SOURCE_ID, branchOutId } from '../../state/graph';
 import { useStore } from '../../state/store';
@@ -90,9 +90,16 @@ export const OutputCard = memo(function OutputCard({ x, y, selected }: At) {
 
 function BranchName({ branch }: { branch: Branch }) {
   const [v, setV] = useState(branch.name);
+  const cancel = useRef(false);
   useEffect(() => setV(branch.name), [branch.name]);
-  const commit = () => {
-    const name = v.trim() || branch.name;
+  // blur() 는 같은 이벤트 안에서 동기로 onBlur 를 부르므로 닫힌 v 대신 입력값을 읽고, Escape 는 ref 로 취소를 알린다
+  const commit = (e: React.FocusEvent<HTMLInputElement>) => {
+    if (cancel.current) {
+      cancel.current = false;
+      setV(branch.name);
+      return;
+    }
+    const name = e.currentTarget.value.trim() || branch.name;
     setV(name);
     if (name !== branch.name) useStore.getState().flowRenameBranch(branch.id, name);
   };
@@ -106,7 +113,7 @@ function BranchName({ branch }: { branch: Branch }) {
       onKeyDown={(e) => {
         if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
         if (e.key === 'Escape') {
-          setV(branch.name);
+          cancel.current = true;
           (e.target as HTMLInputElement).blur();
         }
       }}

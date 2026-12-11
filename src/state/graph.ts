@@ -1,7 +1,6 @@
 // Flow 2.0 그래프 연산 (순수 함수). Doc 의 메인 체인(pipeline)·분기(branches)·떠 있는 노드(loose)·와이어(mods)·좌표(layout)를 다룬다.
 // 모든 함수는 새 Doc 을 반환한다 — store.mutate 로 감싸 undo/redo·자동 저장 대상이 된다.
 import { defaultShader } from './shaderDefs';
-import { uid } from './presets';
 import type { Branch, Doc, ModSource, NodePos, NodeType, PipeNode, ShaderKind } from './types';
 
 export const MAIN = 'main';
@@ -11,6 +10,26 @@ export const SOURCE_ID = 'source';
 export const AUDIO_ID = 'audio';
 export const OUTPUT_ID = 'output';
 export const branchOutId = (branchId: string): string => `out:${branchId}`;
+
+let uidCounter = 0;
+/**
+ * 충돌 없는 id. 자동 저장된 Doc 을 다시 불러와도 겹치지 않도록 카운터가 아니라 난수(crypto)를 쓴다.
+ * prefix 와 난수 사이에 구분자를 둬 'sh1'+'ab' / 'sh1a'+'b' 같은 모호함도 없앤다.
+ */
+export function uid(prefix: string): string {
+  let r = '';
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') r = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+  } catch {
+    /* 비보안 컨텍스트 등 — 아래 대체 경로 */
+  }
+  if (!r) {
+    r = (Date.now().toString(36) + (++uidCounter).toString(36) + Math.random().toString(36).slice(2, 10)).slice(-14);
+  }
+  return `${prefix}_${r}`;
+}
+
+const uidPrefix = (n: PipeNode): string => (n.type === 'shader' ? 'sh' : n.type);
 
 export interface ChainRef {
   id: string;
@@ -80,45 +99,106 @@ function detach(doc: Doc, id: string): { doc: Doc; node: PipeNode | null } {
  * chain 이 없는 분기 id 면 아무것도 하지 않는다. 이미 그래프에 있는 노드면 먼저 떼어 낸 뒤 옮긴다.
  */
 export function insertNode(doc: Doc, node: PipeNode, chain: string, after: string): Doc {
+  if (!chainNodes(doc, chain)) return doc;
   let d = doc;
-  if (locate(d, node.id)) d = detach(d, node.id).doc;
-  const list = chainNodes(d, chain);
-  if (!list) return doc;
-  const idx = after === SOURCE_ID ? 0 : list.findIndex((n) => n.id === after) + 1;
+  let n = node;
+  if (chain !== MAIN && isCoreSingleton(n)) {
+    // 원본 싱글턴은 메인을 떠나지 않는다 — 옮겨 가는 쪽이 새 id 를 받는다
+    if (locate(d, n.id)) {
+      const r = releaseCore(d, n.id);
+      d = r.doc;
+      n = { ...n, id: r.id };
+    } else n = { ...n, id: uid(n.type) };
+  }
+  if (locate(d, n.id)) d = detach(d, n.id).doc;
+  // 메인으로 들어오는 코어 타입 노드: 메인에 꺼진 자리표시 원본(좌표·와이어 없음)만 있으면 그것을 치우고
+  // 들어오는 노드가 원본 id 를 물려받는다 — 연결 끊기 → 다시 연결 왕복 시 같은 레이어가 둘이 되지 않게
+  let phIdx = -1;
+  if (chain === MAIN && n.type !== 'shader' && n.id !== n.type) {
+    const ph = d.pipeline.findIndex((x) => x.id === n.type);
+    const p = ph >= 0 ? d.pipeline[ph] : null;
+    if (p && !p.enabled && !(p.id in d.layout) && !d.mods.some((m) => m.node === p.id)) {
+      d = moveRefs({ ...d, pipeline: d.pipeline.filter((_, i) => i !== ph) }, n.id, n.type);
+      n = { ...n, id: n.type };
+      phIdx = ph;
+    }
+  }
+  const list = chainNodes(d, chain)!;
+  const idx =
+    after === SOURCE_ID ? 0 : phIdx >= 0 && after === n.id ? phIdx : list.findIndex((x) => x.id === after) + 1;
   const next = list.slice();
-  next.splice(idx <= 0 && after !== SOURCE_ID ? next.length : idx, 0, node);
-  return withChain(d, chain, next);
+  next.splice(idx <= 0 && after !== SOURCE_ID ? next.length : idx, 0, n);
+  return ensureSingletons(withChain(d, chain, next));
+}
+
+/** 원본 싱글턴 레이어(id === type) — Studio 패널이 이 id 로 찾으므로 항상 메인 체인에 있어야 한다 */
+export const CORE_TYPES = ['stretch', 'typo', 'hud'] as const;
+export const isCoreSingleton = (n: PipeNode): boolean => n.type !== 'shader' && n.id === n.type;
+
+/** 노드 id 를 바꾸면서 좌표·와이어도 새 id 로 옮긴다 */
+function moveRefs(doc: Doc, from: string, to: string): Doc {
+  const layout = { ...doc.layout };
+  if (from in layout) {
+    layout[to] = layout[from];
+    delete layout[from];
+  }
+  return { ...doc, layout, mods: doc.mods.map((m) => (m.node === from ? { ...m, node: to } : m)) };
+}
+
+/** chain/index 위치의 노드 id 를 바꾼다. refs=true 면 좌표·와이어도 함께 옮긴다. */
+function renameAt(doc: Doc, chain: string, index: number, to: string, refs: boolean): Doc {
+  const list = chainNodes(doc, chain)!.slice();
+  const from = list[index].id;
+  list[index] = { ...list[index], id: to };
+  const d = withChain(doc, chain, list);
+  return refs ? moveRefs(d, from, to) : d;
+}
+
+/**
+ * 원본 싱글턴이 메인을 떠나려 할 때(연결 끊기·다른 체인으로 이동): 떠나는 노드는 새 id 를 받고(좌표·와이어 이동),
+ * 메인에는 원본 id 가 남는다 — 같은 타입의 다른 노드가 메인에 있으면 그 노드가 원본 id 를 물려받고,
+ * 없으면 같은 자리에 꺼진 원본을 둔다. 반환 id 는 떠나는 노드의 (새) id.
+ */
+function releaseCore(doc: Doc, id: string): { doc: Doc; id: string } {
+  const loc = locate(doc, id);
+  if (!loc || loc.chain !== MAIN || !isCoreSingleton(loc.node)) return { doc, id };
+  const t = loc.node.type;
+  const newId = uid(t);
+  let d = renameAt(doc, MAIN, loc.index, newId, true);
+  const heir = d.pipeline.findIndex((n, i) => i !== loc.index && n.type === t);
+  if (heir >= 0) d = renameAt(d, MAIN, heir, t, true);
+  else {
+    const pipeline = d.pipeline.slice();
+    pipeline.splice(loc.index + 1, 0, { id: t, type: t, enabled: false });
+    d = { ...d, pipeline };
+  }
+  return { doc: d, id: newId };
 }
 
 /** 연결 끊기: 체인에서 빼서 떠 있는 노드로 */
 export function disconnectNode(doc: Doc, id: string): Doc {
   const loc = locate(doc, id);
   if (!loc || loc.chain === LOOSE) return doc;
-  const { doc: d, node } = detach(doc, id);
+  const r = releaseCore(doc, id);
+  const { doc: d, node } = detach(r.doc, r.id);
   return node ? { ...d, loose: [...d.loose, node] } : doc;
 }
 
-/** 원본 싱글턴 레이어(id === type) — Studio 패널이 이 id 로 찾으므로 메인 체인에서 지우지 않는다 */
-export const isCoreSingleton = (n: PipeNode): boolean => n.type !== 'shader' && n.id === n.type;
-
-/** 삭제: 노드·와이어·좌표 제거. 원본 싱글턴은 연결만 끊고 끈다. */
+/** 삭제: 노드·와이어·좌표 제거. 원본 싱글턴은 지우지 않고 그 자리에서 끈다(바이패스). */
 export function deleteNode(doc: Doc, id: string): Doc {
   const loc = locate(doc, id);
   if (!loc) return doc;
-  if (isCoreSingleton(loc.node)) {
-    const d = disconnectNode(doc, id);
-    return updateNode(d, id, (n) => ({ ...n, enabled: false }));
-  }
+  if (isCoreSingleton(loc.node) && loc.chain === MAIN) return updateNode(doc, id, (n) => ({ ...n, enabled: false }));
   const { doc: d } = detach(doc, id);
   const layout = { ...d.layout };
   delete layout[id];
-  return { ...d, mods: d.mods.filter((m) => m.node !== id), layout };
+  return ensureSingletons({ ...d, mods: d.mods.filter((m) => m.node !== id), layout });
 }
 
 function cloneNode(n: PipeNode): PipeNode {
   return {
     ...n,
-    id: uid(n.type === 'shader' ? 'sh' : n.type),
+    id: uid(uidPrefix(n)),
     shader: n.shader ? { ...n.shader, p: { ...n.shader.p }, c: { ...n.shader.c } } : undefined,
   };
 }
@@ -143,10 +223,10 @@ export interface NewNodeSpec {
   kind?: ShaderKind;
 }
 
-/** 새 노드. 싱글턴 타입은 원본 id 가 그래프에 없으면 원본 id 를 쓴다(Studio 패널과 연동). */
-export function makeNode(doc: Doc, spec: NewNodeSpec): PipeNode {
+/** 새 노드. 싱글턴 타입은 원본 id 가 그래프에 없고 메인에 들어갈 때만 원본 id 를 쓴다(Studio 패널과 연동). */
+export function makeNode(doc: Doc, spec: NewNodeSpec, chain: string = MAIN): PipeNode {
   if (spec.type === 'shader') return { id: uid('sh'), type: 'shader', enabled: true, shader: defaultShader(spec.kind ?? 'rim') };
-  const taken = !!locate(doc, spec.type);
+  const taken = chain !== MAIN || !!locate(doc, spec.type);
   return { id: taken ? uid(spec.type) : spec.type, type: spec.type, enabled: true };
 }
 
@@ -156,11 +236,14 @@ export function addNode(
   spec: NewNodeSpec,
   opts?: { pos?: NodePos; at?: { chain: string; after: string } },
 ): { doc: Doc; id: string } {
-  const node = makeNode(doc, spec);
+  let node = makeNode(doc, spec, opts?.at?.chain ?? MAIN);
   let d: Doc;
   if (opts?.at) d = insertNode(doc, node, opts.at.chain, opts.at.after);
   else d = { ...doc, pipeline: [...doc.pipeline, node] };
-  if (!locate(d, node.id)) d = { ...doc, loose: [...doc.loose, node] };
+  if (!locate(d, node.id)) {
+    if (isCoreSingleton(node)) node = { ...node, id: uid(node.type) };
+    d = { ...doc, loose: [...doc.loose, node] };
+  }
   if (opts?.pos) d = { ...d, layout: { ...d.layout, [node.id]: opts.pos } };
   return { doc: d, id: node.id };
 }
@@ -188,26 +271,95 @@ export function removeBranch(doc: Doc, id: string): Doc {
   const layout = { ...doc.layout };
   for (const n of gone) delete layout[n];
   delete layout[branchOutId(id)];
-  return {
+  // 원본 싱글턴은 메인에만 있으므로(ensureSingletons) 분기와 함께 사라지지 않는다. 혹시 빠졌으면 메인에 다시 채운다.
+  return ensureSingletons({
     ...doc,
     branches: doc.branches.filter((x) => x.id !== id),
     mods: doc.mods.filter((m) => !gone.has(m.node)),
     layout,
-  };
+  });
 }
 
-/** 원본 싱글턴(stretch/typo/hud)이 메인 체인 어딘가에 있도록 보장한다(꺼진 채로) */
+/**
+ * 불변식: 원본 싱글턴 id(stretch/typo/hud)는 메인 체인에 정확히 하나씩(id === type) 있다.
+ * - 메인 밖(분기·떠 있는 노드)이나 다른 타입이 원본 id 를 쓰고 있으면 새 id 를 준다.
+ *   메인에 원본이 없을 때는 그 노드가 좌표·와이어를 가져가고, 있으면 좌표·와이어는 메인 원본에 남는다.
+ * - 메인에 원본이 없으면 같은 타입의 첫 메인 노드가 원본 id 를 물려받고, 그것도 없으면 꺼진 원본을 끝에 붙인다.
+ */
 export function ensureSingletons(doc: Doc): Doc {
   let d = doc;
-  for (const t of ['stretch', 'typo', 'hud'] as const) {
-    if (d.pipeline.some((n) => n.type === t)) continue;
-    const loc = locate(d, t);
-    if (loc) {
-      // 원본 id 가 분기·떠 있는 곳에 있으면 그대로 두고 메인에는 꺼진 복제본을 둔다
-      d = { ...d, pipeline: [...d.pipeline, { id: uid(t), type: t, enabled: false }] };
-    } else d = { ...d, pipeline: [...d.pipeline, { id: t, type: t, enabled: false }] };
+  for (const t of CORE_TYPES) {
+    const core = d.pipeline.findIndex((n) => n.id === t && n.type === t);
+    const strays: { chain: string; index: number }[] = [];
+    d.pipeline.forEach((n, i) => {
+      if (n.id === t && i !== core) strays.push({ chain: MAIN, index: i });
+    });
+    for (const b of d.branches)
+      b.pipeline.forEach((n, i) => {
+        if (n.id === t) strays.push({ chain: b.id, index: i });
+      });
+    d.loose.forEach((n, i) => {
+      if (n.id === t) strays.push({ chain: LOOSE, index: i });
+    });
+    let refsFree = core < 0;
+    for (const p of strays) {
+      const n = chainNodes(d, p.chain)![p.index];
+      d = renameAt(d, p.chain, p.index, uid(uidPrefix(n)), refsFree);
+      refsFree = false;
+    }
+    if (core >= 0) continue;
+    const heir = d.pipeline.findIndex((n) => n.type === t);
+    if (heir >= 0) d = renameAt(d, MAIN, heir, t, true);
+    else d = { ...d, pipeline: [...d.pipeline, { id: t, type: t, enabled: false }] };
   }
   return d;
+}
+
+/** 중복 id 정리(노드·분기·와이어). 먼저 나온 쪽(메인 → 분기 → 떠 있는 노드)이 id 와 좌표·와이어를 유지한다. */
+export function dedupeIds(doc: Doc): Doc {
+  const seen = new Set<string>([SOURCE_ID, AUDIO_ID, OUTPUT_ID]);
+  let changed = false;
+  const fix = (list: PipeNode[]): PipeNode[] =>
+    list.map((n) => {
+      if (!seen.has(n.id)) {
+        seen.add(n.id);
+        return n;
+      }
+      changed = true;
+      const id = uid(uidPrefix(n));
+      seen.add(id);
+      return { ...n, id };
+    });
+  const pipeline = fix(doc.pipeline);
+  const brSeen = new Set<string>();
+  const branches = doc.branches.map((b) => {
+    const p = fix(b.pipeline);
+    let id = b.id;
+    if (brSeen.has(id)) {
+      changed = true;
+      id = uid('br');
+    }
+    brSeen.add(id);
+    return p === b.pipeline && id === b.id ? b : { ...b, id, pipeline: p };
+  });
+  const loose = fix(doc.loose);
+  const modSeen = new Set<string>();
+  const mods = doc.mods.map((m) => {
+    if (!modSeen.has(m.id)) {
+      modSeen.add(m.id);
+      return m;
+    }
+    changed = true;
+    const id = uid('m');
+    modSeen.add(id);
+    return { ...m, id };
+  });
+  return changed ? { ...doc, pipeline, branches, loose, mods } : doc;
+}
+
+/** 저장본·룩 적용 결과 등 외부에서 온 그래프를 불변식에 맞춘다 */
+export function sanitizeGraph(doc: Doc): Doc {
+  return ensureSingletons(dedupeIds(doc));
 }
 
 /** 분기를 메인으로 승격(메인 체인과 맞바꿈) */

@@ -80,6 +80,23 @@ export function resolvePositions(doc: Doc, size: SizeFn = estimateSize): Record<
   return pos;
 }
 
+/**
+ * before → after 편집 때 저장 좌표가 없는 노드가 튀지 않게 한다: 편집으로 렌더 좌표가 바뀌는
+ * (저장 좌표 없는) 기존 노드는 편집 전 좌표로 고정한다. 새로 생긴 노드·좌표를 지정한 노드는 그대로.
+ */
+export function keepPlaced(before: Doc, after: Doc): Doc {
+  if (after === before) return after;
+  const a = resolvePositions(before);
+  const b = resolvePositions(after);
+  let layout: Record<string, NodePos> | null = null;
+  for (const id in b) {
+    const p = a[id];
+    if (!p || after.layout[id] || (p.x === b[id].x && p.y === b[id].y)) continue;
+    (layout ??= { ...after.layout })[id] = p;
+  }
+  return layout ? { ...after, layout } : after;
+}
+
 /** 노드 사각형들의 경계 */
 export function boundsOf(rects: { x: number; y: number; w: number; h: number }[]): { x: number; y: number; w: number; h: number } | null {
   if (!rects.length) return null;

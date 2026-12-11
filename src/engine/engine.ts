@@ -5,7 +5,7 @@ import { useStore } from '../state/store';
 import type { Doc, ReactiveParams, SourceMeta } from '../state/types';
 import { AudioEngine, mapReact, Spectrum } from './audio';
 import { analyze, buildCells, cellAt, type Analysis, type Cell } from './quadtree';
-import { trackSignals, ZERO_SIGNALS, type Signals } from './mods';
+import { initTrackSig, trackSignals, ZERO_SIGNALS, type Signals } from './mods';
 import { Renderer, type FrameInput } from './renderer';
 import { toGray, Tracker } from './tracker';
 
@@ -43,7 +43,9 @@ class Engine {
   srcH = 0;
   /** 이번 프레임의 실시간 패칭 신호 (Flow 미터·미니 프리뷰도 읽는다) */
   signals: Signals = { ...ZERO_SIGNALS };
-  private trackSig = { x: 0.5, y: 0.5, motion: 0 };
+  private trackSig = initTrackSig();
+  /** Flow 미니 프리뷰 루프가 도는 중인가 (preview.ts 가 설정) — 떠 있는 HUD 노드의 트래킹 여부에 쓴다 */
+  previewActive = false;
   /** 마지막으로 렌더한 프레임 입력 — Flow 미니 프리뷰가 같은 상태로 저해상도 패스를 돌린다 */
   lastFrame: FrameInput | null = null;
   /** 비디오 소스의 실측 프레임레이트(없으면 0) */
@@ -499,13 +501,16 @@ class Engine {
     this.syncCells(doc);
 
     // 블롭 트래킹: 검출은 30Hz(비디오)/8Hz(정지 이미지), 박스 스무딩은 매 프레임
-    // 트래킹은 메인 체인의 HUD 가 켜져 있거나, 분기에 HUD 가 있거나, 트래킹 신호 와이어가 있을 때 돈다
+    // 트래킹은 메인 체인의 HUD 가 켜져 있거나, 분기에 HUD 가 있거나, 트래킹 신호 와이어가 있거나,
+    // 프리뷰 중 떠 있는 HUD 가 있을 때 돈다
     const trackWired = doc.mods.some((m) => m.src === 'motion' || m.src === 'trackX' || m.src === 'trackY');
     const hudOn =
       this.srcW > 0 &&
       (trackWired ||
         doc.pipeline.some((n) => n.type === 'hud' && n.enabled) ||
-        doc.branches.some((b) => b.pipeline.some((n) => n.type === 'hud' && n.enabled)));
+        doc.branches.some((b) => b.pipeline.some((n) => n.type === 'hud' && n.enabled)) ||
+        // 연결 안 된(loose) HUD 는 미니 프리뷰에만 그려진다 → 프리뷰가 돌 때만 트래킹한다
+        (this.previewActive && doc.loose.some((n) => n.type === 'hud' && n.enabled)));
     let tracks = EMPTY_TRACKS;
     if (hudOn) {
       this.detectAcc += dt;

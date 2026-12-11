@@ -8,7 +8,7 @@ import { FFT_SIZE, sliceMono, Spectrum } from './audio';
 import { engine, reactValues } from './engine';
 import { hudToSvg } from './hud';
 import type { Cell } from './quadtree';
-import { trackSignals } from './mods';
+import { initTrackSig, trackSignals } from './mods';
 import { Renderer, type FrameInput } from './renderer';
 import { toGray, Tracker, type Track } from './tracker';
 import { layoutTypo, typoToSvg } from './typo';
@@ -630,7 +630,7 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
     const hudOn =
       doc.pipeline.some((n) => n.type === 'hud' && n.enabled) ||
       doc.mods.some((m) => m.src === 'motion' || m.src === 'trackX' || m.src === 'trackY');
-    let tsig = { x: 0.5, y: 0.5, motion: 0 };
+    let tsig = initTrackSig();
     const rc = doc.reactive;
     const dt = 1 / fps;
     let gray: Uint8Array | null = null;

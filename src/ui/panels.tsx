@@ -29,7 +29,8 @@ export const NODE_LABEL: Record<NodeType, string> = {
 };
 
 function LayerSwitch({ type }: { type: Exclude<NodeType, 'shader'> }) {
-  const enabled = useStore((s) => s.doc.pipeline.find((n) => n.type === type)?.enabled ?? false);
+  // 원본 싱글턴(id === type)은 항상 메인 체인에 있다(graph.ensureSingletons) — 읽기·쓰기 모두 그 노드를 대상으로 한다
+  const enabled = useStore((s) => s.doc.pipeline.find((n) => n.id === type)?.enabled ?? false);
   const setNode = useStore((s) => s.setNode);
   return <Switch value={enabled} label={`${NODE_LABEL[type]} 켜기`} onChange={(v) => setNode(type, { enabled: v })} />;
 }

@@ -1,4 +1,5 @@
 import { defaultShader } from './shaderDefs';
+import { sanitizeGraph, uid } from './graph';
 import { LOOKS, type LookSpec } from './looks';
 import type { Doc, HudParams, PipeNode, ReactiveParams, StretchParams, TypoParams } from './types';
 
@@ -83,8 +84,8 @@ export const defaultReactive = (): ReactiveParams => ({
 export { LOOKS, LOOK_CATS, LOOK_CAT_LABEL } from './looks';
 export type { LookCat, LookSpec, NodeSpec, ShaderSpec } from './looks';
 
-let uidCounter = 0;
-export const uid = (prefix: string): string => `${prefix}${(++uidCounter).toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
+// uid 는 graph.ts 로 옮겼다(순환 import 방지, 기존 import 경로 호환용 재노출)
+export { uid } from './graph';
 
 export function buildLook(spec: LookSpec, prev?: Doc, opts?: { seed?: number }): Doc {
   const pipeline: PipeNode[] = [];
@@ -115,21 +116,29 @@ export function buildLook(spec: LookSpec, prev?: Doc, opts?: { seed?: number }):
   const seed = prevStretch?.seedLocked ? prevStretch.seed : (opts?.seed ?? prevStretch?.seed ?? 1337);
   const reactive: ReactiveParams = { ...(prev?.reactive ?? defaultReactive()), ...(spec.reactive ?? {}) };
 
-  const branches = prev?.branches ?? [];
-  const loose = prev?.loose ?? [];
-  const alive = new Set([...pipeline, ...branches.flatMap((b) => b.pipeline), ...loose].map((n) => n.id));
+  // 이전 분기·떠 있는 노드가 원본 싱글턴 id(stretch/typo/hud)나 새 셰이더 id 와 겹칠 수 있다 —
+  // 그래프를 정리해(메인이 원본 id 를 갖고, 겹치는 쪽은 새 id) 중복 id 가 생기지 않게 한다.
+  const graph = sanitizeGraph({
+    pipeline,
+    branches: prev?.branches ?? [],
+    loose: prev?.loose ?? [],
+    mods: prev?.mods ?? [],
+    layout: prev?.layout ?? {},
+  } as Doc);
+  const { branches, loose } = graph;
+  const alive = new Set([...graph.pipeline, ...branches.flatMap((b) => b.pipeline), ...loose].map((n) => n.id));
   const layout: Doc['layout'] = {};
   // 좌표는 살아 있는 노드·고정 노드(source/audio/output)·분기 출력(out:<branchId>)만 유지한다
-  for (const [id, p] of Object.entries(prev?.layout ?? {})) {
+  for (const [id, p] of Object.entries(graph.layout)) {
     if (alive.has(id) || id === 'source' || id === 'audio' || id === 'output' || id.startsWith('out:')) layout[id] = p;
   }
 
   return {
-    pipeline,
+    pipeline: graph.pipeline,
     branches,
     loose,
     // 룩을 바꿔도 남아 있는 노드에 꽂힌 와이어는 유지한다
-    mods: (prev?.mods ?? []).filter((m) => alive.has(m.node)),
+    mods: graph.mods.filter((m) => alive.has(m.node)),
     layout,
     stretch: {
       ...defaultStretch(),
@@ -151,7 +160,8 @@ export const defaultDoc = (): Doc => buildLook(LOOKS[0]);
 export function normalizeDoc(d: Partial<Doc> | null | undefined): Doc {
   const base = defaultDoc();
   if (!d || !Array.isArray(d.pipeline)) return base;
-  return {
+  // 저장본의 중복 id·메인 밖 원본 싱글턴을 정리한다
+  return sanitizeGraph({
     ...base,
     ...d,
     pipeline: d.pipeline,
@@ -164,7 +174,7 @@ export function normalizeDoc(d: Partial<Doc> | null | undefined): Doc {
     hud: { ...base.hud, ...(d.hud ?? {}) },
     reactive: { ...base.reactive, ...(d.reactive ?? {}) },
     pen: d.pen ?? base.pen,
-  };
+  });
 }
 
 export const SAMPLES: { file: string; title: string }[] = [

@@ -582,7 +582,14 @@ export class Renderer {
       this.tex(1, this.srcTex);
       this.tex(5, this.penTex);
       this.draw();
-      const radius = (src.blurKey ? (st.p[src.blurKey] ?? 4) : 4) * (this.h / 1080) * 0.5 + 0.35;
+      // 블러 반경도 와이어(모듈레이션)를 거친다 — 셰이더 uniform 과 같은 값이어야 코어 글로우·림·그림자가 같이 움직인다
+      let rad = 4;
+      if (src.blurKey) {
+        const pd = def.params.find((d) => d.key === src.blurKey);
+        rad = st.p[src.blurKey] ?? pd?.def ?? 4;
+        if (pd && hasMods(f.doc, node.id)) rad = modValue(f.doc.mods, node.id, src.blurKey, rad, pd.min, pd.max, f.signals);
+      }
+      const radius = rad * (this.h / 1080) * 0.5 + 0.35;
       this.blur(this.half[0].tex, this.half[1], this.half[2], radius);
       maskTex = this.half[0].tex;
       blurTex = this.half[2].tex;

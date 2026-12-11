@@ -49,6 +49,8 @@ function DropOverlay() {
       depth = 0;
       setOver(false);
       void openFiles(Array.from(e.dataTransfer?.files ?? []));
+      // 인트로 중에 놓으면 불러온 결과를 볼 수 있도록 스튜디오로 들어간다
+      if (useStore.getState().intro) requestEnter();
     };
     window.addEventListener('dragenter', enter);
     window.addEventListener('dragleave', leave);
@@ -63,7 +65,7 @@ function DropOverlay() {
   }, []);
   if (!over) return null;
   return (
-    <div className="pointer-events-none fixed inset-0 z-[70] grid place-items-center bg-black/60">
+    <div className="pointer-events-none fixed inset-0 z-[110] grid place-items-center bg-black/60">
       <div className="rounded-2xl border border-dashed border-accent px-10 py-8 text-center">
         <div className="kx-label !text-accent">Drop to load</div>
         <div className="mt-2 text-[15px] font-medium">이미지 · 영상 · 오디오를 놓으세요</div>
@@ -97,9 +99,10 @@ export default function App() {
       const st = useStore.getState();
       // 인트로 중에는 스튜디오 단축키를 막고 Enter만 입장으로 쓴다
       if (st.intro) {
-        if (e.key === 'Enter' && !e.repeat) {
+        // 키를 누르고 있을 때의 반복 keydown도 기본 동작(포커스된 ENTER. 버튼 클릭)을 막아야 한다
+        if (e.key === 'Enter') {
           e.preventDefault();
-          requestEnter();
+          if (!e.repeat) requestEnter();
         }
         return;
       }
@@ -152,7 +155,14 @@ export default function App() {
   }, []);
 
   // 인트로는 스튜디오 대신 전체 화면으로 렌더 (스튜디오 상태는 스토어에, 엔진은 계속 동작)
-  if (intro) return <Intro />;
+  // DropOverlay는 인트로 중에도 마운트해 파일 드롭 시 브라우저가 파일로 이동하지 않게 한다
+  if (intro)
+    return (
+      <>
+        <Intro />
+        <DropOverlay />
+      </>
+    );
 
   return (
     <div className="flex h-full flex-col bg-app text-fg">
