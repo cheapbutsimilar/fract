@@ -8,15 +8,20 @@ import { ExportPopover } from './ExportPopover';
 const ZOOMS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
 
 function Logo() {
+  const showIntro = useStore((s) => s.showIntro);
   return (
-    <div className="flex items-center gap-2.5">
+    <button
+      type="button"
+      onClick={showIntro}
+      title="인트로 다시 보기"
+      aria-label="FRACT — 인트로 다시 보기"
+      className="-mx-1.5 flex items-center gap-2.5 rounded-md px-1.5 py-1 transition-colors hover:bg-s2"
+    >
       <svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true">
         <path d="M5 5h7v7H5zM5 14h7v13H5zM14 5h13v5H14zM14 12h5v15h-5zM21 12h6v6h-6zM21 20h6v7h-6z" fill="#d7ff3e" />
       </svg>
-      <h1 className="text-[13.5px] font-semibold tracking-tight">
-        FRACT
-      </h1>
-    </div>
+      <span className="text-[13.5px] font-semibold tracking-tight">FRACT</span>
+    </button>
   );
 }
 

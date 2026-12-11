@@ -1,5 +1,16 @@
-// Flow 노드별 실시간 미니 프리뷰 허브 (계약 스텁 — 구현은 저해상도 아틀라스 패스).
+// Flow 노드별 실시간 미니 프리뷰 허브.
 // key: 파이프 노드 id(그 노드까지의 중간 결과) | 'source' | 'output'(메인 결과) | 'out:<branchId>'(분기 결과)
+//
+// 전용 오프스크린 Renderer 하나를 저해상도(타일 긴 변 TILE_LONG)로 돌려 모든 체인의 노드별 결과를
+// 한 캔버스(아틀라스)의 타일에 복사하고, 등록된 2D 캔버스마다 해당 타일을 drawImage 로 옮긴다.
+// - 활성(setActive) + 등록 캔버스 ≥ 1 + 문서가 보일 때만 자체 rAF 루프를 ~14fps 로 돈다
+// - 프레임 입력은 엔진의 마지막 프레임(시간·오디오·셀·트랙·신호)을 그대로 쓴다 → 메인 화면과 같은 순간
+// - readPixels 없음: GPU→2D 캔버스 복사만 한다(메인 60fps 루프를 멈추지 않는다)
+import { branchOutId } from '../state/graph';
+import { useStore } from '../state/store';
+import type { Doc } from '../state/types';
+import { engine } from './engine';
+import { Renderer, type FrameInput, type TapChain } from './renderer';
 
 export interface PreviewHub {
   /** key 의 미니 프리뷰를 이 2D 캔버스에 계속 그려 달라고 등록한다. 반환 함수로 해제. */
@@ -8,7 +19,235 @@ export interface PreviewHub {
   setActive(on: boolean): void;
 }
 
-export const previewHub: PreviewHub = {
-  attach: () => () => undefined,
-  setActive: () => undefined,
+/** 타일(노드 1개) 긴 변(px) */
+const TILE_LONG = 224;
+/** 소스 축소본 긴 변(px) — 타일의 2배 정도면 밉맵 없이도 계단 현상이 없다 */
+const FEED_LONG = 480;
+/** 프리뷰 갱신 간격(ms) ≈ 14fps */
+const TICK_MS = 1000 / 14;
+/** 마지막 캔버스가 떨어지거나 비활성이 된 뒤 GPU 리소스를 내려놓기까지(ms) */
+const IDLE_DISPOSE_MS = 10000;
+
+/** 디버그·테스트용 통계 (UI 는 쓰지 않는다) */
+export const previewStats = {
+  /** 틱당 CPU 측 비용(ms, EMA) */
+  ms: 0,
+  ticks: 0,
+  tiles: 0,
+  running: false,
 };
+
+interface Slot {
+  key: string;
+  ctx: CanvasRenderingContext2D | null;
+  /** 지금 화면에 소스 없음 상태로 지워져 있는가 */
+  blank: boolean;
+}
+
+class Hub implements PreviewHub {
+  private slots = new Map<HTMLCanvasElement, Slot>();
+  private active = false;
+  private raf = 0;
+  private lastTick = 0;
+  private disposeTimer = 0;
+
+  private r: Renderer | null = null;
+  /** 생성 실패(WebGL2 불가) — 다시 시도하지 않는다 */
+  private broken = false;
+  /** 렌더러에 올린 소스 id (-1 = 없음) */
+  private srcId = -1;
+  private feed = document.createElement('canvas');
+  private feedCtx = this.feed.getContext('2d')!;
+  private lastVideoTime = -1;
+
+  attach(key: string, canvas: HTMLCanvasElement): () => void {
+    this.slots.set(canvas, { key, ctx: null, blank: false });
+    this.update();
+    return () => {
+      const s = this.slots.get(canvas);
+      if (s && s.key === key) this.slots.delete(canvas);
+      this.update();
+    };
+  }
+
+  setActive(on: boolean): void {
+    this.active = on;
+    this.update();
+  }
+
+  /** 실행 조건이 바뀌었을 때 루프를 켜거나 끈다 */
+  private update(): void {
+    const want = this.active && this.slots.size > 0;
+    if (want) {
+      window.clearTimeout(this.disposeTimer);
+      this.disposeTimer = 0;
+      if (!this.raf) {
+        // 첫 틱은 즉시 — 카드가 뜨자마자 그림이 나오도록
+        this.lastTick = 0;
+        this.raf = requestAnimationFrame(this.loop);
+      }
+    } else {
+      if (this.raf) cancelAnimationFrame(this.raf);
+      this.raf = 0;
+      if (this.r && !this.disposeTimer) {
+        this.disposeTimer = window.setTimeout(() => {
+          this.disposeTimer = 0;
+          if (!this.raf) this.release();
+        }, IDLE_DISPOSE_MS);
+      }
+    }
+    previewStats.running = !!this.raf;
+  }
+
+  private loop = (now: number): void => {
+    this.raf = requestAnimationFrame(this.loop);
+    if (document.visibilityState !== 'visible') return;
+    // 느린 GPU 에서는 틱 비용의 ~6배 간격으로 물러나 메인 루프 몫을 지킨다
+    if (now - this.lastTick < Math.max(TICK_MS, previewStats.ms * 6)) return;
+    this.lastTick = now;
+    try {
+      this.tick();
+    } catch (e) {
+      // 한 번의 실패로 루프 전체를 죽이지 않는다 — 렌더러를 버리고 다음 틱에 새로 만든다
+      console.error('[FRACT] mini preview failed:', e);
+      this.release();
+    }
+  };
+
+  private ensureRenderer(): Renderer | null {
+    if (this.r?.failed) this.release();
+    if (this.r || this.broken) return this.r;
+    try {
+      this.r = new Renderer(document.createElement('canvas'), { preserve: true });
+      this.srcId = -1;
+    } catch (e) {
+      console.warn('[FRACT] mini preview disabled:', e);
+      this.broken = true;
+    }
+    return this.r;
+  }
+
+  private release(): void {
+    this.r?.dispose();
+    this.r = null;
+    this.srcId = -1;
+    this.lastVideoTime = -1;
+  }
+
+  private tick(): void {
+    // 내보내기 중엔 GPU 를 양보한다
+    if (engine.suspended) return;
+    const meta = useStore.getState().source;
+    const media = engine.video ?? engine.image;
+    if (!meta || !media || !engine.srcW || !engine.srcH) {
+      this.blankAll();
+      if (this.r && this.srcId !== -1) {
+        this.r.clearSource();
+        this.srcId = -1;
+      }
+      return;
+    }
+    const lf = engine.lastFrame;
+    if (!lf) return;
+    const r = this.ensureRenderer();
+    if (!r || r.contextLost()) return;
+    const t0 = performance.now();
+
+    // 소스 동기화: 소스가 바뀔 때 축소본을 한 번 올리고, 비디오는 프레임이 진행했을 때만 다시 올린다
+    const video = engine.video;
+    if (meta.id !== this.srcId) {
+      const k = Math.min(1, FEED_LONG / Math.max(engine.srcW, engine.srcH));
+      const fw = Math.max(2, Math.round(engine.srcW * k));
+      const fh = Math.max(2, Math.round(engine.srcH * k));
+      if (video && video.readyState < 2) return;
+      this.feed.width = fw;
+      this.feed.height = fh;
+      this.feedCtx.clearRect(0, 0, fw, fh);
+      this.feedCtx.drawImage(media, 0, 0, fw, fh);
+      const t = TILE_LONG / Math.max(fw, fh);
+      r.resize(fw * t, fh * t);
+      r.setSource(this.feed, fw, fh, {
+        video: !!video,
+        hasAlpha: meta.hasAlpha,
+        bgLuma: engine.analysis?.bgLuma,
+        fgLuma: engine.analysis?.fgLuma,
+      });
+      this.srcId = meta.id;
+      this.lastVideoTime = video ? video.currentTime : -1;
+    } else if (video && video.readyState >= 2 && video.currentTime !== this.lastVideoTime) {
+      this.lastVideoTime = video.currentTime;
+      this.feedCtx.drawImage(video, 0, 0, this.feed.width, this.feed.height);
+      r.updateFrame(this.feed);
+    }
+
+    // 엔진 마지막 프레임 + 최신 Doc (엔진이 다음 프레임을 그리기 전의 편집도 바로 보이게)
+    const doc = useStore.getState().doc;
+    const f: FrameInput = { ...lf, doc, split: -1, liveStroke: null };
+    const rects = r.renderTaps(f, this.plan(doc));
+    if (r.contextLost()) return;
+
+    let tiles = 0;
+    for (const [c, s] of this.slots) {
+      const rect = rects.get(s.key);
+      if (!rect) continue;
+      if (!s.ctx) {
+        s.ctx = c.getContext('2d');
+        if (!s.ctx) continue;
+      }
+      s.ctx.imageSmoothingEnabled = true;
+      s.ctx.imageSmoothingQuality = 'medium';
+      s.ctx.drawImage(r.canvas, rect.x, rect.y, rect.w, rect.h, 0, 0, c.width, c.height);
+      s.blank = false;
+      tiles++;
+    }
+    previewStats.ticks++;
+    previewStats.tiles = tiles;
+    previewStats.ms += (performance.now() - t0 - previewStats.ms) * 0.2;
+  }
+
+  /** 등록된 키가 필요로 하는 곳까지만 체인을 잘라 패스 계획을 세운다 */
+  private plan(doc: Doc): TapChain[] {
+    const want = new Set<string>();
+    for (const s of this.slots.values()) want.add(s.key);
+    const list: TapChain[] = [];
+    const add = (pipeline: Doc['pipeline'], outKey: string | null) => {
+      const outWanted = outKey !== null && want.has(outKey);
+      let last = outWanted ? pipeline.length - 1 : -1;
+      if (!outWanted) for (let i = pipeline.length - 1; i >= 0; i--) if (want.has(pipeline[i].id)) {
+        last = i;
+        break;
+      }
+      if (last < 0 && !outWanted) return;
+      list.push({ pipeline: pipeline.slice(0, last + 1), out: outWanted ? outKey : null });
+    };
+    add(doc.pipeline, 'output');
+    for (const b of doc.branches) add(b.pipeline, branchOutId(b.id));
+    // 떠 있는 노드: 소스에 그 노드 하나만 적용한 결과
+    for (const n of doc.loose) add([n], null);
+    return list;
+  }
+
+  private blankAll(): void {
+    for (const [c, s] of this.slots) {
+      if (s.blank) continue;
+      if (!s.ctx) s.ctx = c.getContext('2d');
+      s.ctx?.clearRect(0, 0, c.width, c.height);
+      s.blank = true;
+    }
+  }
+
+  /** HMR 교체 시 루프·컨텍스트 정리 */
+  destroy(): void {
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    window.clearTimeout(this.disposeTimer);
+    this.release();
+    this.slots.clear();
+  }
+}
+
+const hub = new Hub();
+
+export const previewHub: PreviewHub = hub;
+
+if (import.meta.hot) import.meta.hot.dispose(() => hub.destroy());

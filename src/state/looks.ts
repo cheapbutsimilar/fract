@@ -1,0 +1,600 @@
+// Studio LOOKS 프리셋 카탈로그. buildLook(presets.ts) 이 nodes 순서대로 메인 파이프라인을 만든다.
+// 문자열 노드(stretch/typo/hud)는 싱글턴이고, 셰이더 노드는 p/c 로 기본값을 덮어쓴다(키는 src/fx/<kind>.ts·shaderDefs 참고).
+import type { HudParams, ReactiveParams, ShaderKind, StretchParams, TypoParams } from './types';
+
+export type ShaderSpec = { shader: ShaderKind; p?: Record<string, number>; c?: Record<string, string>; mix?: number };
+export type NodeSpec = 'stretch' | 'typo' | 'hud' | ShaderSpec;
+
+export type LookCat = 'stretch' | 'track' | 'color' | 'print' | 'glitch' | 'optic' | 'combo';
+
+/** 좌측 탐색기 칩 순서·라벨. ko 는 한글 검색어(라벨과 함께 검색 대상) */
+export const LOOK_CATS: { id: LookCat; label: string; ko: string }[] = [
+  { id: 'stretch', label: 'Grid', ko: '그리드 스트레치 격자' },
+  { id: 'track', label: 'Track', ko: '트래킹 추적 hud' },
+  { id: 'color', label: 'Color', ko: '컬러 색 톤 그레이딩' },
+  { id: 'print', label: 'Print', ko: '프린트 인쇄 글리프 문자' },
+  { id: 'glitch', label: 'Glitch', ko: '글리치 신호 노이즈' },
+  { id: 'optic', label: 'Optic', ko: '광학 빛 렌즈 유리' },
+  { id: 'combo', label: 'Combo', ko: '조합 콤보 믹스' },
+];
+
+export const LOOK_CAT_LABEL = Object.fromEntries(LOOK_CATS.map((c) => [c.id, c.label])) as Record<LookCat, string>;
+
+export interface LookSpec {
+  id: string;
+  name: string;
+  cat: LookCat;
+  /** 소문자 검색 태그 — 이펙트명·무드·한글 별칭 */
+  tags: string[];
+  nodes: NodeSpec[];
+  stretch?: Partial<StretchParams>;
+  typo?: Partial<TypoParams>;
+  hud?: Partial<HudParams>;
+  reactive?: Partial<Pick<ReactiveParams, 'glow' | 'stretch' | 'hud'>>;
+}
+
+export const LOOKS: LookSpec[] = [
+  // ── Grid · 키네틱 스트레치 ─────────────────────────────────────────
+  {
+    id: 'swiss-stretch',
+    name: 'Swiss Stretch',
+    cat: 'stretch',
+    tags: ['grid', 'typo', 'poster', 'swiss', '스위스', '포스터'],
+    nodes: ['stretch', 'typo'],
+    stretch: { complexity: 0.62, density: 0.4, strength: 88, balance: 22, offset: 0, motion: 0.3 },
+  },
+  {
+    id: 'rain-columns',
+    name: 'Rain Columns',
+    cat: 'stretch',
+    tags: ['vertical', 'kinetic', 'grid', '세로'],
+    nodes: ['stretch'],
+    stretch: { complexity: 0.8, density: 0.6, strength: 100, balance: 100, offset: 0, motion: 0.7 },
+  },
+  {
+    id: 'barcode-drift',
+    name: 'Barcode Drift',
+    cat: 'stretch',
+    tags: ['horizontal', 'mono', 'threshold', 'barcode', '바코드'],
+    nodes: ['stretch', { shader: 'threshold', p: { tones: 0, t1: 0.42, soft: 0.02, grain: 0.2 }, c: { colA: '#060606', colC: '#f2f2ee' } }],
+    stretch: { complexity: 0.7, density: 0.75, strength: 100, balance: 0, offset: 35, motion: 0.85 },
+  },
+  {
+    id: 'shift-mosaic',
+    name: 'Shift Mosaic',
+    cat: 'stretch',
+    tags: ['rearrange', 'grid', 'mosaic', '모자이크'],
+    nodes: ['stretch', 'typo'],
+    stretch: { complexity: 0.5, density: 0.55, strength: 0, balance: 50, offset: 100, motion: 0 },
+    typo: { words: false, bars: false, indices: true, lineOpacity: 0.8 },
+  },
+  {
+    id: 'sorted-grid',
+    name: 'Sorted Grid',
+    cat: 'stretch',
+    tags: ['pixel sort', 'pixelsort', 'grid', 'melt', '픽셀소트'],
+    nodes: ['stretch', { shader: 'pixelsort', p: { angle: 270, lo: 0.35, hi: 0.95, span: 260, jitter: 0.7, drift: 0.25 } }, 'typo'],
+    stretch: { complexity: 0.55, density: 0.4, strength: 90, balance: 85, motion: 0.45 },
+    typo: { words: false, bars: true, barDensity: 0.2, lineOpacity: 0.3 },
+  },
+
+  // ── Track · TrackingHUD ───────────────────────────────────────────
+  {
+    id: 'tracker-mono',
+    name: 'Tracker Mono',
+    cat: 'track',
+    tags: ['hud', 'cv', 'mono', 'threshold'],
+    nodes: [
+      { shader: 'threshold', p: { tones: 1, t1: 0.3, t2: 0.62, soft: 0.25, grain: 0.25 }, c: { colA: '#050505', colB: '#5d5d5d', colC: '#eeeeee' } },
+      'hud',
+    ],
+    hud: { shape: 'lframe', link: 'line', color: '#d7ff3e', glow: 0.7 },
+  },
+  {
+    id: 'recon-night',
+    name: 'Recon Night',
+    cat: 'track',
+    tags: ['hud', 'night vision', 'crt', '야간'],
+    nodes: [{ shader: 'crt', p: { mode: 1, scan: 0.35, grain: 0.55, aberr: 0.6, gain: 2.1 } }, 'hud'],
+    hud: { shape: 'reticle', link: 'curve', color: '#b6ffc9', glow: 0.9 },
+  },
+  {
+    id: 'heat-seeker',
+    name: 'Heat Seeker',
+    cat: 'track',
+    tags: ['hud', 'thermal', '열화상'],
+    nodes: [{ shader: 'thermal', p: { contour: 0.3, trail: 0.92 } }, 'hud'],
+    hud: { shape: 'cross', link: 'bolt', color: '#ffffff', glow: 1, threshold: 0.6 },
+  },
+  {
+    id: 'ghost-protocol',
+    name: 'Ghost Protocol',
+    cat: 'track',
+    tags: ['hud', 'rim', 'neon', '네온'],
+    nodes: [{ shader: 'rim', p: { dim: 0.8, glow: 1.6, intensity: 1.6 }, c: { color: '#27e0ff', color2: '#7b5cff' } }, 'hud'],
+    hud: { shape: 'ellipse', link: 'bolt', color: '#27e0ff', glow: 1.1, mode: 'edge', threshold: 0.4 },
+  },
+  {
+    id: 'glyph-tracker',
+    name: 'Glyph Tracker',
+    cat: 'track',
+    tags: ['hud', 'ascii', 'glyph', 'terminal', '아스키', '터미널'],
+    nodes: [
+      { shader: 'ascii', p: { charset: 0, colorMode: 1, cell: 9, contrast: 1.6, backdrop: 0.05 }, c: { ink: '#cfd6c4', paper: '#050607' } },
+      'hud',
+    ],
+    hud: { shape: 'rect', link: 'line', color: '#d7ff3e', glow: 0.5, showConf: true, textScale: 1.1 },
+  },
+  {
+    id: 'lens-hunter',
+    name: 'Lens Hunter',
+    cat: 'track',
+    tags: ['hud', 'glass', 'lens', 'bubble', 'refraction', '렌즈', '유리'],
+    nodes: [{ shader: 'glass', p: { mode: 3, strength: 1.2, radius: 0.32, follow: 1, disp: 0.6, spec: 0.6, frost: 0.05 } }, 'hud'],
+    hud: { shape: 'reticle', link: 'curve', color: '#ffffff', glow: 0.8, maxBlobs: 4 },
+  },
+  {
+    id: 'target-glitch',
+    name: 'Target Glitch',
+    cat: 'track',
+    tags: ['hud', 'glitch', 'chromatic', 'block', '글리치'],
+    nodes: [
+      { shader: 'chroma', p: { mode: 0, amount: 0.55, k1: 0.22, follow: 1, vignette: 0.5 } },
+      { shader: 'glitch', p: { block: 48, amount: 0.35, freq: 0.3, rgb: 0.5, tear: 0.3, burst: 0.8 } },
+      'hud',
+    ],
+    hud: { shape: 'cross', link: 'bolt', color: '#ff3b5c', glow: 1, mode: 'motion', threshold: 0.45 },
+    reactive: { hud: { src: 'bass', amount: 0.7 } },
+  },
+
+  // ── Color · 톤·팔레트 ─────────────────────────────────────────────
+  {
+    id: 'punk-tritone',
+    name: 'Punk Tri-Tone',
+    cat: 'color',
+    tags: ['threshold', 'pop', 'punk', '펑크'],
+    nodes: [{ shader: 'threshold' }],
+  },
+  {
+    id: 'thermal-trace',
+    name: 'Thermal Trace',
+    cat: 'color',
+    tags: ['thermal', 'heat', '열화상'],
+    nodes: [{ shader: 'thermal' }],
+  },
+  {
+    id: 'acid-bath',
+    name: 'Acid Bath',
+    cat: 'color',
+    tags: ['acid', 'negative', 'psychedelic', '사이키델릭'],
+    nodes: [{ shader: 'acid' }],
+  },
+  {
+    id: 'duo-pop',
+    name: 'Duotone Pop',
+    cat: 'color',
+    tags: ['duotone', 'gradient map', 'pop', 'poster', '듀오톤'],
+    nodes: [{ shader: 'duotone', p: { tones: 0, contrast: 1.45, midpoint: 0.5, grain: 0.12 }, c: { shadow: '#1d1aa8', high: '#ff7ab8' } }],
+  },
+  {
+    id: 'sunset-poster',
+    name: 'Sunset Poster',
+    cat: 'color',
+    tags: ['duotone', 'tritone', 'posterize', 'sunset', 'warm', '노을'],
+    nodes: [
+      { shader: 'duotone', p: { tones: 1, contrast: 1.35, midpoint: 0.46, levels: 5, grain: 0.2 }, c: { shadow: '#2a0b3d', mid: '#ff4b2b', high: '#ffd58a' } },
+    ],
+  },
+  {
+    id: 'cold-steel',
+    name: 'Cold Steel',
+    cat: 'color',
+    tags: ['duotone', 'bloom', 'cinematic', 'teal', 'blue', '시네마틱'],
+    nodes: [
+      { shader: 'duotone', p: { tones: 1, contrast: 1.2, midpoint: 0.42, keep: 0.25, grain: 0.1 }, c: { shadow: '#04121c', mid: '#2f6f86', high: '#f2efe6' } },
+      { shader: 'bloom', p: { threshold: 0.62, intensity: 0.9, halo: 0.5, tintAmt: 0.1 }, c: { tint: '#cfe8ff' } },
+    ],
+  },
+
+  // ── Print · 글리프·망점·디더 ────────────────────────────────────────
+  {
+    id: 'dual-press',
+    name: 'Dual Press',
+    cat: 'print',
+    tags: ['bitmap', 'dither', 'print', '비트맵'],
+    nodes: [{ shader: 'dualbit' }],
+  },
+  {
+    id: 'ascii-terminal',
+    name: 'ASCII Terminal',
+    cat: 'print',
+    tags: ['ascii', 'glyph', 'text', 'terminal', 'mono', '아스키', '문자'],
+    nodes: [{ shader: 'ascii', p: { charset: 0, colorMode: 1, cell: 10, contrast: 1.55, gamma: 0.85, backdrop: 0.08 }, c: { ink: '#e9efdc', paper: '#060708' } }],
+  },
+  {
+    id: 'matrix-rain',
+    name: 'Matrix Rain',
+    cat: 'print',
+    tags: ['ascii', 'matrix', 'glyph', 'rain', 'green', 'code', '아스키', '매트릭스'],
+    nodes: [
+      { shader: 'ascii', p: { charset: 3, colorMode: 2, cell: 12, contrast: 1.9, bright: 0.14, gamma: 0.7, rain: 0.85, backdrop: 0.22, pulse: 0.5 } },
+      { shader: 'bloom', p: { threshold: 0.45, intensity: 1.1, radius: 8, halo: 0.5, tintAmt: 0.4 }, c: { tint: '#5dff8a' } },
+    ],
+  },
+  {
+    id: 'glyph-mosaic',
+    name: 'Glyph Mosaic',
+    cat: 'print',
+    tags: ['ascii', 'blocks', 'glyph', 'color', 'mosaic', '아스키', '블록'],
+    nodes: [{ shader: 'ascii', p: { charset: 1, colorMode: 0, cell: 14, contrast: 1.25, backdrop: 0.35 } }],
+  },
+  {
+    id: 'binary-ghost',
+    name: 'Binary Ghost',
+    cat: 'print',
+    tags: ['ascii', 'binary', '0/1', 'code', 'blue', '아스키', '바이너리'],
+    nodes: [
+      { shader: 'ascii', p: { charset: 2, colorMode: 1, cell: 8, contrast: 1.7, gamma: 1.1, backdrop: 0.2 }, c: { ink: '#8fd3ff', paper: '#020617' } },
+      { shader: 'bloom', p: { threshold: 0.35, intensity: 1.3, radius: 10, halo: 0.8 }, c: { tint: '#6fb4ff' } },
+    ],
+  },
+  {
+    id: 'newsprint',
+    name: 'Newsprint',
+    cat: 'print',
+    tags: ['halftone', 'dot', 'newspaper', 'mono', 'print', '하프톤', '망점', '신문'],
+    nodes: [{ shader: 'halftone', p: { mode: 0, shape: 0, cell: 8, angle: 45, gain: 0.12, contrast: 1.3 }, c: { ink: '#161514', paper: '#ebe4d2' } }],
+  },
+  {
+    id: 'cmyk-press',
+    name: 'CMYK Press',
+    cat: 'print',
+    tags: ['halftone', 'cmyk', 'print', 'offset', 'color', '하프톤', '인쇄'],
+    nodes: [{ shader: 'halftone', p: { mode: 1, shape: 0, cell: 7, angle: 15, gain: 0.15, contrast: 1.2 }, c: { paper: '#f4efe3' } }],
+  },
+  {
+    id: 'led-wall',
+    name: 'LED Wall',
+    cat: 'print',
+    tags: ['halftone', 'led', 'dot matrix', 'screen', 'bloom', '하프톤', '도트', '전광판'],
+    nodes: [
+      { shader: 'halftone', p: { mode: 2, shape: 1, cell: 10, gain: 0.25, soft: 0.35, contrast: 1.3, pulse: 0.5 }, c: { paper: '#050505' } },
+      { shader: 'bloom', p: { threshold: 0.6, intensity: 0.8, radius: 7, halo: 0.35, saturation: 1.4 } },
+    ],
+  },
+  {
+    id: 'riso-pink',
+    name: 'Riso Pink',
+    cat: 'print',
+    tags: ['halftone', 'riso', 'line', 'pink', 'zine', '하프톤', '리소', '진'],
+    nodes: [{ shader: 'halftone', p: { mode: 0, shape: 3, cell: 6, angle: 30, gain: 0.05, soft: 0.25, contrast: 1.35 }, c: { ink: '#ff3d8b', paper: '#f6f0e4' } }],
+  },
+  {
+    id: 'pocket-4',
+    name: 'Pocket 4-Color',
+    cat: 'print',
+    tags: ['dither', 'bayer', 'gameboy', '8bit', 'retro', 'pixel', '디더', '레트로'],
+    nodes: [{ shader: 'dither', p: { pattern: 2, palette: 1, pixel: 4, contrast: 1.3, spread: 1 } }],
+  },
+  {
+    id: 'bayer-1bit',
+    name: 'Bayer 1-Bit',
+    cat: 'print',
+    tags: ['dither', 'bayer', '1bit', 'mono', 'mac', '디더', '흑백'],
+    nodes: [{ shader: 'dither', p: { pattern: 1, palette: 0, pixel: 2, contrast: 1.35, spread: 1.1 }, c: { ink: '#101012', paper: '#e9e6dd' } }],
+  },
+  {
+    id: 'cga-floyd',
+    name: 'CGA Floyd',
+    cat: 'print',
+    tags: ['dither', 'floyd', 'cga', 'dos', 'retro', '디더', '도스'],
+    nodes: [{ shader: 'dither', p: { pattern: 4, palette: 3, pixel: 3, contrast: 1.25, levels: 4 } }],
+  },
+  {
+    id: 'ink-sketch',
+    name: 'Ink Sketch',
+    cat: 'print',
+    tags: ['sketch', 'ink', 'hatching', 'drawing', 'paper', '스케치', '드로잉'],
+    nodes: [{ shader: 'sketch' }],
+  },
+  {
+    id: 'blueprint',
+    name: 'Blueprint',
+    cat: 'print',
+    tags: ['sketch', 'blueprint', 'edge', 'technical', 'blue', '청사진', '도면'],
+    nodes: [
+      { shader: 'sketch', p: { edgeMode: 1, weight: 1.2, lines: 1.3, hatch: 0.35, spacing: 9, angle: 135, paperTex: 0.15, keep: 0, lift: 0.05 }, c: { paper: '#0c2a66', ink: '#e4edff' } },
+    ],
+  },
+
+  // ── Glitch · 정렬·모시·신호 ────────────────────────────────────────
+  {
+    id: 'crt-98',
+    name: 'CRT 98',
+    cat: 'glitch',
+    tags: ['crt', 'scanline', 'retro', '브라운관'],
+    nodes: [{ shader: 'crt' }],
+  },
+  {
+    id: 'pixel-melt',
+    name: 'Pixel Melt',
+    cat: 'glitch',
+    tags: ['pixel sort', 'pixelsort', 'melt', 'drip', '픽셀소트', '정렬'],
+    nodes: [{ shader: 'pixelsort', p: { angle: 270, lo: 0.25, hi: 0.95, span: 360, key: 0, jitter: 0.6, drift: 0.2, pulse: 0.5 } }],
+  },
+  {
+    id: 'horizon-sort',
+    name: 'Horizon Sort',
+    cat: 'glitch',
+    tags: ['pixel sort', 'pixelsort', 'hue', 'horizontal', 'streak', '픽셀소트'],
+    nodes: [{ shader: 'pixelsort', p: { angle: 0, lo: 0.2, hi: 0.85, span: 480, key: 1, reverse: 1, jitter: 0.4, drift: 0.35 } }],
+  },
+  {
+    id: 'datamosh',
+    name: 'Datamosh',
+    cat: 'glitch',
+    tags: ['datamosh', 'mosh', 'macroblock', 'compression', 'feedback', '데이터모시'],
+    nodes: [{ shader: 'mosh', p: { mode: 0, block: 16, smear: 1.3, decay: 0.93, refresh: 0.4, bleed: 0.5, glitch: 0.45, beat: 0.6 } }],
+  },
+  {
+    id: 'motion-trails',
+    name: 'Motion Trails',
+    cat: 'glitch',
+    tags: ['mosh', 'trails', 'feedback', 'motion', 'echo', 'bloom', '잔상', '트레일'],
+    nodes: [
+      { shader: 'mosh', p: { mode: 1, decay: 0.94, smear: 0.8, flow: 0.5, bleed: 0.2 } },
+      { shader: 'bloom', p: { threshold: 0.55, intensity: 1, halo: 0.6 } },
+    ],
+  },
+  {
+    id: 'block-burst',
+    name: 'Block Burst',
+    cat: 'glitch',
+    tags: ['glitch', 'block', 'rgb split', 'beat', '글리치', '블록'],
+    nodes: [
+      { shader: 'glitch', p: { block: 64, stretchB: 4, amount: 0.6, freq: 0.45, rgb: 0.6, tear: 0.4, crush: 0.35, burst: 0.85 } },
+      { shader: 'chroma', p: { mode: 1, amount: 0.3, angle: 0, k1: 0.05, k2: 0, vignette: 0.2 } },
+    ],
+  },
+  {
+    id: 'vhs-tear',
+    name: 'VHS Tear',
+    cat: 'glitch',
+    tags: ['glitch', 'vhs', 'tape', 'crt', 'scanline', 'retro', '글리치', '비디오'],
+    nodes: [
+      { shader: 'glitch', p: { block: 120, stretchB: 8, amount: 0.25, freq: 0.3, rgb: 0.35, tear: 0.8, crush: 0.15, burst: 0.4 } },
+      { shader: 'crt', p: { mode: 0, scan: 0.3, aberr: 1.6, grain: 0.45, curve: 0.15, vig: 0.5, flicker: 0.4 } },
+    ],
+  },
+  {
+    id: 'prism-split',
+    name: 'Prism Split',
+    cat: 'glitch',
+    tags: ['chromatic', 'aberration', 'lens', 'prism', 'rgb', '색수차', '프리즘'],
+    nodes: [
+      { shader: 'chroma', p: { mode: 0, amount: 0.85, k1: 0.32, k2: 0.08, zoom: 0.9, samples: 10, vignette: 0.45, pulse: 0.6 } },
+      { shader: 'bloom', p: { threshold: 0.5, intensity: 0.9, halo: 0.4 } },
+    ],
+  },
+
+  // ── Optic · 빛·유리·대칭 ───────────────────────────────────────────
+  {
+    id: 'neon-rim',
+    name: 'Neon Rim',
+    cat: 'optic',
+    tags: ['rim', 'glow', 'neon', 'light', '네온', '역광'],
+    nodes: [{ shader: 'rim' }],
+  },
+  {
+    id: 'stage-reflect',
+    name: 'Stage Reflect',
+    cat: 'optic',
+    tags: ['shadow', 'reflection', 'floor', '그림자', '반사'],
+    nodes: [{ shader: 'shadow' }],
+  },
+  {
+    id: 'chrome-flow',
+    name: 'Liquid Chrome',
+    cat: 'optic',
+    tags: ['chrome', 'metal', 'liquid', '크롬', '메탈'],
+    nodes: [{ shader: 'chrome' }],
+  },
+  {
+    id: 'reeded-glass',
+    name: 'Reeded Glass',
+    cat: 'optic',
+    tags: ['glass', 'ribbed', 'refraction', 'reeded', '유리', '굴절'],
+    nodes: [{ shader: 'glass', p: { mode: 0, strength: 0.95, scale: 34, angle: 0, frost: 0.1, disp: 0.45, spec: 0.5, flow: 0.15 } }],
+  },
+  {
+    id: 'glass-blocks',
+    name: 'Glass Blocks',
+    cat: 'optic',
+    tags: ['glass', 'tiles', 'block', 'refraction', 'frosted', '유리블록'],
+    nodes: [{ shader: 'glass', p: { mode: 1, strength: 0.9, scale: 72, frost: 0.3, disp: 0.3, spec: 0.55 }, c: { tint: '#e3f4ff' } }],
+  },
+  {
+    id: 'liquid-lens',
+    name: 'Liquid Lens',
+    cat: 'optic',
+    tags: ['glass', 'liquid', 'water', 'refraction', 'wave', '물결', '액체'],
+    nodes: [{ shader: 'glass', p: { mode: 2, strength: 1.1, scale: 90, disp: 0.55, spec: 0.35, flow: 0.6, pulse: 0.5 } }],
+  },
+  {
+    id: 'dream-bloom',
+    name: 'Dream Bloom',
+    cat: 'optic',
+    tags: ['bloom', 'glow', 'soft', 'dreamy', 'warm', '블룸', '몽환'],
+    nodes: [{ shader: 'bloom', p: { mode: 2, threshold: 0.55, knee: 0.6, radius: 18, intensity: 1.5, halo: 1.3, saturation: 1.15, tintAmt: 0.35, streak: 0 }, c: { tint: '#ffc48a' } }],
+  },
+  {
+    id: 'anamorphic',
+    name: 'Anamorphic Flare',
+    cat: 'optic',
+    tags: ['bloom', 'streak', 'flare', 'anamorphic', 'cinematic', '플레어', '시네마틱'],
+    nodes: [
+      { shader: 'bloom', p: { mode: 1, threshold: 0.78, radius: 10, intensity: 0.9, halo: 0.45, streak: 0.8, streakLen: 0.75 }, c: { streakCol: '#5aa8ff' } },
+      { shader: 'chroma', p: { mode: 0, amount: 0.2, k1: 0.08, vignette: 0.55 } },
+    ],
+  },
+  {
+    id: 'mandala',
+    name: 'Mandala',
+    cat: 'optic',
+    tags: ['kaleido', 'kaleidoscope', 'mirror', 'symmetry', 'bloom', '만화경', '대칭'],
+    nodes: [
+      { shader: 'kaleido', p: { mode: 0, segments: 10, zoom: 1.6, spin: 1, soft: 0.1 } },
+      { shader: 'bloom', p: { threshold: 0.72, intensity: 0.6, halo: 0.4 } },
+    ],
+  },
+  {
+    id: 'quad-mirror',
+    name: 'Quad Mirror',
+    cat: 'optic',
+    tags: ['kaleido', 'mirror', 'symmetry', 'duotone', '미러', '대칭'],
+    nodes: [
+      { shader: 'kaleido', p: { mode: 3, zoom: 1, spin: 0 } },
+      { shader: 'duotone', p: { tones: 1, contrast: 1.3, midpoint: 0.5 }, c: { shadow: '#0b0b2e', mid: '#00b3a4', high: '#f6ffd6' } },
+    ],
+  },
+
+  // ── Combo · 시그니처 조합 ─────────────────────────────────────────
+  {
+    id: 'signal-poster',
+    name: 'Signal Poster',
+    cat: 'combo',
+    tags: ['stretch', 'threshold', 'typo', 'poster'],
+    nodes: [
+      'stretch',
+      { shader: 'threshold', p: { tones: 0, t1: 0.4, soft: 0.03, grain: 0.15 }, c: { colA: '#0a0b06', colC: '#d7ff3e' } },
+      'typo',
+    ],
+    stretch: { complexity: 0.55, density: 0.35, strength: 92, balance: 35, motion: 0.4 },
+    typo: { lineColor: '#0a0b06', textColor: '#0a0b06', barColor: '#0a0b06', lineOpacity: 0.9 },
+  },
+  {
+    id: 'chrome-grid',
+    name: 'Chrome Grid',
+    cat: 'combo',
+    tags: ['chrome', 'stretch', 'grid'],
+    nodes: [{ shader: 'chrome', p: { relief: 1.6, flow: 0.35 } }, 'stretch', 'typo'],
+    stretch: { complexity: 0.5, density: 0.45, strength: 80, balance: 80, motion: 0.5 },
+    typo: { words: false, bars: false, lineOpacity: 0.35 },
+  },
+  {
+    id: 'night-ops',
+    name: 'Night Ops Grid',
+    cat: 'combo',
+    tags: ['stretch', 'night vision', 'hud', 'crt'],
+    nodes: ['stretch', { shader: 'crt', p: { mode: 1, scan: 0.4, grain: 0.45, gain: 2 } }, 'hud'],
+    stretch: { complexity: 0.45, density: 0.3, strength: 70, balance: 10, motion: 0.25 },
+    hud: { shape: 'rect', link: 'curve', color: '#eaffef', glow: 0.8 },
+  },
+  {
+    id: 'ascii-grid',
+    name: 'ASCII Grid',
+    cat: 'combo',
+    tags: ['ascii', 'stretch', 'typo', 'grid', '아스키'],
+    nodes: [
+      'stretch',
+      { shader: 'ascii', p: { charset: 0, colorMode: 0, cell: 11, contrast: 1.4, backdrop: 0.12 } },
+      'typo',
+    ],
+    stretch: { complexity: 0.6, density: 0.45, strength: 85, balance: 70, motion: 0.4 },
+    typo: { words: true, wordDensity: 0.25, bars: false, lineOpacity: 0.4, textColor: '#d7ff3e' },
+  },
+  {
+    id: 'swiss-halftone',
+    name: 'Swiss Halftone',
+    cat: 'combo',
+    tags: ['halftone', 'stretch', 'typo', 'poster', 'swiss', '하프톤', '포스터'],
+    nodes: [
+      'stretch',
+      { shader: 'halftone', p: { mode: 0, shape: 0, cell: 9, angle: 45, gain: 0.1, contrast: 1.35 }, c: { ink: '#111111', paper: '#ece7da' } },
+      'typo',
+    ],
+    stretch: { complexity: 0.55, density: 0.4, strength: 88, balance: 20, motion: 0.3 },
+    typo: { lineColor: '#111111', textColor: '#111111', barColor: '#ff3b1f', lineOpacity: 0.7 },
+  },
+  {
+    id: 'chrome-bloom',
+    name: 'Chrome Halo',
+    cat: 'combo',
+    tags: ['chrome', 'bloom', 'metal', 'glow', '크롬', '블룸'],
+    nodes: [
+      { shader: 'chrome', p: { relief: 1.5, flow: 0.45, fresnel: 0.9 } },
+      { shader: 'bloom', p: { threshold: 0.7, intensity: 0.85, halo: 0.5, streak: 0.4, streakLen: 0.6 }, c: { tint: '#cfe4ff', streakCol: '#9fd0ff' } },
+    ],
+  },
+  {
+    id: 'neon-glass',
+    name: 'Neon Glass',
+    cat: 'combo',
+    tags: ['rim', 'glass', 'bloom', 'neon', 'refraction', '네온', '유리'],
+    nodes: [
+      { shader: 'rim', p: { dim: 0.45, glow: 1.8, intensity: 2 }, c: { color: '#ff2fd0', color2: '#27e0ff' } },
+      { shader: 'glass', p: { mode: 0, strength: 0.7, scale: 28, angle: 90, disp: 0.6, spec: 0.3 } },
+      { shader: 'bloom', p: { threshold: 0.65, intensity: 0.55, halo: 0.35, saturation: 1.5 } },
+    ],
+  },
+  {
+    id: 'heat-smear',
+    name: 'Heat Smear',
+    cat: 'combo',
+    tags: ['thermal', 'mosh', 'trails', 'feedback', '열화상', '잔상'],
+    nodes: [
+      { shader: 'thermal', p: { gain: 1.4, trail: 0.85, contour: 0.2 } },
+      { shader: 'mosh', p: { mode: 1, decay: 0.9, smear: 1, flow: 0.6 } },
+    ],
+  },
+  {
+    id: 'acid-mandala',
+    name: 'Acid Mandala',
+    cat: 'combo',
+    tags: ['acid', 'kaleido', 'psychedelic', 'mirror', '사이키델릭', '만화경'],
+    nodes: [
+      { shader: 'kaleido', p: { mode: 4, segments: 6, zoom: 1.1, spin: -1 } },
+      { shader: 'acid', p: { acid: 0.85, flow: 0.4 } },
+    ],
+  },
+  {
+    id: 'dither-crt',
+    name: 'Dithered CRT',
+    cat: 'combo',
+    tags: ['dither', 'crt', 'retro', 'gameboy', 'scanline', '디더', '레트로'],
+    nodes: [
+      { shader: 'dither', p: { pattern: 2, palette: 1, pixel: 3, contrast: 1.25 } },
+      { shader: 'crt', p: { mode: 0, scan: 0.35, aberr: 0.8, curve: 0.3, vig: 0.65, glow: 0.8 } },
+    ],
+  },
+  {
+    id: 'stage-bloom',
+    name: 'Stage Bloom',
+    cat: 'combo',
+    tags: ['shadow', 'reflection', 'bloom', 'stage', '반사', '블룸'],
+    nodes: [
+      { shader: 'shadow', p: { reflect: 0.7, ripple: 0.25 } },
+      { shader: 'bloom', p: { threshold: 0.62, intensity: 1.1, halo: 0.7 }, c: { tint: '#ffd9a8' } },
+    ],
+  },
+  {
+    id: 'split-compare',
+    name: 'Split Compare',
+    cat: 'combo',
+    tags: ['blend', 'mix', 'compare', 'wipe', 'before after', 'thermal', '비교', '블렌드'],
+    nodes: [
+      { shader: 'thermal', p: { trail: 0.7 } },
+      { shader: 'blend', p: { layer: 0, mode: 0, opacity: 1, maskMode: 3, position: 0.5, angle: 0, feather: 0, divider: 1 } },
+    ],
+  },
+  {
+    id: 'mirror-mix',
+    name: 'Mirror Mix',
+    cat: 'combo',
+    tags: ['blend', 'mirror', 'screen', 'duotone', 'double exposure', '블렌드', '이중노출'],
+    nodes: [
+      { shader: 'duotone', p: { tones: 0, contrast: 1.3 }, c: { shadow: '#0a0420', high: '#7cf7ff' } },
+      { shader: 'blend', p: { layer: 4, mode: 2, opacity: 0.75, maskMode: 2, feather: 0.6 } },
+    ],
+  },
+];

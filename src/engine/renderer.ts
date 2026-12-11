@@ -32,6 +32,22 @@ export interface FrameInput {
   signals: Signals;
 }
 
+/** Flow 미니 프리뷰 패스의 체인 하나 (renderTaps 입력) */
+export interface TapChain {
+  /** 실행할 노드 — 호출자가 필요한 곳까지 잘라서 넘긴다 */
+  pipeline: PipeNode[];
+  /** 체인 최종 결과 키('output' | 'out:<branchId>'). 필요 없으면 null */
+  out: string | null;
+}
+
+/** 아틀라스(렌더러 캔버스) 안의 타일 위치 — 2D 캔버스 좌표(좌상단 원점) */
+export interface TapRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 interface Fx {
   main: Program;
   pre?: Program;
@@ -274,6 +290,14 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, this.srcTex);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
+  }
+
+  /** 소스 텍스처 내용만 교체 (크기·필터·히스토리 유지) — 미니 프리뷰의 축소 비디오 프레임용 */
+  updateFrame(src: TexImageSource): void {
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, this.srcTex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
   }
 
   clearSource(): void {
@@ -639,6 +663,84 @@ export class Renderer {
     this.tex(0, cur);
     this.tex(1, this.base.tex);
     this.draw();
+  }
+
+  // ── Flow 미니 프리뷰 (탭 아틀라스) ─────────────────────────────────────
+  /** 현재 텍스처를 기본 프레임버퍼(아틀라스)의 slot 번째 타일로 복사한다 */
+  private copyTile(t: WebGLTexture, slot: number, cols: number): TapRect {
+    const gl = this.gl;
+    const w = this.w;
+    const h = this.h;
+    const x = (slot % cols) * w;
+    const y = Math.floor(slot / cols) * h;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    // GL 기본 프레임버퍼는 좌하단 원점 → 2D 좌표 y 를 뒤집어 타일이 화면과 같은 방향(정립)으로 놓이게 한다
+    gl.viewport(x, gl.drawingBufferHeight - y - h, w, h);
+    gl.useProgram(this.pCopy.prog);
+    gl.uniform1i(this.pCopy.u('u_tex'), 0);
+    this.tex(0, t);
+    this.draw();
+    return { x, y, w, h };
+  }
+
+  /**
+   * 저해상도 탭 패스: render() 와 같은 노드 패스를 체인마다(메인·분기·떠 있는 노드) 돌리며
+   * 노드마다 중간 결과를 캔버스의 타일(크기 = 렌더러 w×h)에 복사한다. 'source' 는 원본(배경 합성) 타일.
+   * 꺼진 노드는 통과 이미지(앞 타일)를 가리킨다. 반환: 키 → 타일 위치. render() 경로와 독립적이다.
+   */
+  renderTaps(f: FrameInput, list: TapChain[], maxCols = 8): Map<string, TapRect> {
+    const out = new Map<string, TapRect>();
+    if (this.contextLost() || !this.hasSource || !this.base) return out;
+    const gl = this.gl;
+    const slots = 1 + list.reduce((a, c) => a + c.pipeline.length, 0);
+    const cols = Math.max(1, Math.min(maxCols, slots));
+    const rows = Math.ceil(slots / cols);
+    // 아틀라스 크기는 늘리기만 한다(매 틱 재할당 방지)
+    const needW = cols * this.w;
+    const needH = rows * this.h;
+    if (this.canvas.width < needW || this.canvas.height < needH) {
+      this.canvas.width = Math.max(this.canvas.width, needW);
+      this.canvas.height = Math.max(this.canvas.height, needH);
+    }
+    gl.bindVertexArray(this.vao);
+
+    const bg = hexToRgb(f.doc.bg);
+    this.begin(this.pPrep, this.base);
+    gl.uniform1i(this.pPrep.u('u_tex'), 0);
+    gl.uniform3f(this.pPrep.u('u_bg'), bg[0], bg[1], bg[2]);
+    this.tex(0, this.srcTex);
+    this.draw();
+
+    let slot = 0;
+    const srcRect = this.copyTile(this.base.tex, slot++, cols);
+    out.set('source', srcRect);
+    const seen = new Set<string>();
+    for (const ch of list) {
+      let cur = this.base.tex;
+      let rect = srcRect;
+      for (const node of ch.pipeline) {
+        if (node.enabled) {
+          this.curNode = node.id;
+          if (node.type === 'stretch') cur = this.runStretch(cur, f);
+          else if (node.type === 'typo') cur = this.runTypo(cur, f);
+          else if (node.type === 'hud') cur = this.runHud(cur, f);
+          else cur = this.runShader(cur, node, f, seen);
+          rect = this.copyTile(cur, slot++, cols);
+        }
+        out.set(node.id, rect);
+      }
+      if (ch.out) out.set(ch.out, rect);
+    }
+    this.curNode = null;
+    if (this.history.size > seen.size) {
+      for (const [id, h] of this.history) {
+        if (seen.has(id)) continue;
+        freeTarget(gl, h.a);
+        freeTarget(gl, h.b);
+        this.history.delete(id);
+      }
+    }
+    return out;
   }
 
   dispose(): void {

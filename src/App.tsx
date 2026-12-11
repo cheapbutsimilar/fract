@@ -5,6 +5,8 @@ import { startPersistence } from './state/persist';
 import { useStore } from './state/store';
 import { ActionBar } from './ui/ActionBar';
 import { inspire, openFiles } from './ui/actions';
+import { requestEnter } from './ui/intro/enter';
+import { Intro } from './ui/intro/Intro';
 import { BusyOverlay } from './ui/ExportPopover';
 import { FlowView } from './ui/FlowView';
 import { Inspector } from './ui/Inspector';
@@ -73,6 +75,7 @@ function DropOverlay() {
 export default function App() {
   const view = useStore((s) => s.view);
   const sourceId = useStore((s) => s.source?.id ?? 0);
+  const intro = useStore((s) => s.intro);
 
   useEffect(() => {
     engine.start();
@@ -92,6 +95,14 @@ export default function App() {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') && (t as HTMLInputElement).type !== 'range') return;
       const st = useStore.getState();
+      // 인트로 중에는 스튜디오 단축키를 막고 Enter만 입장으로 쓴다
+      if (st.intro) {
+        if (e.key === 'Enter' && !e.repeat) {
+          e.preventDefault();
+          requestEnter();
+        }
+        return;
+      }
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'z') {
         e.preventDefault();
@@ -139,6 +150,9 @@ export default function App() {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, []);
+
+  // 인트로는 스튜디오 대신 전체 화면으로 렌더 (스튜디오 상태는 스토어에, 엔진은 계속 동작)
+  if (intro) return <Intro />;
 
   return (
     <div className="flex h-full flex-col bg-app text-fg">
