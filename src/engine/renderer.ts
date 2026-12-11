@@ -1,0 +1,539 @@
+// WebGL2 렌더러. React 와 무관하며, 프리뷰·썸네일·내보내기가 각각 인스턴스를 하나씩 쓴다.
+// 파이프라인: 소스 → [stretch | shader | typo | hud …(순서 자유)] → 프레젠트(Before/After 분할)
+import { SHADER_DEFS, type ShaderDef } from '../state/shaderDefs';
+import type { Doc, PipeNode, ShaderKind, ShaderState } from '../state/types';
+import { compile, freeTarget, hexToRgb, makeTarget, makeTexture, type GL, type Program, type Target } from './gl';
+import { drawHud } from './hud';
+import { packCells, type Cell } from './quadtree';
+import * as S from './shaders';
+import type { Track } from './tracker';
+import { drawTypo, layoutTypo, type TypoLayout } from './typo';
+
+export interface FrameInput {
+  doc: Doc;
+  time: number;
+  loop: number;
+  bass: number;
+  treble: number;
+  /** 셰이더 글로우 가산값 0..1 */
+  reactGlow: number;
+  /** 스트레치 강도 배율 0..1 */
+  reactStretch: number;
+  /** HUD 펄스 0..1 */
+  reactHud: number;
+  cells: Cell[];
+  cellsVersion: number;
+  tracks: Track[];
+  /** Before/After 분할 (-1 = 끔) */
+  split: number;
+  liveStroke: number[] | null;
+}
+
+interface Fx {
+  main: Program;
+  pre?: Program;
+}
+
+interface History {
+  a: Target;
+  b: Target;
+  flip: boolean;
+}
+
+export class Renderer {
+  readonly gl: GL;
+  readonly maxTex: number;
+  w = 0;
+  h = 0;
+  hasSource = false;
+  typoLayout: TypoLayout | null = null;
+
+  private vao: WebGLVertexArrayObject;
+  private cellVao: WebGLVertexArrayObject;
+  private cellBuf: WebGLBuffer;
+  private cellCount = 0;
+  private cellsVersion = -1;
+
+  private pCopy: Program;
+  private pPrep: Program;
+  private pPresent: Program;
+  private pBlur: Program;
+  private pOverlay: Program;
+  private pCells: Program;
+  private fx = new Map<ShaderKind, Fx>();
+
+  private srcTex: WebGLTexture;
+  private black: WebGLTexture;
+  private hasAlpha = false;
+  private autoKey = 0.42;
+  private autoDark = false;
+
+  private base: Target | null = null;
+  private pp: Target[] = [];
+  private half: Target[] = [];
+  private quarter: Target[] = [];
+  private history = new Map<string, History>();
+
+  private typoCanvas = document.createElement('canvas');
+  private typoCtx = this.typoCanvas.getContext('2d')!;
+  private typoTex: WebGLTexture;
+  private typoKey: [number, unknown, number, number] = [-1, null, 0, 0];
+
+  private hudCanvas = document.createElement('canvas');
+  private hudCtx = this.hudCanvas.getContext('2d')!;
+  private hudTex: WebGLTexture;
+  private hudEmpty = true;
+
+  private penCanvas = document.createElement('canvas');
+  private penCtx = this.penCanvas.getContext('2d')!;
+  private penTex: WebGLTexture;
+  private penKey: [unknown, number, unknown, number, number] = [null, 0, null, 0, 0];
+
+  constructor(
+    readonly canvas: HTMLCanvasElement,
+    opts?: { preserve?: boolean },
+  ) {
+    const gl = canvas.getContext('webgl2', {
+      alpha: false,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      premultipliedAlpha: false,
+      preserveDrawingBuffer: !!opts?.preserve,
+      powerPreference: 'high-performance',
+    });
+    if (!gl) throw new Error('WebGL2 를 사용할 수 없는 브라우저입니다');
+    this.gl = gl;
+    this.maxTex = Math.min(8192, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
+
+    this.vao = gl.createVertexArray()!;
+    this.pCopy = compile(gl, S.VS_FULL, S.FS_COPY, 'copy');
+    this.pPrep = compile(gl, S.VS_FULL, S.FS_PREP, 'prep');
+    this.pPresent = compile(gl, S.VS_FULL, S.FS_PRESENT, 'present');
+    this.pBlur = compile(gl, S.VS_FULL, S.FS_BLUR, 'blur');
+    this.pOverlay = compile(gl, S.VS_FULL, S.FS_OVERLAY, 'overlay');
+    this.pCells = compile(gl, S.VS_CELLS, S.FS_CELLS, 'cells');
+
+    this.cellVao = gl.createVertexArray()!;
+    this.cellBuf = gl.createBuffer()!;
+    gl.bindVertexArray(this.cellVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.cellBuf);
+    const stride = 40;
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, stride, 0);
+    gl.vertexAttribDivisor(0, 1);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, stride, 16);
+    gl.vertexAttribDivisor(1, 1);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, stride, 32);
+    gl.vertexAttribDivisor(2, 1);
+    gl.bindVertexArray(null);
+
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    this.srcTex = makeTexture(gl);
+    this.typoTex = makeTexture(gl);
+    this.hudTex = makeTexture(gl);
+    this.penTex = makeTexture(gl);
+    this.black = makeTexture(gl);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
+    for (const t of [this.typoTex, this.hudTex, this.penTex]) {
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
+    }
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+  }
+
+  // ── 소스 ────────────────────────────────────────────────────────────
+  setSource(
+    src: TexImageSource,
+    sw: number,
+    sh: number,
+    opts: { video: boolean; hasAlpha: boolean; bgLuma?: number; fgLuma?: number },
+  ): void {
+    const gl = this.gl;
+    let upload: TexImageSource = src;
+    // ImageBitmap 은 UNPACK_FLIP_Y_WEBGL 이 무시된다(WebGL 사양) → 2D 캔버스를 거쳐 올려야 다른 소스와 같은 방향이 된다.
+    // 같은 경로에서 GPU 최대 텍스처 크기를 넘는 이미지를 축소한다.
+    const tooBig = Math.max(sw, sh) > this.maxTex;
+    if (!opts.video && (tooBig || (typeof ImageBitmap !== 'undefined' && src instanceof ImageBitmap))) {
+      const k = tooBig ? this.maxTex / Math.max(sw, sh) : 1;
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(sw * k));
+      c.height = Math.max(1, Math.round(sh * k));
+      c.getContext('2d')!.drawImage(src as CanvasImageSource, 0, 0, c.width, c.height);
+      upload = c;
+    }
+    gl.bindTexture(gl.TEXTURE_2D, this.srcTex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, upload);
+    if (opts.video) {
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    } else {
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    }
+    this.hasAlpha = opts.hasAlpha;
+    if (opts.bgLuma !== undefined && opts.fgLuma !== undefined) {
+      this.autoKey = Math.max(0.08, Math.min(0.92, (opts.bgLuma + opts.fgLuma) / 2));
+      this.autoDark = opts.fgLuma < opts.bgLuma;
+    }
+    this.hasSource = true;
+    this.clearHistory();
+  }
+
+  updateVideo(video: HTMLVideoElement): void {
+    if (video.readyState < 2) return;
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, this.srcTex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
+  }
+
+  clearSource(): void {
+    this.hasSource = false;
+  }
+
+  resize(w: number, h: number): void {
+    w = Math.max(2, Math.round(w));
+    h = Math.max(2, Math.round(h));
+    if (w === this.w && h === this.h) return;
+    const gl = this.gl;
+    this.w = w;
+    this.h = h;
+    this.canvas.width = w;
+    this.canvas.height = h;
+    freeTarget(gl, this.base);
+    for (const t of [...this.pp, ...this.half, ...this.quarter]) freeTarget(gl, t);
+    this.base = makeTarget(gl, w, h);
+    this.pp = [makeTarget(gl, w, h), makeTarget(gl, w, h)];
+    const hw = Math.max(1, Math.ceil(w / 2));
+    const hh = Math.max(1, Math.ceil(h / 2));
+    this.half = [makeTarget(gl, hw, hh), makeTarget(gl, hw, hh), makeTarget(gl, hw, hh)];
+    const qw = Math.max(1, Math.ceil(w / 4));
+    const qh = Math.max(1, Math.ceil(h / 4));
+    this.quarter = [makeTarget(gl, qw, qh), makeTarget(gl, qw, qh)];
+    this.clearHistory();
+    for (const c of [this.typoCanvas, this.hudCanvas]) {
+      c.width = w;
+      c.height = h;
+    }
+    this.penCanvas.width = hw;
+    this.penCanvas.height = hh;
+    this.typoKey = [-1, null, 0, 0];
+    this.penKey = [null, 0, null, 0, 0];
+    this.hudEmpty = true;
+  }
+
+  /** 폰트 로드 등으로 2D 오버레이를 다시 그려야 할 때 */
+  invalidateOverlays(): void {
+    this.typoKey = [-1, null, 0, 0];
+  }
+
+  clearHistory(): void {
+    for (const h of this.history.values()) {
+      freeTarget(this.gl, h.a);
+      freeTarget(this.gl, h.b);
+    }
+    this.history.clear();
+  }
+
+  // ── 저수준 헬퍼 ──────────────────────────────────────────────────────
+  private begin(p: Program, target: Target | null): void {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target ? target.fbo : null);
+    gl.viewport(0, 0, target ? target.w : this.w, target ? target.h : this.h);
+    gl.useProgram(p.prog);
+  }
+
+  private tex(unit: number, t: WebGLTexture): void {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+  }
+
+  private draw(): void {
+    this.gl.drawArrays(this.gl.TRIANGLES, 0, 3);
+  }
+
+  private dst(cur: WebGLTexture): Target {
+    return cur === this.pp[0].tex ? this.pp[1] : this.pp[0];
+  }
+
+  private getFx(kind: ShaderKind): Fx {
+    let f = this.fx.get(kind);
+    if (!f) {
+      const src = S.FX_SOURCES[kind];
+      f = {
+        main: compile(this.gl, S.VS_FULL, src.main, `fx.${kind}`),
+        pre: src.pre ? compile(this.gl, S.VS_FULL, src.pre, `fx.${kind}.pre`) : undefined,
+      };
+      this.fx.set(kind, f);
+    }
+    return f;
+  }
+
+  private blur(from: WebGLTexture, a: Target, b: Target, radius: number): void {
+    // from → a(H) → b(V) → a(H×2) → b(V×2)
+    const gl = this.gl;
+    const sx = radius / a.w;
+    const sy = radius / a.h;
+    this.begin(this.pBlur, a);
+    gl.uniform1i(this.pBlur.u('u_tex'), 0);
+    this.tex(0, from);
+    gl.uniform2f(this.pBlur.u('u_step'), sx, 0);
+    this.draw();
+    this.begin(this.pBlur, b);
+    this.tex(0, a.tex);
+    gl.uniform2f(this.pBlur.u('u_step'), 0, sy);
+    this.draw();
+    this.begin(this.pBlur, a);
+    this.tex(0, b.tex);
+    gl.uniform2f(this.pBlur.u('u_step'), sx * 2.2, 0);
+    this.draw();
+    this.begin(this.pBlur, b);
+    this.tex(0, a.tex);
+    gl.uniform2f(this.pBlur.u('u_step'), 0, sy * 2.2);
+    this.draw();
+  }
+
+  private uploadCanvas(tex: WebGLTexture, c: HTMLCanvasElement, premultiply: boolean): void {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiply);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  }
+
+  // ── 레이어 ──────────────────────────────────────────────────────────
+  private runStretch(cur: WebGLTexture, f: FrameInput): WebGLTexture {
+    const gl = this.gl;
+    if (f.cellsVersion !== this.cellsVersion) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.cellBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, packCells(f.cells), gl.DYNAMIC_DRAW);
+      this.cellCount = f.cells.length;
+      this.cellsVersion = f.cellsVersion;
+    }
+    const d = this.dst(cur);
+    this.begin(this.pCopy, d);
+    gl.uniform1i(this.pCopy.u('u_tex'), 0);
+    this.tex(0, cur);
+    this.draw();
+    if (this.cellCount) {
+      const p = this.pCells;
+      gl.useProgram(p.prog);
+      gl.bindVertexArray(this.cellVao);
+      gl.uniform1i(p.u('u_tex'), 0);
+      gl.uniform1f(p.u('u_strength'), (f.doc.stretch.strength / 100) * f.reactStretch);
+      gl.uniform1f(p.u('u_motion'), f.doc.stretch.motion);
+      gl.uniform1f(p.u('u_loop'), f.loop);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.cellCount);
+      gl.bindVertexArray(this.vao);
+    }
+    return d.tex;
+  }
+
+  private overlay(cur: WebGLTexture, ov: WebGLTexture, glowTex: WebGLTexture, glow: number): WebGLTexture {
+    const gl = this.gl;
+    const d = this.dst(cur);
+    const p = this.pOverlay;
+    this.begin(p, d);
+    gl.uniform1i(p.u('u_tex'), 0);
+    gl.uniform1i(p.u('u_ov'), 1);
+    gl.uniform1i(p.u('u_glowTex'), 2);
+    gl.uniform1f(p.u('u_glow'), glow);
+    this.tex(0, cur);
+    this.tex(1, ov);
+    this.tex(2, glowTex);
+    this.draw();
+    return d.tex;
+  }
+
+  private runTypo(cur: WebGLTexture, f: FrameInput): WebGLTexture {
+    const k = this.typoKey;
+    if (k[0] !== f.cellsVersion || k[1] !== f.doc.typo || k[2] !== this.w || k[3] !== this.h) {
+      this.typoLayout = layoutTypo(f.cells, f.doc.typo, this.w, this.h);
+      drawTypo(this.typoCtx, this.typoLayout);
+      this.uploadCanvas(this.typoTex, this.typoCanvas, true);
+      this.typoKey = [f.cellsVersion, f.doc.typo, this.w, this.h];
+    }
+    return this.overlay(cur, this.typoTex, this.black, 0);
+  }
+
+  private runHud(cur: WebGLTexture, f: FrameInput): WebGLTexture {
+    const hud = f.doc.hud;
+    if (!f.tracks.length) {
+      if (!this.hudEmpty) {
+        this.hudCtx.clearRect(0, 0, this.w, this.h);
+        this.uploadCanvas(this.hudTex, this.hudCanvas, true);
+        this.hudEmpty = true;
+      }
+      return cur;
+    }
+    drawHud(this.hudCtx, this.w, this.h, f.tracks, hud, f.reactHud, f.time);
+    this.uploadCanvas(this.hudTex, this.hudCanvas, true);
+    this.hudEmpty = false;
+    let glowTex = this.black;
+    if (hud.glow > 0.01) {
+      this.blur(this.hudTex, this.quarter[0], this.quarter[1], 1.4 * (this.h / 1080) + 0.6);
+      glowTex = this.quarter[1].tex;
+    }
+    return this.overlay(cur, this.hudTex, glowTex, hud.glow * 1.5 * (1 + f.reactHud * 1.5));
+  }
+
+  private updatePen(f: FrameInput): void {
+    const pen = f.doc.pen;
+    const k = this.penKey;
+    const liveLen = f.liveStroke ? f.liveStroke.length : 0;
+    if (k[0] === pen.strokes && k[1] === pen.width && k[2] === f.liveStroke && k[3] === liveLen && k[4] === this.w) return;
+    const c = this.penCanvas;
+    const ctx = this.penCtx;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.strokeStyle = '#fff';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(1, pen.width * (this.h / 1080) * 0.5);
+    const all = f.liveStroke ? [...pen.strokes, f.liveStroke] : pen.strokes;
+    for (const s of all) {
+      if (s.length < 2) continue;
+      ctx.beginPath();
+      ctx.moveTo(s[0] * c.width, s[1] * c.height);
+      if (s.length === 2) ctx.lineTo(s[0] * c.width + 0.01, s[1] * c.height);
+      for (let i = 2; i < s.length; i += 2) ctx.lineTo(s[i] * c.width, s[i + 1] * c.height);
+      ctx.stroke();
+    }
+    this.uploadCanvas(this.penTex, c, false);
+    this.penKey = [pen.strokes, pen.width, f.liveStroke, liveLen, this.w];
+  }
+
+  private fxUniforms(p: Program, st: ShaderState, def: ShaderDef, f: FrameInput): void {
+    const gl = this.gl;
+    gl.uniform1i(p.u('u_tex'), 0);
+    gl.uniform1i(p.u('u_src'), 1);
+    gl.uniform1i(p.u('u_mask'), 2);
+    gl.uniform1i(p.u('u_blur'), 3);
+    gl.uniform1i(p.u('u_prev'), 4);
+    gl.uniform1i(p.u('u_pen'), 5);
+    gl.uniform2f(p.u('u_res'), this.w, this.h);
+    gl.uniform1f(p.u('u_px'), this.h / 1080);
+    gl.uniform1f(p.u('u_time'), f.time);
+    gl.uniform1f(p.u('u_loop'), f.loop);
+    gl.uniform1f(p.u('u_bass'), f.bass);
+    gl.uniform1f(p.u('u_treble'), f.treble);
+    gl.uniform1f(p.u('u_react'), f.reactGlow);
+    gl.uniform1f(p.u('u_mix'), st.mix);
+    gl.uniform1f(p.u('u_hasAlpha'), this.hasAlpha ? 1 : 0);
+    gl.uniform1f(p.u('u_autoKey'), this.autoKey);
+    gl.uniform1f(p.u('u_autoDark'), this.autoDark ? 1 : 0);
+    for (const d of def.params) gl.uniform1f(p.u(`u_${d.key}`), st.p[d.key] ?? d.def);
+    for (const c of def.colors) {
+      const rgb = hexToRgb(st.c[c.key] ?? c.def);
+      gl.uniform3f(p.u(`u_${c.key}`), rgb[0], rgb[1], rgb[2]);
+    }
+  }
+
+  private runShader(cur: WebGLTexture, node: PipeNode, f: FrameInput, seen: Set<string>): WebGLTexture {
+    const st = node.shader;
+    if (!st) return cur;
+    const def = SHADER_DEFS[st.kind];
+    const src = S.FX_SOURCES[st.kind];
+    const fx = this.getFx(st.kind);
+    let maskTex = this.black;
+    let blurTex = this.black;
+
+    if (st.kind === 'rim') this.updatePen(f);
+
+    if (fx.pre) {
+      this.begin(fx.pre, this.half[0]);
+      this.fxUniforms(fx.pre, st, def, f);
+      this.tex(0, cur);
+      this.tex(1, this.srcTex);
+      this.tex(5, this.penTex);
+      this.draw();
+      const radius = (src.blurKey ? (st.p[src.blurKey] ?? 4) : 4) * (this.h / 1080) * 0.5 + 0.35;
+      this.blur(this.half[0].tex, this.half[1], this.half[2], radius);
+      maskTex = this.half[0].tex;
+      blurTex = this.half[2].tex;
+    }
+
+    let target: Target;
+    let prev = this.black;
+    if (src.history) {
+      let h = this.history.get(node.id);
+      if (!h) {
+        h = { a: makeTarget(this.gl, this.w, this.h), b: makeTarget(this.gl, this.w, this.h), flip: false };
+        this.history.set(node.id, h);
+      }
+      seen.add(node.id);
+      target = h.flip ? h.a : h.b;
+      prev = h.flip ? h.b.tex : h.a.tex;
+      h.flip = !h.flip;
+    } else {
+      target = this.dst(cur);
+    }
+
+    this.begin(fx.main, target);
+    this.fxUniforms(fx.main, st, def, f);
+    this.tex(0, cur);
+    this.tex(1, this.srcTex);
+    this.tex(2, maskTex);
+    this.tex(3, blurTex);
+    this.tex(4, prev);
+    this.tex(5, this.penTex);
+    this.draw();
+    return target.tex;
+  }
+
+  // ── 프레임 ──────────────────────────────────────────────────────────
+  render(f: FrameInput): void {
+    const gl = this.gl;
+    const bg = hexToRgb(f.doc.bg);
+    if (!this.hasSource || !this.base) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, this.w, this.h);
+      gl.clearColor(bg[0], bg[1], bg[2], 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      return;
+    }
+    gl.bindVertexArray(this.vao);
+
+    this.begin(this.pPrep, this.base);
+    gl.uniform1i(this.pPrep.u('u_tex'), 0);
+    gl.uniform3f(this.pPrep.u('u_bg'), bg[0], bg[1], bg[2]);
+    this.tex(0, this.srcTex);
+    this.draw();
+
+    let cur = this.base.tex;
+    const seen = new Set<string>();
+    for (const node of f.doc.pipeline) {
+      if (!node.enabled) continue;
+      if (node.type === 'stretch') cur = this.runStretch(cur, f);
+      else if (node.type === 'typo') cur = this.runTypo(cur, f);
+      else if (node.type === 'hud') cur = this.runHud(cur, f);
+      else cur = this.runShader(cur, node, f, seen);
+    }
+    if (this.history.size > seen.size) {
+      for (const [id, h] of this.history) {
+        if (seen.has(id)) continue;
+        freeTarget(gl, h.a);
+        freeTarget(gl, h.b);
+        this.history.delete(id);
+      }
+    }
+
+    this.begin(this.pPresent, null);
+    gl.uniform1i(this.pPresent.u('u_tex'), 0);
+    gl.uniform1i(this.pPresent.u('u_orig'), 1);
+    gl.uniform1f(this.pPresent.u('u_split'), f.split);
+    this.tex(0, cur);
+    this.tex(1, this.base.tex);
+    this.draw();
+  }
+
+  dispose(): void {
+    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+}

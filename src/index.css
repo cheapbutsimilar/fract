@@ -1,0 +1,181 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@fontsource/jetbrains-mono/500.css';
+
+@theme {
+  --color-app: #09090b;
+  --color-s1: #0d0d10;
+  --color-s2: #141418;
+  --color-s3: #1c1c21;
+  --color-s4: #26262d;
+  --color-line: rgb(255 255 255 / 0.07);
+  --color-line2: rgb(255 255 255 / 0.13);
+  --color-fg: #f4f4f5;
+  --color-fg2: rgb(244 244 245 / 0.64);
+  --color-fg3: rgb(244 244 245 / 0.4);
+  --color-accent: #d7ff3e;
+  --color-accent-ink: #0b0c05;
+  --color-danger: #ff5a4f;
+  --font-sans: 'Inter Variable', 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-app);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+}
+
+*,
+*::before,
+*::after {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.14) transparent;
+}
+
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 1px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* ── Range slider: 얇은 트랙 + 채움(--p) ───────────────────────────── */
+input[type='range'].kx-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 16px;
+  margin: 0;
+  background: transparent;
+  cursor: ew-resize;
+}
+input[type='range'].kx-range::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(
+    to right,
+    var(--color-fg) 0 var(--p, 0%),
+    rgb(255 255 255 / 0.13) var(--p, 0%) 100%
+  );
+}
+input[type='range'].kx-range::-moz-range-track {
+  height: 2px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.13);
+}
+input[type='range'].kx-range::-moz-range-progress {
+  height: 2px;
+  background: var(--color-fg);
+}
+input[type='range'].kx-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 10px;
+  height: 10px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: var(--color-fg);
+  box-shadow: 0 0 0 3px var(--color-s1);
+  transition: transform 0.12s var(--ease-out-expo);
+}
+input[type='range'].kx-range::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-fg);
+}
+input[type='range'].kx-range:hover::-webkit-slider-thumb,
+input[type='range'].kx-range:active::-webkit-slider-thumb {
+  transform: scale(1.25);
+  background: var(--color-accent);
+}
+
+input[type='color'].kx-color {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--color-line2);
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+input[type='color'].kx-color::-webkit-color-swatch-wrapper {
+  padding: 2px;
+}
+input[type='color'].kx-color::-webkit-color-swatch {
+  border: 0;
+  border-radius: 3px;
+}
+
+.kx-glass {
+  background: rgb(17 17 20 / 0.82);
+  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  border: 1px solid rgb(255 255 255 / 0.09);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 18px 48px rgb(0 0 0 / 0.6);
+}
+
+.kx-dots {
+  background-image: radial-gradient(rgb(255 255 255 / 0.09) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.kx-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-fg3);
+}
+
+.kx-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@keyframes kx-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.kx-pop {
+  animation: kx-pop 0.18s var(--ease-out-expo);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kx-pop {
+    animation: none;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}

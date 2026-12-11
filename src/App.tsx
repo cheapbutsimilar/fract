@@ -1,0 +1,158 @@
+import { useEffect, useState } from 'react';
+import { engine } from './engine/engine';
+import { generateThumbs } from './engine/thumbs';
+import { useStore } from './state/store';
+import { ActionBar } from './ui/ActionBar';
+import { inspire, openFiles } from './ui/actions';
+import { BusyOverlay } from './ui/ExportPopover';
+import { FlowView } from './ui/FlowView';
+import { Inspector } from './ui/Inspector';
+import { LeftPanel } from './ui/LeftPanel';
+import { CellMenu, Stage } from './ui/Stage';
+import { Timeline } from './ui/Timeline';
+import { TopBar } from './ui/TopBar';
+
+function Toast() {
+  const toast = useStore((s) => s.toast);
+  if (!toast) return null;
+  return (
+    <div role="status" className="kx-pop kx-glass fixed left-1/2 top-16 z-[90] -translate-x-1/2 rounded-full px-4 py-2 text-[12px] text-fg">
+      {toast}
+    </div>
+  );
+}
+
+function DropOverlay() {
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    let depth = 0;
+    const hasFiles = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files');
+    const enter = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      depth++;
+      setOver(true);
+    };
+    const leave = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      depth = Math.max(0, depth - 1);
+      if (!depth) setOver(false);
+    };
+    const dragover = (e: DragEvent) => {
+      if (hasFiles(e)) e.preventDefault();
+    };
+    const drop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      setOver(false);
+      void openFiles(Array.from(e.dataTransfer?.files ?? []));
+    };
+    window.addEventListener('dragenter', enter);
+    window.addEventListener('dragleave', leave);
+    window.addEventListener('dragover', dragover);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('dragenter', enter);
+      window.removeEventListener('dragleave', leave);
+      window.removeEventListener('dragover', dragover);
+      window.removeEventListener('drop', drop);
+    };
+  }, []);
+  if (!over) return null;
+  return (
+    <div className="pointer-events-none fixed inset-0 z-[70] grid place-items-center bg-black/60">
+      <div className="rounded-2xl border border-dashed border-accent px-10 py-8 text-center">
+        <div className="kx-label !text-accent">Drop to load</div>
+        <div className="mt-2 text-[15px] font-medium">이미지 · 영상 · 오디오를 놓으세요</div>
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  const view = useStore((s) => s.view);
+  const sourceId = useStore((s) => s.source?.id ?? 0);
+
+  useEffect(() => {
+    engine.start();
+  }, []);
+
+  // 썸네일은 소스가 바뀔 때만 한 번 생성한다.
+  useEffect(() => {
+    void generateThumbs();
+  }, [sourceId]);
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') && (t as HTMLInputElement).type !== 'range') return;
+      const st = useStore.getState();
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) st.redo();
+        else st.undo();
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        st.redo();
+        return;
+      }
+      if (mod || e.altKey) return;
+      switch (e.key) {
+        case ' ':
+          e.preventDefault();
+          st.ui({ playing: !st.playing });
+          break;
+        case 'i':
+        case 'I':
+          void inspire();
+          break;
+        case 's':
+        case 'S':
+          if (st.source) st.shuffle();
+          break;
+        case '\\':
+          st.ui({ compare: !st.compare });
+          break;
+        case 'a':
+        case 'A':
+          st.ui({ timelineOpen: !st.timelineOpen });
+          break;
+        case '1':
+          st.ui({ view: 'studio' });
+          break;
+        case '2':
+          st.ui({ view: 'flow', cellMenu: null });
+          break;
+        case 'Escape':
+          if (st.tool === 'pen') st.ui({ tool: 'select' });
+          break;
+      }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []);
+
+  return (
+    <div className="flex h-full flex-col bg-app text-fg">
+      <TopBar />
+      <div className="flex min-h-0 flex-1">
+        <LeftPanel />
+        <main className="flex min-w-0 flex-1 flex-col">
+          <div className="relative min-h-0 flex-1">
+            {view === 'studio' ? <Stage /> : <FlowView />}
+            <ActionBar />
+          </div>
+          <Timeline />
+        </main>
+        {view === 'studio' && <Inspector />}
+      </div>
+      <CellMenu />
+      <DropOverlay />
+      <BusyOverlay />
+      <Toast />
+    </div>
+  );
+}
