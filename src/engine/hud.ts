@@ -208,7 +208,7 @@ export function drawHud(
       ctx.fillText(label, tx + tagPad, ty - tagPad - fs * 0.14);
       ctx.fillStyle = p.color;
     }
-    const by = Math.min(H - 3 * s, y0 + bh + fs + 4 * s);
+    const by = Math.min(H - 8 * s, y0 + bh + fs + 4 * s);
     if (p.showCoords) {
       const label = `X ${pad4(cx)}  Y ${pad4(cy)}`;
       ctx.fillText(label, fitX(ctx.measureText(label).width, x0), by);
@@ -217,7 +217,7 @@ export function drawHud(
       const label = `CONF ${t.conf.toFixed(2)}`;
       const tw = ctx.measureText(label).width;
       if (!p.showCoords || bw > tw * 2.4) ctx.fillText(label, fitX(tw, x0 + bw - tw), by);
-      else ctx.fillText(label, fitX(tw, x0), by + fs * 1.25);
+      else ctx.fillText(label, fitX(tw, x0), Math.min(H - 4 * s, by + fs * 1.25));
     }
   }
   ctx.globalAlpha = 1;
@@ -255,7 +255,7 @@ export function hudToSvg(W: number, H: number, tracks: Track[], p: HudParams): s
       out += `    <text x="${n2(fitX(0, x0))}" y="${n2(Math.max(fs, y0 - 6 * s))}" fill="${p.color}" stroke="none">ID 0x${t.hex}</text>\n`;
     }
     if (p.showCoords) {
-      out += `    <text x="${n2(fitX(0, x0))}" y="${n2(Math.min(H - 3 * s, y0 + bh + fs + 4 * s))}" fill="${p.color}" stroke="none">X ${pad4(cx)}  Y ${pad4(cy)}</text>\n`;
+      out += `    <text x="${n2(fitX(0, x0))}" y="${n2(Math.min(H - 8 * s, y0 + bh + fs + 4 * s))}" fill="${p.color}" stroke="none">X ${pad4(cx)}  Y ${pad4(cy)}</text>\n`;
     }
   }
   out += '  </g>\n';
