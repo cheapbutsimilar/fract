@@ -33,6 +33,11 @@ export async function generateThumbs(): Promise<void> {
   const my = ++token;
   const src = engine.snapshot(THUMB_SIDE) ?? (await fallbackSource());
   if (!src || my !== token) return;
+  // 복구에 실패했거나 아직 손실 상태인 렌더러는 버리고 새로 만든다(빈 썸네일 캐시 방지)
+  if (renderer?.contextLost()) {
+    renderer.dispose();
+    renderer = null;
+  }
   try {
     if (!renderer) renderer = new Renderer(document.createElement('canvas'), { preserve: true });
   } catch {
@@ -52,6 +57,8 @@ export async function generateThumbs(): Promise<void> {
 
   const step = () => {
     if (my !== token) return;
+    // 생성 도중 컨텍스트를 잃으면 빈 이미지를 저장하지 않고 중단한다(복구 시 엔진이 다시 생성한다)
+    if (r.contextLost()) return;
     const spec = LOOKS[i];
     const doc = buildLook(spec);
     const cells = buildCells(an, doc.stretch, w / h);
@@ -78,6 +85,7 @@ export async function generateThumbs(): Promise<void> {
       split: -1,
         liveStroke: null,
       });
+      if (r.contextLost()) return;
       out[spec.id] = r.canvas.toDataURL('image/jpeg', 0.82);
     } catch (e) {
       console.error('[FRACT] thumbnail failed:', spec.id, e);

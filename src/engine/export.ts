@@ -2,7 +2,7 @@
 // 화면 녹화가 아니라 고정 시간 간격(1/60s)으로 한 프레임씩 그려 인코더에 넣으므로 프레임 드랍이 없다.
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
 import { runtime } from '../state/runtime';
-import { useStore } from '../state/store';
+import { useStore, type ExportFps } from '../state/store';
 import type { Doc } from '../state/types';
 import { FFT_SIZE, sliceMono, Spectrum } from './audio';
 import { engine, reactValues } from './engine';
@@ -37,17 +37,36 @@ function sourceEl(): ImageBitmap | HTMLVideoElement {
   return s;
 }
 
+const GL_LOST_MSG = 'GPU 컨텍스트가 손실되어 내보내기를 중단했습니다 — 복구된 뒤 다시 시도해 주세요';
+
 function makeRenderer(w: number, h: number): Renderer {
+  // 메인 컨텍스트가 손실 중이면 GPU 리셋 중이다 — 새 컨텍스트도 대개 실패하므로 원인을 바로 알린다
+  if (engine.renderer?.contextLost()) throw new Error(GL_LOST_MSG);
   const canvas = document.createElement('canvas');
-  const r = new Renderer(canvas, { preserve: true });
-  r.setSource(sourceEl(), engine.srcW, engine.srcH, {
-    video: !!engine.video,
-    hasAlpha: useStore.getState().source?.hasAlpha ?? false,
-    bgLuma: engine.analysis?.bgLuma,
-    fgLuma: engine.analysis?.fgLuma,
-  });
-  r.resize(w, h);
+  let r: Renderer;
+  try {
+    r = new Renderer(canvas, { preserve: true });
+  } catch (e) {
+    throw new Error(`내보내기용 WebGL 컨텍스트를 만들 수 없습니다 (${e instanceof Error ? e.message : String(e)})`);
+  }
+  try {
+    r.setSource(sourceEl(), engine.srcW, engine.srcH, {
+      video: !!engine.video,
+      hasAlpha: useStore.getState().source?.hasAlpha ?? false,
+      bgLuma: engine.analysis?.bgLuma,
+      fgLuma: engine.analysis?.fgLuma,
+    });
+    r.resize(w, h);
+  } catch (e) {
+    r.dispose();
+    throw e;
+  }
   return r;
+}
+
+/** 렌더 직후 호출 — 손실된 컨텍스트의 빈 캔버스를 결과로 저장하지 않는다 */
+function assertAlive(r: Renderer): void {
+  if (r.contextLost()) throw new Error(GL_LOST_MSG);
 }
 
 function stillFrame(doc: Doc, tracks: Track[]): FrameInput {
@@ -79,12 +98,9 @@ export function imageSize(scale: number): { w: number; h: number } {
   return { w, h };
 }
 
-export type FpsChoice = 'source' | 24 | 30 | 60;
-
 /** 소스 FPS 옵션을 실제 인코딩 FPS 로 확정한다(측정값이 없으면 30) */
-export function resolveFps(choice: FpsChoice): number {
+export function resolveFps(choice: ExportFps, measured = engine.srcFps): number {
   if (choice !== 'source') return choice;
-  const measured = engine.srcFps;
   if (!measured) return 30;
   return Math.max(12, Math.min(60, Math.round(measured)));
 }
@@ -104,6 +120,7 @@ export async function exportImage(format: 'png' | 'jpg', scale: number): Promise
   try {
     const hudOn = st.doc.pipeline.some((n) => n.type === 'hud' && n.enabled);
     r.render(stillFrame(st.doc, hudOn ? engine.tracker.visible(st.doc.hud.maxBlobs) : []));
+    assertAlive(r);
     const blob = await new Promise<Blob | null>((res) =>
       r.canvas.toBlob(res, format === 'png' ? 'image/png' : 'image/jpeg', 0.94),
     );
@@ -189,6 +206,7 @@ export async function exportSvg(): Promise<void> {
     try {
       const raster: Doc = { ...doc, pipeline: doc.pipeline.filter((n) => n.type !== 'typo' && n.type !== 'hud') };
       r.render(stillFrame(raster, []));
+      assertAlive(r);
       out += `  <image id="shader-raster" width="${W}" height="${H}" preserveAspectRatio="none" href="${r.canvas.toDataURL('image/jpeg', 0.9)}"/>\n`;
     } finally {
       r.dispose();
@@ -222,6 +240,8 @@ export interface Mp4Result {
   codec: string;
   hasAudio: boolean;
   audioCodec: 'aac' | 'opus' | null;
+  /** 결과 파일의 호환성 경고(예: Opus-in-MP4) */
+  compatWarning: string | null;
   encodeSeconds: number;
 }
 
@@ -233,42 +253,158 @@ const VIDEO_CODECS: { codec: string; mux: 'avc' | 'vp9' | 'av1' }[] = [
   { codec: 'av01.0.08M.08', mux: 'av1' },
 ];
 
-function seekVideo(v: HTMLVideoElement, t: number): Promise<void> {
-  return new Promise((resolve) => {
-    if (Math.abs(v.currentTime - t) < 1e-4 && v.readyState >= 2) {
+const abortError = (): DOMException => new DOMException('aborted', 'AbortError');
+const nextTask = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
+/** 디코더가 응답하지 않을 때 내보내기가 영원히 멈추지 않도록 한 프레임 시크의 상한 */
+const SEEK_TIMEOUT_MS = 10000;
+/** 인코더 큐가 이 시간 이상 줄지 않으면 멈춘 것으로 본다 */
+const ENCODER_STALL_MS = 20000;
+
+/** 시크 완료 대기 — 취소 신호·비디오 오류·타임아웃에서 빠져나온다 */
+function seekVideo(v: HTMLVideoElement, t: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(abortError());
+      return;
+    }
+    if (Math.abs(v.currentTime - t) < 1e-4 && v.readyState >= 2 && !v.seeking) {
       resolve();
       return;
     }
-    const done = () => {
+    let timer = 0;
+    const cleanup = (): void => {
+      window.clearTimeout(timer);
       v.removeEventListener('seeked', done);
+      v.removeEventListener('error', fail);
+      signal.removeEventListener('abort', onAbort);
+    };
+    const done = (): void => {
+      cleanup();
       resolve();
     };
+    const fail = (): void => {
+      cleanup();
+      reject(new Error('비디오 디코딩 오류로 내보내기를 중단했습니다'));
+    };
+    const onAbort = (): void => {
+      cleanup();
+      reject(abortError());
+    };
+    timer = window.setTimeout(() => {
+      cleanup();
+      reject(new Error(`비디오 프레임을 불러오지 못했습니다 (${t.toFixed(2)}s 시크 응답 없음)`));
+    }, SEEK_TIMEOUT_MS);
     v.addEventListener('seeked', done);
+    v.addEventListener('error', fail);
+    signal.addEventListener('abort', onAbort);
     v.currentTime = t;
   });
 }
 
-const nextTask = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+/** 인코더 백프레셔: 큐가 limit 이하가 될 때까지 기다린다(프레임을 버리지 않는다). 취소·오류·정체를 감지한다. */
+async function drainQueue(
+  size: () => number,
+  limit: number,
+  signal: AbortSignal,
+  failure: () => Error | null,
+  label: string,
+): Promise<void> {
+  const t0 = performance.now();
+  while (size() > limit) {
+    if (signal.aborted) throw abortError();
+    const err = failure();
+    if (err) throw err;
+    if (performance.now() - t0 > ENCODER_STALL_MS) throw new Error(`${label} 인코더가 응답하지 않습니다`);
+    await nextTask();
+  }
+}
 
 export function mp4Supported(): boolean {
   return typeof VideoEncoder !== 'undefined' && typeof VideoFrame !== 'undefined';
 }
 
 type AudioCodec = 'aac' | 'opus';
+interface AudioPlan {
+  codec: AudioCodec;
+  sampleRate: number;
+  channels: number;
+}
+
+const audioCodecString = (c: AudioCodec): string => (c === 'aac' ? 'mp4a.40.2' : 'opus');
+const AUDIO_BITRATE = 192000;
+/** AAC 는 1024 샘플 단위로 인코딩된다 — 여러 프레임 분량을 넣어야 flush 패딩이 없는 인코더도 출력을 낸다 */
+const PROBE_SAMPLES = 4096;
+
+/** Opus-in-MP4 는 QuickTime·Final Cut·Premiere 등에서 오디오가 인식되지 않을 수 있다 */
+export const OPUS_COMPAT_WARNING =
+  'Opus 오디오는 QuickTime·Final Cut·Premiere 등에서 인식되지 않을 수 있습니다 (Chrome·Firefox·VLC 에서는 재생됨)';
+
+const AAC_RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+
+/** AAC-LC AudioSpecificConfig (인코더가 description 을 주지 않을 때 esds 에 넣는다) */
+function aacSpecificConfig(sampleRate: number, channels: number): Uint8Array | null {
+  const idx = AAC_RATES.indexOf(sampleRate);
+  if (idx < 0) return null;
+  return new Uint8Array([(2 << 3) | (idx >> 1), ((idx & 1) << 7) | (channels << 3)]);
+}
+
+/** Opus 식별 헤더(OpusHead, RFC 7845) — mp4-muxer 가 여기서 dOps 의 PreSkip 을 읽는다 */
+function opusHead(channels: number, inputRate: number, preSkip = 312): Uint8Array {
+  const b = new Uint8Array(19);
+  const v = new DataView(b.buffer);
+  b.set([0x4f, 0x70, 0x75, 0x73, 0x48, 0x65, 0x61, 0x64]); // "OpusHead"
+  v.setUint8(8, 1); // version
+  v.setUint8(9, channels);
+  v.setUint16(10, preSkip, true); // libopus 48kHz lookahead
+  v.setUint32(12, inputRate, true);
+  v.setInt16(16, 0, true); // output gain
+  v.setUint8(18, 0); // channel mapping family 0 (mono/stereo)
+  return b;
+}
+
+/**
+ * 오디오 청크 메타의 decoderConfig.description 을 확인한다.
+ * 없거나 너무 짧으면 mp4-muxer 가 Opus pre-skip 을 3840(80ms)으로 가정하거나 AAC esds 를 비운 채 쓰므로 직접 채운다.
+ */
+function ensureAudioDescription(
+  meta: EncodedAudioChunkMetadata | undefined,
+  plan: AudioPlan,
+  first: boolean,
+): EncodedAudioChunkMetadata | undefined {
+  if (!first && !meta?.decoderConfig) return meta;
+  const desc = meta?.decoderConfig?.description;
+  const need = plan.codec === 'opus' ? 18 : 2;
+  if (desc && desc.byteLength >= need) return meta;
+  const synth = plan.codec === 'opus' ? opusHead(plan.channels, plan.sampleRate) : aacSpecificConfig(plan.sampleRate, plan.channels);
+  if (!synth) return meta;
+  console.info(`[FRACT] ${plan.codec} encoder gave no decoder description — using a synthesized one`);
+  return {
+    ...meta,
+    decoderConfig: {
+      codec: audioCodecString(plan.codec),
+      sampleRate: plan.sampleRate,
+      numberOfChannels: plan.channels,
+      ...meta?.decoderConfig,
+      description: synth,
+    },
+  };
+}
 
 /**
  * isConfigSupported 는 AAC 를 지원한다고 답해도 실제 encode 에서 실패하는 브라우저가 있다(Chrome/Windows).
- * 짧은 무음 프레임을 실제로 인코딩해 보고 쓸 수 있는 코덱만 고른다.
+ * 여러 프레임 분량의 무음을 실제로 인코딩해 보고 출력이 나오는 코덱만 쓴다.
  */
-async function probeAudio(codec: AudioCodec, sampleRate: number, channels: number): Promise<boolean> {
+async function probeAudio(plan: AudioPlan): Promise<boolean> {
   if (typeof AudioEncoder === 'undefined' || typeof AudioData === 'undefined') return false;
-  const cfg = { codec: codec === 'aac' ? 'mp4a.40.2' : 'opus', sampleRate, numberOfChannels: channels, bitrate: 192000 };
+  const cfg = { codec: audioCodecString(plan.codec), sampleRate: plan.sampleRate, numberOfChannels: plan.channels, bitrate: AUDIO_BITRATE };
+  let enc: AudioEncoder | null = null;
   try {
     const sup = await AudioEncoder.isConfigSupported(cfg);
     if (!sup.supported) return false;
     let failed = false;
     let out = 0;
-    const enc = new AudioEncoder({
+    enc = new AudioEncoder({
       output: () => {
         out++;
       },
@@ -277,35 +413,135 @@ async function probeAudio(codec: AudioCodec, sampleRate: number, channels: numbe
       },
     });
     enc.configure(cfg);
-    const n = 960;
-    const ad = new AudioData({
-      format: 'f32-planar',
-      sampleRate,
-      numberOfFrames: n,
-      numberOfChannels: channels,
-      timestamp: 0,
-      data: new Float32Array(n * channels),
-    });
-    enc.encode(ad);
-    ad.close();
+    const half = PROBE_SAMPLES / 2;
+    for (let k = 0; k < 2; k++) {
+      const ad = new AudioData({
+        format: 'f32-planar',
+        sampleRate: plan.sampleRate,
+        numberOfFrames: half,
+        numberOfChannels: plan.channels,
+        timestamp: Math.round(((k * half) / plan.sampleRate) * 1e6),
+        data: new Float32Array(half * plan.channels),
+      });
+      enc.encode(ad);
+      ad.close();
+    }
     await enc.flush();
-    if (enc.state !== 'closed') enc.close();
     return !failed && out > 0;
   } catch {
     return false;
+  } finally {
+    if (enc && enc.state !== 'closed') enc.close();
   }
 }
 
-async function pickAudioCodec(buffer: AudioBuffer): Promise<{ codec: AudioCodec; sampleRate: number; channels: number } | null> {
+/** AAC(원본 레이트 → 48k → 44.1k) → Opus(48k) 순서로 실제 인코딩이 되는 조합을 고른다 */
+async function pickAudioCodec(buffer: AudioBuffer): Promise<AudioPlan | null> {
   const channels = Math.min(2, buffer.numberOfChannels);
-  if (await probeAudio('aac', buffer.sampleRate, channels)) return { codec: 'aac', sampleRate: buffer.sampleRate, channels };
-  // AAC 인코딩이 없는 브라우저에서는 Opus(MP4)로 대체한다 — 대부분의 플레이어가 읽는다
-  if (await probeAudio('opus', 48000, channels)) return { codec: 'opus', sampleRate: 48000, channels };
+  const rates = [...new Set([buffer.sampleRate, 48000, 44100])];
+  for (const sampleRate of rates) {
+    if (await probeAudio({ codec: 'aac', sampleRate, channels })) return { codec: 'aac', sampleRate, channels };
+  }
+  const opus: AudioPlan = { codec: 'opus', sampleRate: 48000, channels };
+  if (await probeAudio(opus)) return opus;
   return null;
+}
+
+/** 내보낼 오디오 코덱 미리보기(Export 패널 경고용) — 결과는 브라우저별로 고정이므로 캐시한다 */
+const codecGuess = new Map<string, Promise<AudioCodec | null>>();
+export function guessAudioCodec(sampleRate: number, channels: number): Promise<AudioCodec | null> {
+  const key = `${sampleRate}/${Math.min(2, channels)}`;
+  let p = codecGuess.get(key);
+  if (!p) {
+    const ch = Math.min(2, channels);
+    p = (async () => {
+      for (const sr of [...new Set([sampleRate, 48000, 44100])]) if (await probeAudio({ codec: 'aac', sampleRate: sr, channels: ch })) return 'aac';
+      return (await probeAudio({ codec: 'opus', sampleRate: 48000, channels: ch })) ? 'opus' : null;
+    })();
+    codecGuess.set(key, p);
+  }
+  return p;
+}
+
+interface AudioChunk {
+  chunk: EncodedAudioChunk;
+  meta?: EncodedAudioChunkMetadata;
+}
+
+/** 오디오 전체를 미리 인코딩한다(선형 보간 리샘플·짧은 오디오는 반복). 실패하면 null → 오디오 트랙만 빠진다. */
+async function encodeAudio(
+  buffer: AudioBuffer,
+  plan: AudioPlan,
+  seconds: number,
+  signal: AbortSignal,
+  onProgress: (f: number) => void,
+): Promise<AudioChunk[] | null> {
+  const chunks: AudioChunk[] = [];
+  let failed = false;
+  let aenc: AudioEncoder | null = null;
+  try {
+    aenc = new AudioEncoder({
+      output: (chunk, meta) => {
+        chunks.push({ chunk, meta: ensureAudioDescription(meta ?? undefined, plan, chunks.length === 0) });
+      },
+      error: () => {
+        failed = true;
+      },
+    });
+    aenc.configure({ codec: audioCodecString(plan.codec), sampleRate: plan.sampleRate, numberOfChannels: plan.channels, bitrate: AUDIO_BITRATE });
+    const { sampleRate: sr, channels: ch } = plan;
+    const srcRate = buffer.sampleRate;
+    const chans: Float32Array[] = [];
+    for (let c = 0; c < ch; c++) chans.push(buffer.getChannelData(Math.min(c, buffer.numberOfChannels - 1)));
+    const totalSamples = Math.round(seconds * sr);
+    const CHUNK = 4096;
+    for (let off = 0; off < totalSamples; off += CHUNK) {
+      if (signal.aborted) throw abortError();
+      const n = Math.min(CHUNK, totalSamples - off);
+      const data = new Float32Array(n * ch);
+      for (let c = 0; c < ch; c++) {
+        const src = chans[c];
+        const len = src.length;
+        for (let s = 0; s < n; s++) {
+          const pos = ((off + s) * srcRate) / sr;
+          const i0 = Math.floor(pos) % len;
+          const i1 = (i0 + 1) % len;
+          const fr = pos - Math.floor(pos);
+          data[c * n + s] = src[i0] * (1 - fr) + src[i1] * fr;
+        }
+      }
+      const ad = new AudioData({
+        format: 'f32-planar',
+        sampleRate: sr,
+        numberOfFrames: n,
+        numberOfChannels: ch,
+        timestamp: Math.round((off / sr) * 1e6),
+        data,
+      });
+      aenc.encode(ad);
+      ad.close();
+      if (aenc.encodeQueueSize > 16) {
+        const enc = aenc;
+        await drainQueue(() => enc.encodeQueueSize, 4, signal, () => (failed ? new Error('audio') : null), '오디오');
+      }
+      if ((off / CHUNK) % 32 === 0) {
+        onProgress(off / totalSamples);
+        await nextTask();
+      }
+    }
+    await aenc.flush();
+    return failed || !chunks.length ? null : chunks;
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e;
+    return null;
+  } finally {
+    if (aenc && aenc.state !== 'closed') aenc.close();
+  }
 }
 
 export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
   if (!mp4Supported()) throw new Error('이 브라우저는 WebCodecs(VideoEncoder)를 지원하지 않습니다');
+  const { signal } = opts;
   const st = useStore.getState();
   const doc = st.doc;
   const fps = Math.max(1, Math.round(opts.fps ?? 30));
@@ -323,11 +559,12 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
     }
   }
   if (!chosen) throw new Error('지원되는 비디오 인코더(H.264/VP9/AV1)를 찾지 못했습니다');
+  const videoCodec = chosen;
 
   // 업로드한 오디오가 우선, 없으면 영상 자체의 오디오 트랙을 쓴다
   const buffer = engine.audio.buffer ?? engine.audio.videoBuffer;
-  const audioCfg0 = buffer ? await pickAudioCodec(buffer) : null;
-  let audioCfgSafe = audioCfg0;
+  let audioPlan = buffer ? await pickAudioCodec(buffer) : null;
+  if (signal.aborted) throw abortError();
 
   const wasPlaying = st.playing;
   const video = engine.video;
@@ -336,85 +573,55 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
   st.ui({ playing: false });
   video?.pause();
 
-  // 오디오는 영상 루프 전에 전부 인코딩해 둔다 — 실패하면 오디오 트랙만 조용히 빠진다.
-  const audioChunks: { chunk: EncodedAudioChunk; meta?: EncodedAudioChunkMetadata }[] = [];
-  if (audioCfgSafe && buffer) {
-    const codecCfg = audioCfgSafe;
-    opts.onProgress(0.01, '오디오 인코딩');
-    let audioErr = false;
-    try {
-      const { codec, sampleRate: sr, channels: ch } = codecCfg;
-      const aenc = new AudioEncoder({
-        output: (chunk, meta) => audioChunks.push({ chunk, meta: meta ?? undefined }),
-        error: () => {
-          audioErr = true;
-        },
-      });
-      aenc.configure({ codec: codec === 'aac' ? 'mp4a.40.2' : 'opus', sampleRate: sr, numberOfChannels: ch, bitrate: 192000 });
-      const srcRate = buffer.sampleRate;
-      const chans: Float32Array[] = [];
-      for (let c = 0; c < ch; c++) chans.push(buffer.getChannelData(Math.min(c, buffer.numberOfChannels - 1)));
-      const totalSamples = Math.round(opts.seconds * sr);
-      const CHUNK = 4096;
-      for (let off = 0; off < totalSamples; off += CHUNK) {
-        const n = Math.min(CHUNK, totalSamples - off);
-        const data = new Float32Array(n * ch);
-        for (let c = 0; c < ch; c++) {
-          const src = chans[c];
-          const len = src.length;
-          for (let s = 0; s < n; s++) {
-            const pos = ((off + s) * srcRate) / sr;
-            const i0 = Math.floor(pos) % len;
-            const i1 = (i0 + 1) % len;
-            const fr = pos - Math.floor(pos);
-            data[c * n + s] = src[i0] * (1 - fr) + src[i1] * fr;
-          }
-        }
-        const ad = new AudioData({
-          format: 'f32-planar',
-          sampleRate: sr,
-          numberOfFrames: n,
-          numberOfChannels: ch,
-          timestamp: Math.round((off / sr) * 1e6),
-          data,
-        });
-        aenc.encode(ad);
-        ad.close();
-        if (aenc.encodeQueueSize > 16) await nextTask();
-      }
-      await aenc.flush();
-      if (aenc.state !== 'closed') aenc.close();
-      if (audioErr || !audioChunks.length) {
-        audioChunks.length = 0;
-        audioCfgSafe = null;
-      }
-    } catch {
-      audioChunks.length = 0;
-      audioCfgSafe = null;
-    }
-  }
-
-  const r = makeRenderer(W, H);
-  const muxer = new Muxer({
-    target: new ArrayBufferTarget(),
-    video: { codec: chosen.mux, width: W, height: H, frameRate: fps },
-    audio: audioCfgSafe
-      ? { codec: audioCfgSafe.codec, sampleRate: audioCfgSafe.sampleRate, numberOfChannels: audioCfgSafe.channels }
-      : undefined,
-    fastStart: 'in-memory',
-    firstTimestampBehavior: 'offset',
-  });
-
-  let encError: Error | null = null;
-  const venc = new VideoEncoder({
-    output: (chunk, meta) => muxer.addVideoChunk(chunk, meta ?? undefined),
-    error: (e) => {
-      encError = e;
-    },
-  });
-  venc.configure({ codec: chosen.codec, width: W, height: H, bitrate, framerate: fps, latencyMode: 'quality' });
-
+  // engine.suspended 이후의 모든 단계(오디오·렌더러·인코더 초기화 포함)는 finally 로 프리뷰를 반드시 복원한다
+  let r: Renderer | null = null;
+  let venc: VideoEncoder | null = null;
   try {
+    // 오디오는 영상 루프 전에 전부 인코딩해 둔다 — 실패하면 오디오 트랙만 조용히 빠진다.
+    let audioChunks: AudioChunk[] = [];
+    if (audioPlan && buffer) {
+      const plan = audioPlan;
+      opts.onProgress(0, '오디오 인코딩');
+      const res = await encodeAudio(buffer, plan, opts.seconds, signal, (f) => opts.onProgress(f * 0.05, '오디오 인코딩'));
+      if (res) audioChunks = res;
+      else audioPlan = null;
+    }
+
+    r = makeRenderer(W, H);
+    const muxer = new Muxer({
+      target: new ArrayBufferTarget(),
+      video: { codec: videoCodec.mux, width: W, height: H, frameRate: fps },
+      audio: audioPlan ? { codec: audioPlan.codec, sampleRate: audioPlan.sampleRate, numberOfChannels: audioPlan.channels } : undefined,
+      fastStart: 'in-memory',
+      firstTimestampBehavior: 'offset',
+    });
+
+    // 오디오 청크를 비디오 진행에 맞춰 끼워 넣는다(mdat 인터리브 — 점진 재생·편집 툴 로딩에 유리)
+    let audioIdx = 0;
+    const pushAudioUntil = (us: number): void => {
+      while (audioIdx < audioChunks.length && audioChunks[audioIdx].chunk.timestamp <= us) {
+        const a = audioChunks[audioIdx++];
+        muxer.addAudioChunk(a.chunk, a.meta);
+      }
+    };
+
+    let encError: Error | null = null;
+    venc = new VideoEncoder({
+      output: (chunk, meta) => {
+        try {
+          muxer.addVideoChunk(chunk, meta ?? undefined);
+          pushAudioUntil(chunk.timestamp + (chunk.duration ?? 0));
+        } catch (e) {
+          encError = e instanceof Error ? e : new Error(String(e));
+        }
+      },
+      error: (e) => {
+        encError = e;
+      },
+    });
+    venc.configure({ codec: videoCodec.codec, width: W, height: H, bitrate, framerate: fps, latencyMode: 'quality' });
+    const enc = venc;
+
     const tracker = new Tracker();
     const spectrum = new Spectrum();
     const mono = new Float32Array(FFT_SIZE);
@@ -433,14 +640,15 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
       gh = img.height;
     };
 
+    const vStart = audioPlan ? 0.05 : 0;
     for (let i = 0; i < total; i++) {
-      if (opts.signal.aborted) throw new DOMException('aborted', 'AbortError');
+      if (signal.aborted) throw abortError();
       if (encError) throw encError;
       const t = i * dt;
       const loop = (t % rc.loopSec) / rc.loopSec;
 
       if (video) {
-        await seekVideo(video, t % (video.duration || 1));
+        await seekVideo(video, t % (video.duration || 1), signal);
         r.updateVideo(video);
       }
 
@@ -465,6 +673,8 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
         tracks = tracker.visible(doc.hud.maxBlobs);
       }
 
+      // GPU 리셋 중이면 빈 캔버스를 인코딩하게 된다 → 렌더 전후로 확인하고 중단한다
+      assertAlive(r);
       r.render({
         doc,
         time: t,
@@ -480,46 +690,51 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
         split: -1,
         liveStroke: null,
       });
+      assertAlive(r);
 
       const frame = new VideoFrame(r.canvas, {
         timestamp: Math.round((i * 1e6) / fps),
         duration: Math.round(1e6 / fps),
       });
-      venc.encode(frame, { keyFrame: i % (fps * 2) === 0 });
-      frame.close();
+      try {
+        enc.encode(frame, { keyFrame: i % (fps * 2) === 0 });
+      } finally {
+        frame.close();
+      }
 
-      // 인코더 백프레셔: 큐가 쌓이면 비워질 때까지 기다린다(프레임을 버리지 않는다)
-      while (venc.encodeQueueSize > 8) await nextTask();
+      await drainQueue(() => enc.encodeQueueSize, 8, signal, () => encError, '비디오');
       if (i % 3 === 0) {
-        opts.onProgress((i / total) * 0.94, `프레임 ${i + 1} / ${total}`);
+        opts.onProgress(vStart + (i / total) * (0.94 - vStart), `프레임 ${i + 1} / ${total}`);
         await nextTask();
       }
     }
-    await venc.flush();
+    await enc.flush();
     if (encError) throw encError;
 
-    if (audioCfgSafe && audioChunks.length) {
-      opts.onProgress(0.96, '오디오 합치기');
-      for (const c of audioChunks) muxer.addAudioChunk(c.chunk, c.meta);
-    }
+    // 비디오보다 뒤에 남은 오디오(마지막 프레임 이후 꼬리)를 붙인다
+    opts.onProgress(0.96, '마무리');
+    pushAudioUntil(Number.POSITIVE_INFINITY);
 
     muxer.finalize();
     opts.onProgress(1, '완료');
     const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+    const hasAudio = !!audioPlan && audioChunks.length > 0;
+    const audioCodec = hasAudio ? audioPlan!.codec : null;
     return {
       blob,
       frames: total,
       fps,
       width: W,
       height: H,
-      codec: chosen.codec,
-      hasAudio: !!audioCfgSafe && audioChunks.length > 0,
-      audioCodec: audioCfgSafe?.codec ?? null,
+      codec: videoCodec.codec,
+      hasAudio,
+      audioCodec,
+      compatWarning: audioCodec === 'opus' ? OPUS_COMPAT_WARNING : null,
       encodeSeconds: (performance.now() - t0) / 1000,
     };
   } finally {
-    if (venc.state !== 'closed') venc.close();
-    r.dispose();
+    if (venc && venc.state !== 'closed') venc.close();
+    r?.dispose();
     if (video) {
       video.currentTime = Math.min(restoreTime, (video.duration || 1) - 0.01);
     }

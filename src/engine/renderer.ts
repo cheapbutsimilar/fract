@@ -48,8 +48,12 @@ export class Renderer {
   hasSource = false;
   lost = false;
   typoLayout: TypoLayout | null = null;
-  /** 컨텍스트 손실/복구를 UI 에 알린다 */
-  onEvent: ((kind: 'lost' | 'restored') => void) | null = null;
+  /** 컨텍스트 손실/복구/복구 실패를 UI 에 알린다 */
+  onEvent: ((kind: 'lost' | 'restored' | 'failed') => void) | null = null;
+  /** 복구가 실패해 이 렌더러를 더는 쓸 수 없다 */
+  failed = false;
+  private disposed = false;
+  private restoreTimer = 0;
   private saved: { src: TexImageSource; sw: number; sh: number; opts: { video: boolean; hasAlpha: boolean; bgLuma?: number; fgLuma?: number } } | null = null;
 
   private vao!: WebGLVertexArrayObject;
@@ -113,15 +117,43 @@ export class Renderer {
     // GPU 컨텍스트가 날아가면(대형 내보내기·GPU 메모리 압박) 화면이 빈 캔버스로 남는다.
     // 기본 동작(복구 거부)을 막고, 복구되면 리소스를 다시 만든다.
     canvas.addEventListener('webglcontextlost', (e) => {
+      if (this.disposed) return;
       e.preventDefault();
       this.lost = true;
       this.onEvent?.('lost');
+      // 브라우저가 복구 이벤트를 끝내 보내지 않는 경우(GPU 블록리스트 등)를 알린다 — 재시도 루프는 돌지 않는다
+      window.clearTimeout(this.restoreTimer);
+      this.restoreTimer = window.setTimeout(() => {
+        if (this.lost && !this.disposed) this.fail();
+      }, 12000);
     });
     canvas.addEventListener('webglcontextrestored', () => {
+      if (this.disposed) return;
+      window.clearTimeout(this.restoreTimer);
+      try {
+        this.rebuild();
+      } catch (e) {
+        console.error('[FRACT] WebGL restore failed:', e);
+        this.fail();
+        return;
+      }
       this.lost = false;
-      this.rebuild();
+      this.failed = false;
       this.onEvent?.('restored');
     });
+  }
+
+  /** 복구 실패: lost 를 유지해 프레임 루프가 렌더를 건너뛰게 하고(매 프레임 예외 방지) UI 에 한 번만 알린다 */
+  private fail(): void {
+    if (this.failed) return;
+    this.failed = true;
+    this.lost = true;
+    this.onEvent?.('failed');
+  }
+
+  /** 컨텍스트를 쓸 수 없는 상태인가 (이벤트 도착 전의 손실도 isContextLost 로 잡는다) */
+  contextLost(): boolean {
+    return this.lost || this.gl.isContextLost();
   }
 
   /** 모든 GL 리소스 생성 (생성자·컨텍스트 복구 공용) */
@@ -538,6 +570,8 @@ export class Renderer {
 
   // ── 프레임 ──────────────────────────────────────────────────────────
   render(f: FrameInput): void {
+    // 손실된 컨텍스트에 그려 봐야 빈 프레임이다 — 호출자는 contextLost() 로 판단한다
+    if (this.contextLost()) return;
     const gl = this.gl;
     const bg = hexToRgb(f.doc.bg);
     if (!this.hasSource || !this.base) {
@@ -583,6 +617,10 @@ export class Renderer {
   }
 
   dispose(): void {
+    this.disposed = true;
+    window.clearTimeout(this.restoreTimer);
+    this.onEvent = null;
+    this.saved = null;
     this.gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
 }

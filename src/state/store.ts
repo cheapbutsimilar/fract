@@ -63,6 +63,10 @@ interface State {
   toast: string | null;
   busy: { label: string; progress: number } | null;
   exp: ExportOpts;
+  /** 비디오 소스의 실측 FPS(0 = 미측정) — engine 이 갱신, Export 패널이 구독 */
+  srcFps: number;
+  /** 비디오 파일 자체 오디오 트랙 디코딩 완료 여부 */
+  videoAudio: boolean;
 
   mutate: (fn: (d: Doc) => Doc, opts?: { fresh?: boolean }) => void;
   undo: () => void;
@@ -111,6 +115,8 @@ type UiPatch = Pick<
   | 'playing'
   | 'thumbs'
   | 'busy'
+  | 'srcFps'
+  | 'videoAudio'
 >;
 
 const GESTURE_MS = 550;
@@ -143,6 +149,8 @@ export const useStore = create<State>()((set, get) => ({
   toast: null,
   busy: null,
   exp: { ...DEFAULT_EXPORT },
+  srcFps: 0,
+  videoAudio: false,
 
   // 연속 드래그(550ms 이내)는 하나의 undo 스텝으로 합친다.
   mutate: (fn, opts) => {

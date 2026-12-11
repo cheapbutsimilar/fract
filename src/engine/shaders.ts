@@ -177,6 +177,16 @@ uniform float u_angle;
 uniform float u_spread;
 uniform vec3 u_color;
 uniform vec3 u_color2;
+// 소프트 니(knee): knee 까지는 그대로, 그 위는 hi 에 점근한다(연속·단조 — 하드 클립 경계가 생기지 않는다)
+float softCap(float x, float knee, float hi) {
+  if (x <= knee) return x;
+  float room = hi - knee;
+  return knee + room * (1.0 - exp(-(x - knee) / room));
+}
+vec3 capPeak(vec3 c, float knee, float hi) {
+  float amp = max(max(c.r, c.g), c.b);
+  return amp <= knee ? c : c * (softCap(amp, knee, hi) / amp);
+}
 void main() {
   vec3 base = texture(u_tex, v_uv).rgb;
   float rim = texture(u_mask, v_uv).r;
@@ -190,12 +200,14 @@ void main() {
   streak /= 3.0;
   float pulse = 1.0 + u_react * 1.6;
   vec3 col = base * (1.0 - u_dim);
-  vec3 add = u_color * rim * u_intensity * pulse;
-  add += mix(u_color2, u_color, clamp(gl * 1.4, 0.0, 1.0)) * (gl * 1.7 + streak) * u_glow * pulse;
+  vec3 add = u_color * rim * u_intensity;
+  add += mix(u_color2, u_color, clamp(gl * 1.4, 0.0, 1.0)) * (gl * 1.7 + streak) * u_glow;
   // 고디테일 소스에서는 림·글로우가 전 면적에 쌓여 화면이 흰색으로 타 버린다.
-  // 최대 채널 기준으로 눈금을 눌러 색은 유지하고 클리핑만 막는다.
-  float amp = max(max(add.r, add.g), add.b);
-  add *= min(1.0, 1.7 / max(amp, 1e-4));
+  // 1) 오디오 반응 전 기본 에너지를 최대 채널 기준으로 소프트 압축(색상 비율 유지)하고,
+  // 2) 반응(pulse)은 압축 뒤에 곱해 강한 구간에서도 박동이 눌려 사라지지 않게 한 뒤,
+  // 3) 더 높은 천장으로 한 번 더 소프트 압축해 피크만 다듬는다.
+  add = capPeak(add, 0.9, 1.4) * pulse;
+  add = capPeak(add, 1.4, 2.0);
   col += add;
   o = vec4(mix(base, col, u_mix), 1.0);
 }`;
