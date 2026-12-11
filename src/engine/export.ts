@@ -26,7 +26,7 @@ function download(blob: Blob, name: string): void {
 function baseName(): string {
   const src = useStore.getState().source;
   const stem = (src?.name ?? 'untitled').replace(/\.[a-z0-9]+$/i, '').replace(/[^\w가-힣-]+/g, '_');
-  return `knetic_${stem}`;
+  return `fract_${stem}`;
 }
 
 const even = (v: number): number => Math.max(2, Math.round(v / 2) * 2);

@@ -78,7 +78,7 @@ function LayerNode({ node, index, count }: { node: PipeNode; index: number; coun
     <div
       className="flex flex-col items-center"
       onDragOver={(e) => {
-        if (e.dataTransfer.types.includes('application/x-knetic-node')) {
+        if (e.dataTransfer.types.includes('application/x-fract-node')) {
           e.preventDefault();
           setOver(true);
         }
@@ -86,7 +86,7 @@ function LayerNode({ node, index, count }: { node: PipeNode; index: number; coun
       onDragLeave={() => setOver(false)}
       onDrop={(e) => {
         setOver(false);
-        const id = e.dataTransfer.getData('application/x-knetic-node');
+        const id = e.dataTransfer.getData('application/x-fract-node');
         if (id && id !== node.id) a.moveNode(id, index);
       }}
     >
@@ -115,7 +115,7 @@ function LayerNode({ node, index, count }: { node: PipeNode; index: number; coun
           <div
             draggable
             onDragStart={(e) => {
-              e.dataTransfer.setData('application/x-knetic-node', node.id);
+              e.dataTransfer.setData('application/x-fract-node', node.id);
               e.dataTransfer.effectAllowed = 'move';
             }}
             className="flex h-7 cursor-grab items-center gap-1.5 border-b border-line px-3 text-[11px] text-fg3 active:cursor-grabbing"
@@ -216,8 +216,8 @@ export function FlowView() {
       apply();
     };
     fit();
-    window.addEventListener('knetic:flow-fit', fit);
-    return () => window.removeEventListener('knetic:flow-fit', fit);
+    window.addEventListener('fract:flow-fit', fit);
+    return () => window.removeEventListener('fract:flow-fit', fit);
   }, [pipeline.length]);
 
   const onWheel = (e: React.WheelEvent<HTMLDivElement>) => {

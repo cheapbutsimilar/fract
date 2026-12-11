@@ -71,7 +71,7 @@ export function ActionBar() {
       {view === 'flow' && (
         <>
           <Item icon={<Plus size={14} />} label="Add node" title="셰이더 노드 추가" onClick={() => addShader()} />
-          <Item icon={<Maximize size={14} />} label="Fit" title="그래프 전체 보기" onClick={() => window.dispatchEvent(new Event('knetic:flow-fit'))} />
+          <Item icon={<Maximize size={14} />} label="Fit" title="그래프 전체 보기" onClick={() => window.dispatchEvent(new Event('fract:flow-fit'))} />
         </>
       )}
       <i className="mx-1 block h-5 w-px bg-white/10" />

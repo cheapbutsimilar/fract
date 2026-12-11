@@ -80,7 +80,7 @@ export async function generateThumbs(): Promise<void> {
       });
       out[spec.id] = r.canvas.toDataURL('image/jpeg', 0.82);
     } catch (e) {
-      console.error('[KneticVFX] thumbnail failed:', spec.id, e);
+      console.error('[FRACT] thumbnail failed:', spec.id, e);
     }
     i++;
     // 몇 장씩 묶어 스토어에 반영(리렌더 횟수 최소화)

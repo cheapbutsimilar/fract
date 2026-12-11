@@ -204,7 +204,7 @@ export function BusyOverlay() {
 // 검증/자동화용 훅: 콘솔에서 내보내기 파이프라인을 직접 호출할 수 있게 노출한다.
 declare global {
   interface Window {
-    __knetic?: { engine: typeof engine; runtime: typeof runtime; store: typeof useStore };
+    __fract?: { engine: typeof engine; runtime: typeof runtime; store: typeof useStore };
   }
 }
-if (typeof window !== 'undefined') window.__knetic = { engine, runtime, store: useStore };
+if (typeof window !== 'undefined') window.__fract = { engine, runtime, store: useStore };
