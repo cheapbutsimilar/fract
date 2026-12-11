@@ -75,6 +75,8 @@ export default function App() {
 
   useEffect(() => {
     engine.start();
+    // 컨텍스트 손실 중 만들어진 썸네일은 비어 있을 수 있으므로 복구 시 다시 만든다
+    engine.onGlRestored = () => void generateThumbs();
   }, []);
 
   // 썸네일은 소스가 바뀔 때만 한 번 생성한다.

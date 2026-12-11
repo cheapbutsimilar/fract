@@ -1,7 +1,17 @@
 import { Download } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { engine } from '../engine/engine';
-import { exportImage, exportMp4, exportSvg, imageSize, mp4Size, mp4Supported, resolveFps } from '../engine/export';
+import {
+  exportImage,
+  exportMp4,
+  exportSvg,
+  guessAudioCodec,
+  imageSize,
+  mp4Size,
+  mp4Supported,
+  OPUS_COMPAT_WARNING,
+  resolveFps,
+} from '../engine/export';
 import { runtime } from '../state/runtime';
 import { useStore, type ExportFps, type ExportFormat } from '../state/store';
 import { Btn, cx, Segmented } from './controls';
@@ -44,6 +54,9 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
   const audio = useStore((s) => s.audio);
   const loopSec = useStore((s) => s.doc.reactive.loopSec);
   const exp = useStore((s) => s.exp);
+  // 엔진이 갱신하는 값은 스토어로 구독해야 패널이 열린 채로도 표기가 따라온다
+  const srcFps = useStore((s) => s.srcFps);
+  const videoAudio = useStore((s) => s.videoAudio);
   const setExp = useStore((s) => s.setExp);
   const { format, scale, side, fps: fpsChoice } = exp;
   const defaultSeconds = source?.kind === 'video' ? Math.min(60, source.duration) : audio ? Math.min(30, audio.duration) : loopSec;
@@ -66,9 +79,24 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
   const st = useStore.getState();
   const size = source ? imageSize(scale) : { w: 0, h: 0 };
   const mp4 = source ? mp4Size(side) : { w: 0, h: 0 };
-  const fpsValue = resolveFps(fpsChoice);
+  const fpsValue = resolveFps(fpsChoice, srcFps);
   // 내보낼 오디오 소스: 업로드한 MP3/WAV → 없으면 영상 자체 트랙
-  const audioSource = audio ? audio.name : engine.audio.videoBuffer ? (source?.name ?? '영상 오디오') : null;
+  const audioSource = audio ? audio.name : videoAudio ? (source?.name ?? '영상 오디오') : null;
+
+  // 이 브라우저가 실제로 쓸 오디오 코덱을 미리 확인해 Opus 폴백이면 내보내기 전에 경고한다
+  const [audioCodec, setAudioCodec] = useState<'aac' | 'opus' | null | undefined>(undefined);
+  useEffect(() => {
+    if (format !== 'mp4' || !audioSource) return;
+    const buf = engine.audio.buffer ?? engine.audio.videoBuffer;
+    if (!buf) return;
+    let alive = true;
+    void guessAudioCodec(buf.sampleRate, buf.numberOfChannels).then((c) => {
+      if (alive) setAudioCodec(c);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [format, audioSource]);
 
   const run = async () => {
     if (!source) return;
@@ -97,7 +125,7 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
               : audioSource
                 ? '무음 · 이 브라우저에서 오디오 인코딩 불가'
                 : '무음(오디오 트랙 없음)'
-          }`,
+          }${res.compatWarning ? ` · ⚠ ${res.compatWarning}` : ''}`,
         );
       }
     } catch (e) {
@@ -188,7 +216,13 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
           />
           <p className="mt-2 font-mono text-[10.5px] text-fg3">
             {mp4.w} × {mp4.h} px · {fpsValue} fps
-            {fpsChoice === 'source' ? (engine.srcFps ? ` · 소스 ${engine.srcFps.toFixed(2)} fps` : ' · 소스 FPS 미측정') : ''}
+            {fpsChoice === 'source'
+              ? srcFps
+                ? ` · 소스 ${Number.isInteger(srcFps) ? srcFps : srcFps.toFixed(3)} fps`
+                : source?.kind === 'video'
+                  ? ' · 소스 FPS 미측정(재생하면 측정)'
+                  : ''
+              : ''}
           </p>
           <label className="mt-3 flex items-center justify-between">
             <span className="text-[12px] text-fg2">길이 (초)</span>
@@ -199,7 +233,15 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
             <p className={cx('text-[11.5px] leading-snug', audioSource ? 'text-fg2' : 'text-fg3')}>
               {audioSource ? `오디오 포함 · ${audioSource}` : '무음 · 오디오 트랙이 없습니다'}
             </p>
-            {audioSource && (
+            {audioSource && audioCodec === 'opus' && (
+              <p className="mt-1 text-[10.5px] leading-snug text-amber-300/90">
+                ⚠ 이 브라우저는 AAC 인코딩을 지원하지 않아 Opus 로 저장됩니다. {OPUS_COMPAT_WARNING}
+              </p>
+            )}
+            {audioSource && audioCodec === null && (
+              <p className="mt-1 text-[10.5px] leading-snug text-amber-300/90">⚠ 이 브라우저는 오디오 인코딩을 지원하지 않아 무음으로 저장됩니다.</p>
+            )}
+            {audioSource && audioCodec !== 'opus' && audioCodec !== null && (
               <p className="mt-1 text-[10.5px] leading-snug text-fg3">AAC 로 저장하고, 브라우저가 AAC 인코딩을 지원하지 않으면 Opus 로 저장됩니다.</p>
             )}
           </div>

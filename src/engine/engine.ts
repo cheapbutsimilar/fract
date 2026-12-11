@@ -44,8 +44,10 @@ class Engine {
   srcFps = 0;
   private fpsDeltas: number[] = [];
   private lastMediaTime = -1;
-  /** 직전 프레임의 재생 위치 — 룩 전환 시 플레이헤드가 0으로 튀는 것을 감지한다 */
-  private prevVideoTime = 0;
+  private lastPresented = -1;
+  /** 직전 프레임의 재생 위치(-1 = 기준 없음) — 룩 전환 시 플레이헤드가 0으로 튀는 것을 감지한다 */
+  private prevVideoTime = -1;
+  private prevClockAt = 0;
 
   cells: Cell[] = [];
   cellsVersion = 0;
@@ -75,6 +77,8 @@ class Engine {
   private started = false;
   /** 내보내기 중에는 프리뷰 루프를 멈춘다 */
   suspended = false;
+  /** WebGL 컨텍스트 복구 직후 — 손실 중 만들어진 썸네일 등을 다시 만들 때 쓴다(순환 import 를 피하려고 주입) */
+  onGlRestored: (() => void) | null = null;
 
   constructor() {
     this.canvas.style.display = 'block';
@@ -83,7 +87,14 @@ class Engine {
       this.renderer = new Renderer(this.canvas);
       this.renderer.resize(16, 16);
       this.renderer.onEvent = (kind) => {
-        useStore.getState().notify(kind === 'lost' ? 'GPU 컨텍스트 손실 — 복구 중…' : 'GPU 컨텍스트가 복구되었습니다');
+        const st = useStore.getState();
+        if (kind === 'lost') st.notify('GPU 컨텍스트 손실 — 복구 중…');
+        else if (kind === 'failed') st.notify('GPU 컨텍스트를 복구하지 못했습니다 — 페이지를 새로고침해 주세요');
+        else {
+          st.notify('GPU 컨텍스트가 복구되었습니다');
+          this.newVideoFrame = true;
+          this.onGlRestored?.();
+        }
       };
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
@@ -158,9 +169,11 @@ class Engine {
   private releaseSource(): void {
     this.image?.close();
     this.image = null;
-    this.srcFps = 0;
+    this.setSrcFps(0);
     this.fpsDeltas = [];
     this.lastMediaTime = -1;
+    this.lastPresented = -1;
+    useStore.getState().ui({ videoAudio: false });
     if (this.video) {
       this.audio.detachVideo();
       this.video.pause();
@@ -224,27 +237,22 @@ class Engine {
     const hook = (_now: number, meta: VideoFrameCallbackMetadata) => {
       if (this.video !== v) return;
       this.newVideoFrame = true;
-      // 소스 FPS 추정: 연속 프레임의 mediaTime 차이를 모은다.
-      // 프레임을 놓치면 간격이 커지므로 중앙값 대신 가장 짧은 간격을 기준으로 한다.
-      if (this.lastMediaTime >= 0) {
-        const d = meta.mediaTime - this.lastMediaTime;
-        if (d > 0.0005 && d < 0.2) {
-          this.fpsDeltas.push(d);
-          if (this.fpsDeltas.length > 45) this.fpsDeltas.shift();
-          if (this.fpsDeltas.length >= 5) {
-            const min = Math.min(...this.fpsDeltas);
-            this.srcFps = min > 0 ? Math.min(120, Math.round((1 / min) * 100) / 100) : 0;
-          }
-        }
-      }
-      this.lastMediaTime = meta.mediaTime;
+      this.sampleFps(v, meta);
       v.requestVideoFrameCallback(hook);
     };
     v.requestVideoFrameCallback(hook);
+    // 시크 직후의 프레임 간격은 FPS 와 무관하다 → 기준점을 버린다
+    v.addEventListener('seeking', () => {
+      if (this.video !== v) return;
+      this.lastMediaTime = -1;
+      this.lastPresented = -1;
+    });
     this.refreshAnalysis();
     this.renderer?.setSource(v, v.videoWidth, v.videoHeight, { video: true, hasAlpha: false, bgLuma: this.analysis?.bgLuma, fgLuma: this.analysis?.fgLuma });
     this.audio.attachVideo(v);
-    void this.audio.decodeVideoTrack(file, v);
+    void this.audio.decodeVideoTrack(file, v).then(() => {
+      if (this.video === v) useStore.getState().ui({ videoAudio: !!this.audio.videoBuffer });
+    });
     this.afterSource({
       id: ++sourceSeq,
       kind: 'video',
@@ -260,7 +268,7 @@ class Engine {
     this.tracker.reset();
     this.gray = null;
     this.detectAcc = 1;
-    this.prevVideoTime = 0;
+    this.prevVideoTime = -1;
     runtime.time = 0;
     this.lastStretchRef = null;
     useStore.getState().ui({ source: meta, cellMenu: null, zoom: 1 });
@@ -364,11 +372,37 @@ class Engine {
     else this.audio.pause();
   }
 
+  private setSrcFps(v: number): void {
+    if (v === this.srcFps) return;
+    this.srcFps = v;
+    useStore.getState().ui({ srcFps: v });
+  }
+
+  /**
+   * 소스 FPS 실측: 재생 중·시크 아님·배속 1·연속 표시 프레임(presentedFrames 차이 1)일 때만 간격을 모으고,
+   * 충분한 지지를 받는 가장 짧은 간격 군집의 평균으로 추정한다(단일 이상값에 오염되지 않는다).
+   */
+  private sampleFps(v: HTMLVideoElement, meta: VideoFrameCallbackMetadata): void {
+    const consecutive = this.lastPresented >= 0 && meta.presentedFrames - this.lastPresented === 1;
+    const steady = !v.paused && !v.seeking && v.playbackRate === 1 && !this.suspended;
+    if (consecutive && steady && this.lastMediaTime >= 0) {
+      const d = meta.mediaTime - this.lastMediaTime;
+      if (d > 1 / 250 && d < 0.5) {
+        this.fpsDeltas.push(d);
+        if (this.fpsDeltas.length > 90) this.fpsDeltas.shift();
+        if (this.fpsDeltas.length >= 8) this.setSrcFps(estimateFps(this.fpsDeltas));
+      }
+    }
+    this.lastPresented = meta.presentedFrames;
+    this.lastMediaTime = meta.mediaTime;
+  }
+
   seek(t: number): void {
     const d = runtime.duration || 1;
     const time = Math.max(0, Math.min(d - 0.001, t));
     runtime.time = time;
     this.prevVideoTime = time;
+    this.prevClockAt = performance.now();
     if (this.video) {
       this.video.currentTime = time;
       this.newVideoFrame = true;
@@ -379,8 +413,10 @@ class Engine {
   // ── 프레임 루프 ──────────────────────────────────────────────────────
   private frame = (now: number): void => {
     this.raf = requestAnimationFrame(this.frame);
-    if (this.suspended || !this.renderer || this.renderer.lost) {
+    if (this.suspended || !this.renderer || this.renderer.contextLost()) {
       this.last = now;
+      // 멈춰 있는 동안 비디오가 진행·루프했을 수 있으므로 되감기 가드의 기준을 버린다
+      this.prevVideoTime = -1;
       return;
     }
     const t0 = performance.now();
@@ -394,13 +430,21 @@ class Engine {
     if (this.video) {
       const dur = Number.isFinite(this.video.duration) && this.video.duration > 0 ? this.video.duration : 0;
       const ct = this.video.currentTime;
-      // 자연스러운 루프(끝→처음)는 허용하고, 중간에서 0으로 되감기는 경우만 되돌린다.
-      if (dur > 0 && this.prevVideoTime > 0.75 && ct < 0.5 && this.prevVideoTime < dur - 1) {
-        this.video.currentTime = this.prevVideoTime;
+      const prev = this.prevVideoTime;
+      const gapMs = now - this.prevClockAt;
+      // 자연스러운 루프(끝→처음)는 허용하고, 직전 프레임 이후 중간에서 0으로 튄 경우만 되돌린다.
+      // 기준이 없거나(소스 교체·일시중단·컨텍스트 손실) 프레임 루프가 오래 멈췄던 경우(백그라운드 탭)에는
+      // 그 사이 정상 루프가 일어났을 수 있으므로 되돌리지 않는다.
+      const elapsed = this.video.paused ? 0 : (gapMs / 1000) * this.video.playbackRate;
+      const reachedEnd = dur > 0 && prev + elapsed >= dur - 0.25;
+      const trusted = prev >= 0 && gapMs < 250 && !reachedEnd;
+      if (trusted && dur > 0 && prev > 0.75 && ct < 0.5 && prev < dur - 1) {
+        this.video.currentTime = prev;
         this.newVideoFrame = true;
       } else {
         this.prevVideoTime = ct;
       }
+      this.prevClockAt = now;
       runtime.time = this.video.currentTime;
       runtime.duration = dur > 0 ? dur : 1;
     } else {
@@ -545,6 +589,41 @@ class Engine {
   stop(): void {
     cancelAnimationFrame(this.raf);
   }
+}
+
+const COMMON_FPS = [23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60, 90, 100, 119.88, 120];
+
+/**
+ * 프레임 간격 목록 → FPS. 정렬 후 ±12% 안에 묶이는 가장 짧은 군집 중 전체의 20% 이상을 차지하는 것을 고른다.
+ * 프레임을 일부 놓쳐도(간격 2배) 군집이 갈리고, ms 반올림 타임스탬프(16/17ms)는 평균으로 상쇄된다.
+ */
+export function estimateFps(deltas: number[]): number {
+  const sorted = [...deltas].sort((a, b) => a - b);
+  const need = Math.max(3, Math.ceil(sorted.length * 0.2));
+  let pick = sorted[Math.floor(sorted.length / 2)];
+  for (let i = 0; i < sorted.length; i++) {
+    let j = i;
+    while (j < sorted.length && sorted[j] <= sorted[i] * 1.12) j++;
+    if (j - i >= need) {
+      let sum = 0;
+      for (let k = i; k < j; k++) sum += sorted[k];
+      pick = sum / (j - i);
+      break;
+    }
+  }
+  if (!(pick > 0)) return 0;
+  const raw = 1 / pick;
+  // 가장 가까운 표준 레이트로 맞춘다(23.976 과 24 처럼 가까운 후보끼리는 거리로 가른다)
+  let best = 0;
+  let bestErr = 0.015;
+  for (const c of COMMON_FPS) {
+    const err = Math.abs(raw - c) / c;
+    if (err < bestErr) {
+      best = c;
+      bestErr = err;
+    }
+  }
+  return best || Math.min(240, Math.round(raw * 100) / 100);
 }
 
 const SILENCE = new Float32Array(2048);
