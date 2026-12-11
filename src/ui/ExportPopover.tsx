@@ -1,23 +1,51 @@
 import { Download } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { engine } from '../engine/engine';
-import { exportImage, exportMp4, exportSvg, imageSize, mp4Supported } from '../engine/export';
+import { exportImage, exportMp4, exportSvg, imageSize, mp4Size, mp4Supported, resolveFps } from '../engine/export';
 import { runtime } from '../state/runtime';
-import { useStore } from '../state/store';
+import { useStore, type ExportFps, type ExportFormat } from '../state/store';
 import { Btn, cx, Segmented } from './controls';
-
-type Format = 'png' | 'jpg' | 'svg' | 'mp4';
 
 let abort: AbortController | null = null;
 export const cancelExport = (): void => abort?.abort();
+
+const FORMATS: ExportFormat[] = ['png', 'jpg', 'svg', 'mp4'];
+
+/** 숫자 입력: 표시 문자열을 그대로 보관해 "01.5" 같은 선행 0 이 생기지 않게 한다 */
+function LengthField({ value, onCommit }: { value: number; onCommit: (v: number) => void }) {
+  const [text, setText] = useState(String(value));
+  const commit = (raw: string): void => {
+    const n = Number(raw);
+    const next = Number.isFinite(n) && raw.trim() !== '' ? Math.max(0.5, Math.min(180, n)) : value;
+    setText(String(next));
+    onCommit(next);
+  };
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      aria-label="길이 (초)"
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={(e) => commit(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          commit((e.target as HTMLInputElement).value);
+          (e.target as HTMLInputElement).blur();
+        }
+      }}
+      className="h-7 w-20 rounded-md border border-line bg-s2 px-2 text-right font-mono text-[11.5px] text-fg outline-none select-text focus:border-line2"
+    />
+  );
+}
 
 export function ExportPopover({ onClose }: { onClose: () => void }) {
   const source = useStore((s) => s.source);
   const audio = useStore((s) => s.audio);
   const loopSec = useStore((s) => s.doc.reactive.loopSec);
-  const [format, setFormat] = useState<Format>('png');
-  const [scale, setScale] = useState(2);
-  const [side, setSide] = useState(1080);
+  const exp = useStore((s) => s.exp);
+  const setExp = useStore((s) => s.setExp);
+  const { format, scale, side, fps: fpsChoice } = exp;
   const defaultSeconds = source?.kind === 'video' ? Math.min(60, source.duration) : audio ? Math.min(30, audio.duration) : loopSec;
   const [seconds, setSeconds] = useState(Number(defaultSeconds.toFixed(2)));
   const ref = useRef<HTMLDivElement>(null);
@@ -37,9 +65,10 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
 
   const st = useStore.getState();
   const size = source ? imageSize(scale) : { w: 0, h: 0 };
-  const mp4k = source ? Math.min(1, side / Math.max(source.w, source.h)) : 1;
-  const mp4W = source ? Math.round((source.w * mp4k) / 2) * 2 : 0;
-  const mp4H = source ? Math.round((source.h * mp4k) / 2) * 2 : 0;
+  const mp4 = source ? mp4Size(side) : { w: 0, h: 0 };
+  const fpsValue = resolveFps(fpsChoice);
+  // 내보낼 오디오 소스: 업로드한 MP3/WAV → 없으면 영상 자체 트랙
+  const audioSource = audio ? audio.name : engine.audio.videoBuffer ? (source?.name ?? '영상 오디오') : null;
 
   const run = async () => {
     if (!source) return;
@@ -57,11 +86,18 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
         const res = await exportMp4({
           seconds: Math.max(0.5, Math.min(180, seconds)),
           maxSide: side,
+          fps: fpsValue,
           signal: abort.signal,
           onProgress: (p, label) => useStore.getState().ui({ busy: { label: `MP4 · ${label}`, progress: p } }),
         });
         st.notify(
-          `MP4 저장 완료 · ${res.width}×${res.height} · ${res.frames}프레임 @ ${res.fps}fps${res.hasAudio ? ' · 오디오 포함' : ''}`,
+          `MP4 저장 완료 · ${res.width}×${res.height} · ${res.frames}프레임 @ ${res.fps}fps · ${
+            res.hasAudio
+              ? `오디오 포함(${res.audioCodec === 'opus' ? 'Opus' : 'AAC'})`
+              : audioSource
+                ? '무음 · 이 브라우저에서 오디오 인코딩 불가'
+                : '무음(오디오 트랙 없음)'
+          }`,
         );
       }
     } catch (e) {
@@ -81,16 +117,16 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
       ref={ref}
       role="dialog"
       aria-label="Export"
-      className="kx-pop absolute right-3 top-[52px] z-50 w-[264px] rounded-xl border border-line2 bg-s1 p-4 shadow-[0_18px_50px_rgb(0_0_0/0.65)]"
+      className="kx-pop absolute right-3 top-[52px] z-50 w-[272px] rounded-xl border border-line2 bg-s1 p-4 shadow-[0_18px_50px_rgb(0_0_0/0.65)]"
     >
       <div className="mb-3.5 text-[13px] font-medium">Export</div>
       <div className="kx-label mb-2">Format</div>
       <div className="grid grid-cols-4 gap-1">
-        {(['png', 'jpg', 'svg', 'mp4'] as Format[]).map((f) => (
+        {FORMATS.map((f) => (
           <button
             key={f}
             type="button"
-            onClick={() => setFormat(f)}
+            onClick={() => setExp({ format: f })}
             className={cx(
               'h-8 rounded-md border font-mono text-[11px] uppercase transition-colors',
               f === format ? 'border-fg bg-fg text-app' : 'border-line text-fg2 hover:border-line2 hover:text-fg',
@@ -106,7 +142,7 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
           <div className="kx-label mb-2 mt-4">Resolution</div>
           <Segmented<number>
             value={scale}
-            onChange={setScale}
+            onChange={(v) => setExp({ scale: v })}
             options={[
               { value: 1, label: '1×' },
               { value: 2, label: '2×' },
@@ -131,7 +167,7 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
           <div className="kx-label mb-2 mt-4">Resolution</div>
           <Segmented<number>
             value={side}
-            onChange={setSide}
+            onChange={(v) => setExp({ side: v })}
             options={[
               { value: 720, label: '720' },
               { value: 1080, label: '1080' },
@@ -139,24 +175,33 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
               { value: 3840, label: 'Source' },
             ]}
           />
+          <div className="kx-label mb-2 mt-4">Frame Rate</div>
+          <Segmented<ExportFps>
+            value={fpsChoice}
+            onChange={(v) => setExp({ fps: v })}
+            options={[
+              { value: 'source', label: 'Source' },
+              { value: 24, label: '24' },
+              { value: 30, label: '30' },
+              { value: 60, label: '60' },
+            ]}
+          />
           <p className="mt-2 font-mono text-[10.5px] text-fg3">
-            {mp4W} × {mp4H} px · 60 fps
+            {mp4.w} × {mp4.h} px · {fpsValue} fps
+            {fpsChoice === 'source' ? (engine.srcFps ? ` · 소스 ${engine.srcFps.toFixed(2)} fps` : ' · 소스 FPS 미측정') : ''}
           </p>
           <label className="mt-3 flex items-center justify-between">
             <span className="text-[12px] text-fg2">길이 (초)</span>
-            <input
-              type="number"
-              min={0.5}
-              max={180}
-              step={0.5}
-              value={seconds}
-              onChange={(e) => setSeconds(Number(e.target.value))}
-              className="h-7 w-20 rounded-md border border-line bg-s2 px-2 text-right font-mono text-[11.5px] text-fg outline-none select-text focus:border-line2"
-            />
+            <LengthField value={seconds} onCommit={setSeconds} />
           </label>
+          <div className="mt-3 rounded-md bg-s2 px-2.5 py-2">
+            <div className="kx-label mb-1">Audio</div>
+            <p className={cx('text-[11.5px] leading-snug', audioSource ? 'text-fg2' : 'text-fg3')}>
+              {audioSource ? `오디오 포함 · ${audioSource}` : '무음 · 오디오 트랙이 없습니다'}
+            </p>
+          </div>
           <p className="mt-2 text-[11.5px] leading-relaxed text-fg3">
             오프스크린에서 한 프레임씩 순차 렌더 → WebCodecs 인코딩. 화면 녹화가 아니라서 프레임 드랍이 없습니다.
-            {audio ? ' 오디오 트랙을 합성합니다.' : ''}
             {!mp4Supported() && ' ⚠ 이 브라우저는 WebCodecs 를 지원하지 않습니다.'}
           </p>
         </>

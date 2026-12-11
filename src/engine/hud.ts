@@ -12,6 +12,33 @@ function hash(n: number): number {
 
 const pad4 = (v: number): string => Math.max(0, Math.round(v)).toString().padStart(4, '0');
 
+/** 화면 밖으로 나가는 박스·타원·라벨을 프레임 안으로 되돌리는 상한 */
+const MAX_BOX = 0.92;
+/** 타원/레티클 반지름 상한(프레임 짧은 변 대비) — 큰 블롭이 화면을 덮는 것을 막는다 */
+const MAX_ELLIPSE_R = 0.26;
+const MAX_RETICLE_R = 0.22;
+
+/** 트랙 박스를 프레임 안으로 클램프한 그리기 좌표 (캔버스·SVG 공용) */
+export function hudBox(t: Track, W: number, H: number, pulse = 0): { cx: number; cy: number; bw: number; bh: number; x0: number; y0: number } {
+  const s = H / 1080;
+  const grow = 1 + pulse * 0.1;
+  const bw = Math.min(Math.max(10 * s, t.w * W * grow), W * MAX_BOX);
+  const bh = Math.min(Math.max(10 * s, t.h * H * grow), H * MAX_BOX);
+  const cx = Math.min(W - bw / 2, Math.max(bw / 2, (t.x + t.w / 2) * W));
+  const cy = Math.min(H - bh / 2, Math.max(bh / 2, (t.y + t.h / 2) * H));
+  return { cx, cy, bw, bh, x0: cx - bw / 2, y0: cy - bh / 2 };
+}
+
+/** 타원/레티클 반지름: 박스가 커도 리타겟 상한을 넘지 않는다 */
+export function hudEllipse(bw: number, bh: number, W: number, H: number): [number, number] {
+  const cap = Math.min(W, H) * MAX_ELLIPSE_R;
+  return [Math.min(bw / 2, cap), Math.min(bh / 2, cap)];
+}
+
+export function hudReticle(bw: number, bh: number, W: number, H: number): number {
+  return Math.min(Math.max(bw, bh) / 2, Math.min(W, H) * MAX_RETICLE_R);
+}
+
 function linkPath(
   ctx: Ctx2D,
   kind: HudParams['link'],
@@ -93,13 +120,7 @@ export function drawHud(
   }
 
   for (const t of tracks) {
-    const grow = 1 + pulse * 0.1;
-    const cx = (t.x + t.w / 2) * W;
-    const cy = (t.y + t.h / 2) * H;
-    const bw = Math.max(10 * s, t.w * W * grow);
-    const bh = Math.max(10 * s, t.h * H * grow);
-    const x0 = cx - bw / 2;
-    const y0 = cy - bh / 2;
+    const { cx, cy, bw, bh, x0, y0 } = hudBox(t, W, H, pulse);
     ctx.globalAlpha = Math.min(1, 0.35 + t.conf);
     ctx.lineWidth = lw;
 
@@ -140,12 +161,13 @@ export function drawHud(
       ctx.restore();
       ctx.fillRect(cx - lw, cy - lw, lw * 2, lw * 2);
     } else if (p.shape === 'ellipse') {
+      const [rx, ry] = hudEllipse(bw, bh, W, H);
       ctx.beginPath();
-      ctx.ellipse(cx, cy, bw / 2, bh / 2, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.fillRect(cx - lw, cy - lw, lw * 2, lw * 2);
     } else {
-      const r = Math.max(bw, bh) / 2;
+      const r = hudReticle(bw, bh, W, H);
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.stroke();
@@ -173,25 +195,29 @@ export function drawHud(
     }
 
     const tagPad = 3 * s;
+    // 라벨은 항상 프레임 안에 그린다(가장자리 블롭에서 글자가 잘리던 문제)
+    const fitX = (w: number, x: number): number => Math.max(2 * s, Math.min(W - w - 2 * s, x));
     if (p.showId) {
       const label = `ID 0x${t.hex}`;
       const tw = ctx.measureText(label).width;
-      const ty = Math.max(fs + tagPad * 2, y0 - 4 * s);
+      const ty = Math.max(fs + tagPad * 2, Math.min(H - 2 * s, y0 - 4 * s));
+      const tx = fitX(tw + tagPad * 2, x0);
       ctx.fillStyle = p.color;
-      ctx.fillRect(x0, ty - fs - tagPad * 2, tw + tagPad * 2, fs + tagPad * 2);
+      ctx.fillRect(tx, ty - fs - tagPad * 2, tw + tagPad * 2, fs + tagPad * 2);
       ctx.fillStyle = '#050505';
-      ctx.fillText(label, x0 + tagPad, ty - tagPad - fs * 0.14);
+      ctx.fillText(label, tx + tagPad, ty - tagPad - fs * 0.14);
       ctx.fillStyle = p.color;
     }
     const by = Math.min(H - 3 * s, y0 + bh + fs + 4 * s);
     if (p.showCoords) {
-      ctx.fillText(`X ${pad4(cx)}  Y ${pad4(cy)}`, x0, by);
+      const label = `X ${pad4(cx)}  Y ${pad4(cy)}`;
+      ctx.fillText(label, fitX(ctx.measureText(label).width, x0), by);
     }
     if (p.showConf) {
       const label = `CONF ${t.conf.toFixed(2)}`;
       const tw = ctx.measureText(label).width;
-      if (!p.showCoords || bw > tw * 2.4) ctx.fillText(label, x0 + bw - tw, by);
-      else ctx.fillText(label, x0, by + fs * 1.25);
+      if (!p.showCoords || bw > tw * 2.4) ctx.fillText(label, fitX(tw, x0 + bw - tw), by);
+      else ctx.fillText(label, fitX(tw, x0), by + fs * 1.25);
     }
   }
   ctx.globalAlpha = 1;
@@ -213,21 +239,23 @@ export function hudToSvg(W: number, H: number, tracks: Track[], p: HudParams): s
       out += `    <line x1="${n2((a.x + a.w / 2) * W)}" y1="${n2((a.y + a.h / 2) * H)}" x2="${n2((b.x + b.w / 2) * W)}" y2="${n2((b.y + b.h / 2) * H)}" stroke-opacity="0.75"/>\n`;
     }
   }
+  const fitX = (w: number, x: number): number => Math.max(2 * s, Math.min(W - w - 2 * s, x));
   for (const t of tracks) {
-    const x0 = t.x * W;
-    const y0 = t.y * H;
-    const bw = t.w * W;
-    const bh = t.h * H;
-    if (p.shape === 'ellipse' || p.shape === 'reticle') {
-      out += `    <ellipse cx="${n2(x0 + bw / 2)}" cy="${n2(y0 + bh / 2)}" rx="${n2(bw / 2)}" ry="${n2(bh / 2)}"/>\n`;
+    const { cx, cy, bw, bh, x0, y0 } = hudBox(t, W, H, 0);
+    if (p.shape === 'ellipse') {
+      const [rx, ry] = hudEllipse(bw, bh, W, H);
+      out += `    <ellipse cx="${n2(cx)}" cy="${n2(cy)}" rx="${n2(rx)}" ry="${n2(ry)}"/>\n`;
+    } else if (p.shape === 'reticle') {
+      const r = hudReticle(bw, bh, W, H);
+      out += `    <circle cx="${n2(cx)}" cy="${n2(cy)}" r="${n2(r)}"/>\n`;
     } else {
       out += `    <rect x="${n2(x0)}" y="${n2(y0)}" width="${n2(bw)}" height="${n2(bh)}"/>\n`;
     }
     if (p.showId) {
-      out += `    <text x="${n2(x0)}" y="${n2(Math.max(fs, y0 - 6 * s))}" fill="${p.color}" stroke="none">ID 0x${t.hex}</text>\n`;
+      out += `    <text x="${n2(fitX(0, x0))}" y="${n2(Math.max(fs, y0 - 6 * s))}" fill="${p.color}" stroke="none">ID 0x${t.hex}</text>\n`;
     }
     if (p.showCoords) {
-      out += `    <text x="${n2(x0)}" y="${n2(y0 + bh + fs + 4 * s)}" fill="${p.color}" stroke="none">X ${pad4(x0 + bw / 2)}  Y ${pad4(y0 + bh / 2)}</text>\n`;
+      out += `    <text x="${n2(fitX(0, x0))}" y="${n2(Math.min(H - 3 * s, y0 + bh + fs + 4 * s))}" fill="${p.color}" stroke="none">X ${pad4(cx)}  Y ${pad4(cy)}</text>\n`;
     }
   }
   out += '  </g>\n';

@@ -40,6 +40,12 @@ class Engine {
   private videoUrl: string | null = null;
   srcW = 0;
   srcH = 0;
+  /** 비디오 소스의 실측 프레임레이트(없으면 0) */
+  srcFps = 0;
+  private fpsDeltas: number[] = [];
+  private lastMediaTime = -1;
+  /** 직전 프레임의 재생 위치 — 룩 전환 시 플레이헤드가 0으로 튀는 것을 감지한다 */
+  private prevVideoTime = 0;
 
   cells: Cell[] = [];
   cellsVersion = 0;
@@ -76,6 +82,9 @@ class Engine {
     try {
       this.renderer = new Renderer(this.canvas);
       this.renderer.resize(16, 16);
+      this.renderer.onEvent = (kind) => {
+        useStore.getState().notify(kind === 'lost' ? 'GPU 컨텍스트 손실 — 복구 중…' : 'GPU 컨텍스트가 복구되었습니다');
+      };
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
     }
@@ -149,6 +158,9 @@ class Engine {
   private releaseSource(): void {
     this.image?.close();
     this.image = null;
+    this.srcFps = 0;
+    this.fpsDeltas = [];
+    this.lastMediaTime = -1;
     if (this.video) {
       this.audio.detachVideo();
       this.video.pause();
@@ -209,9 +221,23 @@ class Engine {
     this.videoUrl = url;
     this.srcW = v.videoWidth;
     this.srcH = v.videoHeight;
-    const hook = () => {
+    const hook = (_now: number, meta: VideoFrameCallbackMetadata) => {
       if (this.video !== v) return;
       this.newVideoFrame = true;
+      // 소스 FPS 추정: 연속 프레임의 mediaTime 차이를 모아 중앙값을 쓴다
+      if (this.lastMediaTime >= 0) {
+        const d = meta.mediaTime - this.lastMediaTime;
+        if (d > 0.0005 && d < 0.2) {
+          this.fpsDeltas.push(d);
+          if (this.fpsDeltas.length > 45) this.fpsDeltas.shift();
+          if (this.fpsDeltas.length >= 8) {
+            const sorted = [...this.fpsDeltas].sort((a, b) => a - b);
+            const med = sorted[Math.floor(sorted.length / 2)];
+            this.srcFps = med > 0 ? Math.min(120, Math.round((1 / med) * 100) / 100) : 0;
+          }
+        }
+      }
+      this.lastMediaTime = meta.mediaTime;
       v.requestVideoFrameCallback(hook);
     };
     v.requestVideoFrameCallback(hook);
@@ -234,6 +260,7 @@ class Engine {
     this.tracker.reset();
     this.gray = null;
     this.detectAcc = 1;
+    this.prevVideoTime = 0;
     runtime.time = 0;
     this.lastStretchRef = null;
     useStore.getState().ui({ source: meta, cellMenu: null, zoom: 1 });
@@ -341,6 +368,7 @@ class Engine {
     const d = runtime.duration || 1;
     const time = Math.max(0, Math.min(d - 0.001, t));
     runtime.time = time;
+    this.prevVideoTime = time;
     if (this.video) {
       this.video.currentTime = time;
       this.newVideoFrame = true;
@@ -351,7 +379,7 @@ class Engine {
   // ── 프레임 루프 ──────────────────────────────────────────────────────
   private frame = (now: number): void => {
     this.raf = requestAnimationFrame(this.frame);
-    if (this.suspended || !this.renderer) {
+    if (this.suspended || !this.renderer || this.renderer.lost) {
       this.last = now;
       return;
     }
@@ -364,8 +392,17 @@ class Engine {
 
     // 클럭
     if (this.video) {
+      const dur = Number.isFinite(this.video.duration) && this.video.duration > 0 ? this.video.duration : 0;
+      const ct = this.video.currentTime;
+      // 자연스러운 루프(끝→처음)는 허용하고, 중간에서 0으로 되감기는 경우만 되돌린다.
+      if (dur > 0 && this.prevVideoTime > 0.75 && ct < 0.5 && this.prevVideoTime < dur - 1) {
+        this.video.currentTime = this.prevVideoTime;
+        this.newVideoFrame = true;
+      } else {
+        this.prevVideoTime = ct;
+      }
       runtime.time = this.video.currentTime;
-      runtime.duration = Number.isFinite(this.video.duration) && this.video.duration > 0 ? this.video.duration : 1;
+      runtime.duration = dur > 0 ? dur : 1;
     } else {
       runtime.duration = this.audio.buffer ? this.audio.buffer.duration : r.loopSec;
       if (st.playing) {
