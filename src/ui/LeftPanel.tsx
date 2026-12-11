@@ -1,16 +1,31 @@
-import { PanelLeftClose, Search } from 'lucide-react';
+import { PanelLeftClose, Search, X } from 'lucide-react';
 import { memo, useMemo, useState } from 'react';
-import { LOOKS, type LookCat, type LookSpec } from '../state/presets';
+import { LOOK_CATS, LOOKS, type LookCat, type LookSpec } from '../state/presets';
+import { SHADER_DEFS } from '../state/shaderDefs';
 import { useStore } from '../state/store';
 import { cx, IconBtn } from './controls';
+import { NODE_LABEL } from './panels';
 
-const CATS: { id: LookCat | 'all'; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'stretch', label: 'Stretch' },
-  { id: 'track', label: 'Track' },
-  { id: 'shader', label: 'Shader' },
-  { id: 'combo', label: 'Combo' },
+type CatFilter = LookCat | 'all';
+
+const CAT_COUNT = LOOKS.reduce<Record<string, number>>((m, l) => ((m[l.cat] = (m[l.cat] ?? 0) + 1), m), {});
+
+const CATS: { id: CatFilter; label: string; n: number }[] = [
+  { id: 'all', label: 'All', n: LOOKS.length },
+  ...LOOK_CATS.map((c) => ({ id: c.id, label: c.label, n: CAT_COUNT[c.id] ?? 0 })),
 ];
+
+/** 룩별 검색 문자열: 이름 · 태그 · 카테고리(영/한) · 들어 있는 이펙트 이름 */
+const HAYSTACK: Record<string, string> = Object.fromEntries(
+  LOOKS.map((l) => {
+    const cat = LOOK_CATS.find((c) => c.id === l.cat);
+    const fx = l.nodes.map((n) => (typeof n === 'string' ? NODE_LABEL[n] : SHADER_DEFS[n.shader].label));
+    return [l.id, [l.name, ...l.tags, cat?.label ?? '', cat?.ko ?? '', ...fx].join(' ').toLowerCase()];
+  }),
+);
+
+/** 공백으로 나눈 모든 단어가 들어 있어야 일치(AND) */
+const matches = (l: LookSpec, terms: string[]) => terms.every((t) => HAYSTACK[l.id].includes(t));
 
 // 썸네일은 엔진이 소스당 한 번만 만든 정적 dataURL 이다. 여기서는 <img> 만 그린다(라이브 렌더·스피너 없음).
 const LookCard = memo(function LookCard({ look, thumb, active }: { look: LookSpec; thumb?: string; active: boolean }) {
@@ -47,14 +62,13 @@ export function LeftPanel() {
   const thumbs = useStore((s) => s.thumbs);
   const ui = useStore((s) => s.ui);
   const [q, setQ] = useState('');
-  const [cat, setCat] = useState<LookCat | 'all'>('all');
+  const [cat, setCat] = useState<CatFilter>('all');
 
   const list = useMemo(() => {
-    const k = q.trim().toLowerCase();
-    return LOOKS.filter(
-      (l) => (cat === 'all' || l.cat === cat) && (!k || l.name.toLowerCase().includes(k) || l.tags.some((t) => t.includes(k))),
-    );
+    const terms = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return LOOKS.filter((l) => (cat === 'all' || l.cat === cat) && matches(l, terms));
   }, [q, cat]);
+  const filtered = q.trim() !== '' || cat !== 'all';
 
   return (
     <aside
@@ -67,7 +81,12 @@ export function LeftPanel() {
     >
       <div className="flex h-full w-[292px] flex-col">
         <header className="flex h-11 shrink-0 items-center justify-between px-4">
-          <h2 className="text-[13px] font-medium tracking-tight">Looks</h2>
+          <h2 className="flex items-baseline gap-2 text-[13px] font-medium tracking-tight">
+            Looks
+            <span className="font-mono text-[10.5px] font-normal text-fg3" aria-live="polite" data-testid="look-count">
+              {filtered ? `${list.length} / ${LOOKS.length}` : LOOKS.length}
+            </span>
+          </h2>
           <IconBtn title="탐색기 접기" onClick={() => ui({ leftOpen: false })}>
             <PanelLeftClose size={15} strokeWidth={1.6} />
           </IconBtn>
@@ -78,12 +97,18 @@ export function LeftPanel() {
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="이름 또는 태그 검색"
+              onKeyDown={(e) => e.key === 'Escape' && setQ('')}
+              placeholder="이름 · 이펙트 · 태그 (예: ascii, 글리치)"
               aria-label="룩 검색"
               className="w-full bg-transparent text-[12px] text-fg outline-none placeholder:text-fg3 select-text"
             />
+            {q && (
+              <button type="button" aria-label="검색어 지우기" onClick={() => setQ('')} className="text-fg3 hover:text-fg">
+                <X size={12} />
+              </button>
+            )}
           </label>
-          <div className="mt-3 flex gap-3.5" role="tablist" aria-label="Look category">
+          <div className="mt-3 flex flex-wrap gap-1" role="tablist" aria-label="Look category">
             {CATS.map((c) => (
               <button
                 key={c.id}
@@ -92,11 +117,12 @@ export function LeftPanel() {
                 aria-selected={cat === c.id}
                 onClick={() => setCat(c.id)}
                 className={cx(
-                  'border-b pb-1.5 text-[11.5px] transition-colors',
-                  cat === c.id ? 'border-fg text-fg' : 'border-transparent text-fg3 hover:text-fg2',
+                  'flex h-6 items-center gap-1 rounded-full border px-[7px] text-[10.5px] transition-colors',
+                  cat === c.id ? 'border-fg/80 bg-fg text-app' : 'border-line text-fg3 hover:border-line2 hover:text-fg2',
                 )}
               >
                 {c.label}
+                <span className={cx('font-mono text-[9.5px]', cat === c.id ? 'text-app/60' : 'text-fg3/70')}>{c.n}</span>
               </button>
             ))}
           </div>
@@ -107,7 +133,21 @@ export function LeftPanel() {
               <LookCard key={l.id} look={l} thumb={thumbs[l.id]} active={l.id === lookId} />
             ))}
           </div>
-          {!list.length && <p className="py-10 text-center text-[12px] text-fg3">일치하는 룩이 없습니다</p>}
+          {!list.length && (
+            <div className="py-10 text-center text-[12px] text-fg3">
+              <p>일치하는 룩이 없습니다</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setQ('');
+                  setCat('all');
+                }}
+                className="mt-2 text-[11.5px] text-fg2 underline-offset-2 hover:text-fg hover:underline"
+              >
+                필터 초기화
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </aside>

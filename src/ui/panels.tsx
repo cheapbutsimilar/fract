@@ -16,20 +16,21 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 import { engine } from '../engine/engine';
 import { DEFAULT_WORDS } from '../state/presets';
 import { onFrame, runtime } from '../state/runtime';
-import { SHADER_DEFS, SHADER_ORDER } from '../state/shaderDefs';
+import { FX_CAT_LABEL, SHADER_DEFS, SHADER_ORDER, type FxCat } from '../state/shaderDefs';
 import { useStore } from '../state/store';
-import type { HudLink, HudMode, HudShape, NodeType, ReactSource } from '../state/types';
+import type { HudLink, HudMode, HudShape, NodeType, ReactSource, ShaderKind } from '../state/types';
 import { Btn, ColorRow, cx, IconBtn, Section, Segmented, Select, Slider, Switch, Toggle } from './controls';
 
 export const NODE_LABEL: Record<NodeType, string> = {
   stretch: 'Grid Stretch',
   typo: 'Swiss Typo',
-  hud: 'BabyTrack HUD',
+  hud: 'TrackingHUD',
   shader: 'Signature Shader',
 };
 
 function LayerSwitch({ type }: { type: Exclude<NodeType, 'shader'> }) {
-  const enabled = useStore((s) => s.doc.pipeline.find((n) => n.type === type)?.enabled ?? false);
+  // 원본 싱글턴(id === type)은 항상 메인 체인에 있다(graph.ensureSingletons) — 읽기·쓰기 모두 그 노드를 대상으로 한다
+  const enabled = useStore((s) => s.doc.pipeline.find((n) => n.id === type)?.enabled ?? false);
   const setNode = useStore((s) => s.setNode);
   return <Switch value={enabled} label={`${NODE_LABEL[type]} 켜기`} onChange={(v) => setNode(type, { enabled: v })} />;
 }
@@ -163,7 +164,7 @@ export function TypoPanel() {
   );
 }
 
-// ── 3. BabyTrack HUD ──────────────────────────────────────────────────
+// ── 3. TrackingHUD ──────────────────────────────────────────────────
 export function HudPanel() {
   const p = useStore((s) => s.doc.hud);
   const set = useStore((s) => s.setHud);
@@ -239,6 +240,11 @@ function TrackCount() {
 }
 
 // ── 4. Signature Shader ───────────────────────────────────────────────
+/** 이펙트 선택 그리드: SHADER_ORDER 를 카테고리(FX_CAT_LABEL 순서)별로 묶는다 */
+const EFFECT_GROUPS: { cat: FxCat; kinds: ShaderKind[] }[] = (Object.keys(FX_CAT_LABEL) as FxCat[])
+  .map((cat) => ({ cat, kinds: SHADER_ORDER.filter((k) => (SHADER_DEFS[k].cat ?? 'composite') === cat) }))
+  .filter((g) => g.kinds.length > 0);
+
 export function ShaderPanel({ nodeId }: { nodeId?: string }) {
   const nodes = useStore((s) => s.doc.pipeline).filter((n) => n.type === 'shader');
   const sel = useStore((s) => s.shaderSel);
@@ -282,19 +288,28 @@ export function ShaderPanel({ nodeId }: { nodeId?: string }) {
         title="Effect"
         right={<Switch value={node.enabled} label="셰이더 켜기" onChange={(v) => a.setNode(node.id, { enabled: v })} />}
       >
-        <div className="grid grid-cols-2 gap-1.5">
-          {SHADER_ORDER.map((k) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => a.setShaderKind(node.id, k)}
-              className={cx(
-                'h-8 rounded-md border px-2 text-left text-[11.5px] leading-tight transition-colors',
-                k === st.kind ? 'border-accent/70 bg-accent/10 text-fg' : 'border-line text-fg2 hover:border-line2 hover:text-fg',
-              )}
-            >
-              {SHADER_DEFS[k].label}
-            </button>
+        <div className="flex flex-col gap-2.5">
+          {EFFECT_GROUPS.map((g) => (
+            <div key={g.cat} role="group" aria-label={FX_CAT_LABEL[g.cat]}>
+              <div className="mb-1 text-[10px] uppercase tracking-[0.08em] text-fg3">{FX_CAT_LABEL[g.cat]}</div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {g.kinds.map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    title={SHADER_DEFS[k].blurb}
+                    aria-pressed={k === st.kind}
+                    onClick={() => a.setShaderKind(node.id, k)}
+                    className={cx(
+                      'min-h-8 rounded-md border px-2 py-1 text-left text-[11.5px] leading-tight transition-colors',
+                      k === st.kind ? 'border-accent/70 bg-accent/10 text-fg' : 'border-line text-fg2 hover:border-line2 hover:text-fg',
+                    )}
+                  >
+                    {SHADER_DEFS[k].label}
+                  </button>
+                ))}
+              </div>
+            </div>
           ))}
         </div>
         <p className="text-[11.5px] text-fg3">{def.blurb}</p>

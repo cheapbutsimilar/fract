@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 import { engine } from './engine/engine';
 import { generateThumbs } from './engine/thumbs';
+import { startPersistence } from './state/persist';
 import { useStore } from './state/store';
 import { ActionBar } from './ui/ActionBar';
 import { inspire, openFiles } from './ui/actions';
+import { requestEnter } from './ui/intro/enter';
+import { Intro } from './ui/intro/Intro';
 import { BusyOverlay } from './ui/ExportPopover';
 import { FlowView } from './ui/FlowView';
 import { Inspector } from './ui/Inspector';
@@ -46,6 +49,8 @@ function DropOverlay() {
       depth = 0;
       setOver(false);
       void openFiles(Array.from(e.dataTransfer?.files ?? []));
+      // 인트로 중에 놓으면 불러온 결과를 볼 수 있도록 스튜디오로 들어간다
+      if (useStore.getState().intro) requestEnter();
     };
     window.addEventListener('dragenter', enter);
     window.addEventListener('dragleave', leave);
@@ -60,7 +65,7 @@ function DropOverlay() {
   }, []);
   if (!over) return null;
   return (
-    <div className="pointer-events-none fixed inset-0 z-[70] grid place-items-center bg-black/60">
+    <div className="pointer-events-none fixed inset-0 z-[110] grid place-items-center bg-black/60">
       <div className="rounded-2xl border border-dashed border-accent px-10 py-8 text-center">
         <div className="kx-label !text-accent">Drop to load</div>
         <div className="mt-2 text-[15px] font-medium">이미지 · 영상 · 오디오를 놓으세요</div>
@@ -72,11 +77,14 @@ function DropOverlay() {
 export default function App() {
   const view = useStore((s) => s.view);
   const sourceId = useStore((s) => s.source?.id ?? 0);
+  const intro = useStore((s) => s.intro);
 
   useEffect(() => {
     engine.start();
     // 컨텍스트 손실 중 만들어진 썸네일은 비어 있을 수 있으므로 복구 시 다시 만든다
     engine.onGlRestored = () => void generateThumbs();
+    // 노드 그래프·설정 자동 저장 + 이탈 경고 (브라우저 제스처로 인한 작업 손실 방지)
+    return startPersistence(useStore.subscribe, useStore.getState);
   }, []);
 
   // 썸네일은 소스가 바뀔 때만 한 번 생성한다.
@@ -89,6 +97,15 @@ export default function App() {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') && (t as HTMLInputElement).type !== 'range') return;
       const st = useStore.getState();
+      // 인트로 중에는 스튜디오 단축키를 막고 Enter만 입장으로 쓴다
+      if (st.intro) {
+        // 키를 누르고 있을 때의 반복 keydown도 기본 동작(포커스된 ENTER. 버튼 클릭)을 막아야 한다
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (!e.repeat) requestEnter();
+        }
+        return;
+      }
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'z') {
         e.preventDefault();
@@ -136,6 +153,16 @@ export default function App() {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, []);
+
+  // 인트로는 스튜디오 대신 전체 화면으로 렌더 (스튜디오 상태는 스토어에, 엔진은 계속 동작)
+  // DropOverlay는 인트로 중에도 마운트해 파일 드롭 시 브라우저가 파일로 이동하지 않게 한다
+  if (intro)
+    return (
+      <>
+        <Intro />
+        <DropOverlay />
+      </>
+    );
 
   return (
     <div className="flex h-full flex-col bg-app text-fg">

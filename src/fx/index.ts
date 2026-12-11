@@ -1,0 +1,34 @@
+// 2.0 확장 이펙트 레지스트리. 새 이펙트는 src/fx/<kind>.ts 하나만 추가하고 여기 등록한다.
+import type { ExtShaderKind } from '../state/types';
+import type { FxModule } from './params';
+import { ascii } from './ascii';
+import { halftone } from './halftone';
+import { dither } from './dither';
+import { pixelsort } from './pixelsort';
+import { mosh } from './mosh';
+import { glass } from './glass';
+import { chroma } from './chroma';
+import { bloom } from './bloom';
+import { blend } from './blend';
+import { glitch } from './glitch';
+import { duotone } from './duotone';
+import { kaleido } from './kaleido';
+import { sketch } from './sketch';
+
+export const EXT_FX: Record<ExtShaderKind, FxModule> = {
+  ascii,
+  halftone,
+  dither,
+  pixelsort,
+  mosh,
+  glass,
+  chroma,
+  bloom,
+  blend,
+  glitch,
+  duotone,
+  kaleido,
+  sketch,
+};
+
+export const EXT_ORDER: ExtShaderKind[] = ['ascii', 'halftone', 'dither', 'pixelsort', 'mosh', 'glass', 'chroma', 'bloom', 'blend', 'glitch', 'duotone', 'kaleido', 'sketch'];

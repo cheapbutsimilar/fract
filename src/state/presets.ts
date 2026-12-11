@@ -1,13 +1,7 @@
 import { defaultShader } from './shaderDefs';
-import type {
-  Doc,
-  HudParams,
-  PipeNode,
-  ReactiveParams,
-  ShaderKind,
-  StretchParams,
-  TypoParams,
-} from './types';
+import { sanitizeGraph, uid } from './graph';
+import { LOOKS, type LookSpec } from './looks';
+import type { Doc, HudParams, PipeNode, ReactiveParams, StretchParams, TypoParams } from './types';
 
 export const DEFAULT_WORDS = [
   'THROUGH',
@@ -86,183 +80,12 @@ export const defaultReactive = (): ReactiveParams => ({
   hud: { src: 'treble', amount: 0.5 },
 });
 
-type ShaderSpec = { shader: ShaderKind; p?: Record<string, number>; c?: Record<string, string>; mix?: number };
-type NodeSpec = 'stretch' | 'typo' | 'hud' | ShaderSpec;
+// LOOKS 카탈로그·타입은 looks.ts 로 분리했다(기존 import 경로 호환용 재노출)
+export { LOOKS, LOOK_CATS, LOOK_CAT_LABEL } from './looks';
+export type { LookCat, LookSpec, NodeSpec, ShaderSpec } from './looks';
 
-export type LookCat = 'stretch' | 'track' | 'shader' | 'combo';
-
-export interface LookSpec {
-  id: string;
-  name: string;
-  cat: LookCat;
-  tags: string[];
-  nodes: NodeSpec[];
-  stretch?: Partial<StretchParams>;
-  typo?: Partial<TypoParams>;
-  hud?: Partial<HudParams>;
-  reactive?: Partial<Pick<ReactiveParams, 'glow' | 'stretch' | 'hud'>>;
-}
-
-export const LOOKS: LookSpec[] = [
-  {
-    id: 'swiss-stretch',
-    name: 'Swiss Stretch',
-    cat: 'stretch',
-    tags: ['grid', 'typo', 'poster'],
-    nodes: ['stretch', 'typo'],
-    stretch: { complexity: 0.62, density: 0.4, strength: 88, balance: 22, offset: 0, motion: 0.3 },
-  },
-  {
-    id: 'rain-columns',
-    name: 'Rain Columns',
-    cat: 'stretch',
-    tags: ['vertical', 'kinetic'],
-    nodes: ['stretch'],
-    stretch: { complexity: 0.8, density: 0.6, strength: 100, balance: 100, offset: 0, motion: 0.7 },
-  },
-  {
-    id: 'barcode-drift',
-    name: 'Barcode Drift',
-    cat: 'stretch',
-    tags: ['horizontal', 'mono'],
-    nodes: ['stretch', { shader: 'threshold', p: { tones: 0, t1: 0.42, soft: 0.02, grain: 0.2 }, c: { colA: '#060606', colC: '#f2f2ee' } }],
-    stretch: { complexity: 0.7, density: 0.75, strength: 100, balance: 0, offset: 35, motion: 0.85 },
-  },
-  {
-    id: 'shift-mosaic',
-    name: 'Shift Mosaic',
-    cat: 'stretch',
-    tags: ['rearrange', 'grid'],
-    nodes: ['stretch', 'typo'],
-    stretch: { complexity: 0.5, density: 0.55, strength: 0, balance: 50, offset: 100, motion: 0 },
-    typo: { words: false, bars: false, indices: true, lineOpacity: 0.8 },
-  },
-  {
-    id: 'tracker-mono',
-    name: 'Tracker Mono',
-    cat: 'track',
-    tags: ['hud', 'cv', 'mono'],
-    nodes: [
-      { shader: 'threshold', p: { tones: 1, t1: 0.3, t2: 0.62, soft: 0.25, grain: 0.25 }, c: { colA: '#050505', colB: '#5d5d5d', colC: '#eeeeee' } },
-      'hud',
-    ],
-    hud: { shape: 'lframe', link: 'line', color: '#d7ff3e', glow: 0.7 },
-  },
-  {
-    id: 'recon-night',
-    name: 'Recon Night',
-    cat: 'track',
-    tags: ['hud', 'night vision'],
-    nodes: [{ shader: 'crt', p: { mode: 1, scan: 0.35, grain: 0.55, aberr: 0.6, gain: 2.1 } }, 'hud'],
-    hud: { shape: 'reticle', link: 'curve', color: '#b6ffc9', glow: 0.9 },
-  },
-  {
-    id: 'heat-seeker',
-    name: 'Heat Seeker',
-    cat: 'track',
-    tags: ['hud', 'thermal'],
-    nodes: [{ shader: 'thermal', p: { contour: 0.3, trail: 0.92 } }, 'hud'],
-    hud: { shape: 'cross', link: 'bolt', color: '#ffffff', glow: 1, threshold: 0.6 },
-  },
-  {
-    id: 'ghost-protocol',
-    name: 'Ghost Protocol',
-    cat: 'track',
-    tags: ['hud', 'rim', 'neon'],
-    nodes: [{ shader: 'rim', p: { dim: 0.8, glow: 1.6, intensity: 1.6 }, c: { color: '#27e0ff', color2: '#7b5cff' } }, 'hud'],
-    hud: { shape: 'ellipse', link: 'bolt', color: '#27e0ff', glow: 1.1, mode: 'edge', threshold: 0.4 },
-  },
-  {
-    id: 'neon-rim',
-    name: 'Neon Rim',
-    cat: 'shader',
-    tags: ['rim', 'glow'],
-    nodes: [{ shader: 'rim' }],
-  },
-  {
-    id: 'stage-reflect',
-    name: 'Stage Reflect',
-    cat: 'shader',
-    tags: ['shadow', 'reflection'],
-    nodes: [{ shader: 'shadow' }],
-  },
-  {
-    id: 'punk-tritone',
-    name: 'Punk Tri-Tone',
-    cat: 'shader',
-    tags: ['threshold', 'pop'],
-    nodes: [{ shader: 'threshold' }],
-  },
-  {
-    id: 'dual-press',
-    name: 'Dual Press',
-    cat: 'shader',
-    tags: ['bitmap', 'dither', 'print'],
-    nodes: [{ shader: 'dualbit' }],
-  },
-  {
-    id: 'chrome-flow',
-    name: 'Liquid Chrome',
-    cat: 'shader',
-    tags: ['chrome', 'metal'],
-    nodes: [{ shader: 'chrome' }],
-  },
-  {
-    id: 'thermal-trace',
-    name: 'Thermal Trace',
-    cat: 'shader',
-    tags: ['thermal', 'heat'],
-    nodes: [{ shader: 'thermal' }],
-  },
-  {
-    id: 'acid-bath',
-    name: 'Acid Bath',
-    cat: 'shader',
-    tags: ['negative', 'psychedelic'],
-    nodes: [{ shader: 'acid' }],
-  },
-  {
-    id: 'crt-98',
-    name: 'CRT 98',
-    cat: 'shader',
-    tags: ['crt', 'scanline', 'retro'],
-    nodes: [{ shader: 'crt' }],
-  },
-  {
-    id: 'signal-poster',
-    name: 'Signal Poster',
-    cat: 'combo',
-    tags: ['stretch', 'threshold', 'typo'],
-    nodes: [
-      'stretch',
-      { shader: 'threshold', p: { tones: 0, t1: 0.4, soft: 0.03, grain: 0.15 }, c: { colA: '#0a0b06', colC: '#d7ff3e' } },
-      'typo',
-    ],
-    stretch: { complexity: 0.55, density: 0.35, strength: 92, balance: 35, motion: 0.4 },
-    typo: { lineColor: '#0a0b06', textColor: '#0a0b06', barColor: '#0a0b06', lineOpacity: 0.9 },
-  },
-  {
-    id: 'chrome-grid',
-    name: 'Chrome Grid',
-    cat: 'combo',
-    tags: ['chrome', 'stretch'],
-    nodes: [{ shader: 'chrome', p: { relief: 1.6, flow: 0.35 } }, 'stretch', 'typo'],
-    stretch: { complexity: 0.5, density: 0.45, strength: 80, balance: 80, motion: 0.5 },
-    typo: { words: false, bars: false, lineOpacity: 0.35 },
-  },
-  {
-    id: 'night-ops',
-    name: 'Night Ops Grid',
-    cat: 'combo',
-    tags: ['stretch', 'night vision', 'hud'],
-    nodes: ['stretch', { shader: 'crt', p: { mode: 1, scan: 0.4, grain: 0.45, gain: 2 } }, 'hud'],
-    stretch: { complexity: 0.45, density: 0.3, strength: 70, balance: 10, motion: 0.25 },
-    hud: { shape: 'rect', link: 'curve', color: '#eaffef', glow: 0.8 },
-  },
-];
-
-let uidCounter = 0;
-export const uid = (prefix: string): string => `${prefix}${(++uidCounter).toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
+// uid 는 graph.ts 로 옮겼다(순환 import 방지, 기존 import 경로 호환용 재노출)
+export { uid } from './graph';
 
 export function buildLook(spec: LookSpec, prev?: Doc, opts?: { seed?: number }): Doc {
   const pipeline: PipeNode[] = [];
@@ -293,8 +116,30 @@ export function buildLook(spec: LookSpec, prev?: Doc, opts?: { seed?: number }):
   const seed = prevStretch?.seedLocked ? prevStretch.seed : (opts?.seed ?? prevStretch?.seed ?? 1337);
   const reactive: ReactiveParams = { ...(prev?.reactive ?? defaultReactive()), ...(spec.reactive ?? {}) };
 
-  return {
+  // 이전 분기·떠 있는 노드가 원본 싱글턴 id(stretch/typo/hud)나 새 셰이더 id 와 겹칠 수 있다 —
+  // 그래프를 정리해(메인이 원본 id 를 갖고, 겹치는 쪽은 새 id) 중복 id 가 생기지 않게 한다.
+  const graph = sanitizeGraph({
     pipeline,
+    branches: prev?.branches ?? [],
+    loose: prev?.loose ?? [],
+    mods: prev?.mods ?? [],
+    layout: prev?.layout ?? {},
+  } as Doc);
+  const { branches, loose } = graph;
+  const alive = new Set([...graph.pipeline, ...branches.flatMap((b) => b.pipeline), ...loose].map((n) => n.id));
+  const layout: Doc['layout'] = {};
+  // 좌표는 살아 있는 노드·고정 노드(source/audio/output)·분기 출력(out:<branchId>)만 유지한다
+  for (const [id, p] of Object.entries(graph.layout)) {
+    if (alive.has(id) || id === 'source' || id === 'audio' || id === 'output' || id.startsWith('out:')) layout[id] = p;
+  }
+
+  return {
+    pipeline: graph.pipeline,
+    branches,
+    loose,
+    // 룩을 바꿔도 남아 있는 노드에 꽂힌 와이어는 유지한다
+    mods: graph.mods.filter((m) => alive.has(m.node)),
+    layout,
     stretch: {
       ...defaultStretch(),
       ...(spec.stretch ?? {}),
@@ -310,6 +155,27 @@ export function buildLook(spec: LookSpec, prev?: Doc, opts?: { seed?: number }):
 }
 
 export const defaultDoc = (): Doc => buildLook(LOOKS[0]);
+
+/** 저장본·구버전 Doc 을 현재 스키마로 맞춘다(없는 필드는 기본값) */
+export function normalizeDoc(d: Partial<Doc> | null | undefined): Doc {
+  const base = defaultDoc();
+  if (!d || !Array.isArray(d.pipeline)) return base;
+  // 저장본의 중복 id·메인 밖 원본 싱글턴을 정리한다
+  return sanitizeGraph({
+    ...base,
+    ...d,
+    pipeline: d.pipeline,
+    branches: Array.isArray(d.branches) ? d.branches : [],
+    loose: Array.isArray(d.loose) ? d.loose : [],
+    mods: Array.isArray(d.mods) ? d.mods : [],
+    layout: d.layout && typeof d.layout === 'object' ? d.layout : {},
+    stretch: { ...base.stretch, ...(d.stretch ?? {}) },
+    typo: { ...base.typo, ...(d.typo ?? {}) },
+    hud: { ...base.hud, ...(d.hud ?? {}) },
+    reactive: { ...base.reactive, ...(d.reactive ?? {}) },
+    pen: d.pen ?? base.pen,
+  });
+}
 
 export const SAMPLES: { file: string; title: string }[] = [
   { file: 'eva.jpg', title: 'Untethered EVA' },
