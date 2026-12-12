@@ -89,6 +89,9 @@ export interface TypoParams {
   bars: boolean;
   barDensity: number;
   barColor: string;
+  /** 멀티 컬러 바 팔레트 (2~4색) — 켜면 바마다 이 색이 번갈아 쓰인다 */
+  barColors: string[];
+  barMulti: boolean;
   wordList: string;
 }
 

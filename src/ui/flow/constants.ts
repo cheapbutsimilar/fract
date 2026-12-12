@@ -43,7 +43,7 @@ export const SIG_COLOR: Record<ModSource, string> = {
   trackY: '#5cffb0',
 };
 
-/** 분기별 이미지 와이어 색 (0 = 메인) */
+/** 브랜치별 이미지 와이어 색 (0 = 메인) */
 export const CHAIN_COLOR = ['rgba(244,244,245,0.55)', '#7cc8ff', '#ff9ad5', '#ffd166', '#9bff9b', '#c9a7ff'];
 
 export const chainColor = (i: number): string => CHAIN_COLOR[i % CHAIN_COLOR.length];

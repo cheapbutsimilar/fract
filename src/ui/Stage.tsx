@@ -1,5 +1,6 @@
 import { ArrowLeftRight, GripVertical, PanelLeftOpen, Pin, Sparkles, Split, Upload } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { brushDiameter, currentBrush, dragBrush, setActiveBrushKind, setBrushValue, type BrushTarget } from './brushSize';
+import { useEffect, useRef, useState } from 'react';
 import { engine } from '../engine/engine';
 import { SAMPLES, SAMPLE_IMAGES, SAMPLE_VIDEOS, sampleThumb } from '../state/presets';
 import { onFrame, runtime } from '../state/runtime';
@@ -192,6 +193,31 @@ export function CellMenu() {
   );
 }
 
+/** 펜 모드일 때 캔버스 위에 붙는 두께 슬라이더 — 키보드 없이도 조절할 수 있게 */
+function PenSizePill() {
+  const t = useT();
+  const width = useStore((s) => s.doc.pen.width);
+  return (
+    <div
+      data-brush-slider=""
+      className="kx-glass absolute bottom-4 left-4 z-20 flex w-[200px] items-center gap-2 rounded-full px-3 py-1.5"
+    >
+      <span className="whitespace-nowrap font-mono text-[10px] tracking-wide text-fg3">{t('펜 두께')}</span>
+      <input
+        type="range"
+        aria-label={t('펜 두께')}
+        min={1}
+        max={30}
+        step={0.5}
+        value={width}
+        onChange={(e) => setBrushValue(currentBrush(), e.target.valueAsNumber)}
+        className="kx-range min-w-0 flex-1"
+      />
+      <span className="w-6 text-right font-mono text-[10px] text-fg2">{width}</span>
+    </div>
+  );
+}
+
 export function Stage() {
   const source = useStore((s) => s.source);
   const compare = useStore((s) => s.compare);
@@ -202,6 +228,14 @@ export function Stage() {
   const ui = useStore((s) => s.ui);
   const scrollRef = useRef<HTMLDivElement>(null);
   const strokeRef = useRef<number[] | null>(null);
+  /** Alt+우클릭 좌우 드래그 브러시 크기 조절 */
+  const resizeRef = useRef<{ start: number; x0: number; target: BrushTarget } | null>(null);
+  const [brushCursor, setBrushCursor] = useState<{ x: number; y: number; d: number; label: string } | null>(null);
+
+  useEffect(() => {
+    setActiveBrushKind(tool === 'pen' ? 'pen' : null);
+    return () => setActiveBrushKind(null);
+  }, [tool]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -220,6 +254,16 @@ export function Stage() {
   };
 
   const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    // Alt + 우클릭 드래그: 브러시 크기 실시간 조절
+    if (e.button === 2 && e.altKey) {
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      const target = currentBrush();
+      resizeRef.current = { start: target.value, x0: e.clientX, target };
+      const d = brushDiameter(target, engine.canvas.getBoundingClientRect().height);
+      setBrushCursor({ x: e.clientX, y: e.clientY, d, label: `${target.label} ${target.value.toFixed(target.kind === 'mask' ? 2 : 0)}` });
+      return;
+    }
     if (tool !== 'pen' || e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const [x, y] = norm(e);
@@ -227,6 +271,13 @@ export function Stage() {
     runtime.liveStroke = strokeRef.current;
   };
   const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const resize = resizeRef.current;
+    if (resize) {
+      const v = dragBrush(resize.target, resize.start, e.clientX - resize.x0);
+      const d = brushDiameter({ ...resize.target, value: v }, engine.canvas.getBoundingClientRect().height);
+      setBrushCursor({ x: e.clientX, y: e.clientY, d, label: `${resize.target.label} ${v.toFixed(resize.target.kind === 'mask' ? 2 : 0)}` });
+      return;
+    }
     const s = strokeRef.current;
     if (!s) return;
     const [x, y] = norm(e);
@@ -235,6 +286,11 @@ export function Stage() {
     if (Math.hypot(x - lx, y - ly) > 0.003) s.push(Math.max(0, Math.min(1, x)), Math.max(0, Math.min(1, y)));
   };
   const onUp = () => {
+    if (resizeRef.current) {
+      resizeRef.current = null;
+      setBrushCursor(null);
+      return;
+    }
     const s = strokeRef.current;
     if (!s) return;
     strokeRef.current = null;
@@ -265,6 +321,9 @@ export function Stage() {
           onPointerUp={onUp}
           onPointerCancel={onUp}
           onClick={onClick}
+          onContextMenu={(e) => {
+            if (e.altKey) e.preventDefault();
+          }}
         >
           <CanvasHost />
           {compare && !bypass && <CompareHandle />}
@@ -285,8 +344,23 @@ export function Stage() {
         </div>
       )}
       {tool === 'pen' && source && (
-        <div className="kx-glass pointer-events-none absolute left-1/2 top-4 z-10 -translate-x-1/2 rounded-full px-3.5 py-1.5 text-[11.5px] text-fg2">
-          {t('펜 모드 · 드래그해서 림라이트 패스를 그리세요')}
+        <>
+          <div className="kx-glass pointer-events-none absolute left-1/2 top-4 z-10 -translate-x-1/2 rounded-full px-3.5 py-1.5 text-[11.5px] text-fg2">
+            {t('펜 모드 · 드래그해서 림라이트 패스를 그리세요')}
+          </div>
+          <PenSizePill />
+        </>
+      )}
+      {brushCursor && (
+        <div
+          aria-hidden
+          data-brush-cursor=""
+          className="pointer-events-none fixed z-[70] -translate-x-1/2 -translate-y-1/2 rounded-full border border-accent/90 shadow-[0_0_0_1px_rgba(0,0,0,0.6)]"
+          style={{ left: brushCursor.x, top: brushCursor.y, width: brushCursor.d, height: brushCursor.d }}
+        >
+          <span className="absolute left-1/2 top-full mt-2 -translate-x-1/2 whitespace-nowrap rounded bg-black/80 px-1.5 py-0.5 font-mono text-[10px] text-accent">
+            {brushCursor.label}
+          </span>
         </div>
       )}
       <StageInfo />

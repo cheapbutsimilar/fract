@@ -1,4 +1,4 @@
-// Flow 상단 툴바: 노드 추가 · 새 분기 · 자동 정렬 · Fit · 100% · 줌 표시 · 조작 힌트
+// Flow 상단 툴바: 노드 추가 · 새 브랜치 · 자동 정렬 · Fit · 100% · 줌 표시 · 조작 힌트
 import { GitBranch, PanelLeftOpen, LayoutGrid, Maximize, Plus, Scan } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useStore, useT } from '../../state/store';
@@ -62,8 +62,8 @@ export function Toolbar({
         <Tb title={t('미연결 노드 추가')} onClick={onAdd}>
           <Plus size={13} /> {t('미연결 노드 추가')}
         </Tb>
-        <Tb title={t('같은 소스에서 갈라지는 비교용 분기')} onClick={onBranch}>
-          <GitBranch size={13} /> {t('분기')}
+        <Tb title={t('같은 소스에서 갈라지는 비교용 브랜치')} onClick={onBranch}>
+          <GitBranch size={13} /> {t('브랜치')}
         </Tb>
         <Tb title={t('자동 정렬') + ' (R)'} onClick={onArrange}>
           <LayoutGrid size={13} /> {t('자동 정렬')} <kbd className="text-fg3">R</kbd>

@@ -1,4 +1,4 @@
-// 고정 노드 카드: Source · Audio(신호 출력) · Output(라이브 캔버스) · Branch Output(분기 결과 미니 프리뷰)
+// 고정 노드 카드: Source · Audio(신호 출력) · Output(라이브 캔버스) · Branch Output(브랜치 결과 미니 프리뷰)
 import { ArrowUpToLine, Trash2 } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
 import { MOD_SOURCES } from '../../engine/mods';
@@ -31,7 +31,7 @@ export const SourceCard = memo(function SourceCard({ x, y, selected }: At) {
       selected={selected}
       tag={<Badge name="Source" />}
       title={source ? source.name : T('비어 있음')}
-      ports={<ImagePort node={SOURCE_ID} side="out" title={T('소스 출력 — 빈 곳에 놓으면 새 분기(병렬 비교)')} />}
+      ports={<ImagePort node={SOURCE_ID} side="out" title={T('소스 출력 — 빈 곳에 놓으면 새 브랜치(병렬 비교)')} />}
     >
       <MiniPreview k="source" />
       <div className="flex items-center justify-between px-3 py-2.5">
@@ -126,7 +126,7 @@ function BranchName({ branch }: { branch: Branch }) {
   return (
     <input
       value={v}
-      aria-label={T('분기 이름')}
+      aria-label={T('브랜치 이름')}
       spellCheck={false}
       onChange={(e) => setV(e.target.value)}
       onBlur={commit}
@@ -166,13 +166,13 @@ export const BranchOutCard = memo(function BranchOutCard({
     >
       <MiniPreview k={id} />
       <div className="flex items-center gap-1.5 px-3 py-2.5">
-        <Btn variant="solid" className="h-7 flex-1 text-[11.5px]" title={T('이 분기를 메인 체인과 맞바꿉니다')} onClick={() => a.flowPromote(branch.id)}>
+        <Btn variant="solid" className="h-7 flex-1 text-[11.5px]" title={T('이 브랜치를 메인 체인과 맞바꿉니다')} onClick={() => a.flowPromote(branch.id)}>
           <ArrowUpToLine size={12} />
           {T('메인으로 승격')}
         </Btn>
-        <Btn className="h-7 px-2 text-[11.5px]" title={T('분기 삭제')} onClick={() => a.flowRemoveBranch(branch.id)}>
+        <Btn className="h-7 px-2 text-[11.5px]" title={T('브랜치 삭제')} onClick={() => a.flowRemoveBranch(branch.id)}>
           <Trash2 size={12} />
-          {T('분기 삭제')}
+          {T('브랜치 삭제')}
         </Btn>
       </div>
     </NodeFrame>

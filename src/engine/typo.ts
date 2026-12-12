@@ -68,6 +68,13 @@ export function layoutTypo(cells: Cell[], t: TypoParams, W: number, H: number, m
   const labels: TypoLabel[] = [];
   const bars: TypoBar[] = [];
   const words = parseWords(t.wordList);
+  // 멀티 컬러: 켜져 있고 팔레트에 2색 이상이면 바마다 팔레트를 결정론적으로 돌려 쓴다(프레임마다 같은 색 = 깜빡임 없음)
+  const palette = t.barMulti && Array.isArray(t.barColors) && t.barColors.length > 1 ? t.barColors : [t.barColor];
+  const barColorAt = (seed: number): string => {
+    if (palette.length === 1) return palette[0];
+    const f = ((seed % 1) + 1) % 1;
+    return palette[Math.min(palette.length - 1, Math.floor(f * palette.length))];
+  };
 
   if (t.wireframe) {
     for (const c of cells) {
@@ -96,15 +103,16 @@ export function layoutTypo(cells: Cell[], t: TypoParams, W: number, H: number, m
         const tw = measure(word, fontOf({ weight: 600, size, mono: false }));
         const baseY = y0 + ch - pad;
         const hasBar = t.bars && (c.anchor * 7.13) % 1 < t.barDensity;
+        const barColor = barColorAt(c.anchor * 3.71 + c.phase * 1.37);
         if (hasBar) {
-          bars.push({ x: x0 + pad - 3 * s, y: baseY - size * 0.92, w: tw + 6 * s, h: size * 1.16, color: t.barColor });
+          bars.push({ x: x0 + pad - 3 * s, y: baseY - size * 0.92, w: tw + 6 * s, h: size * 1.16, color: barColor });
         }
         labels.push({
           x: x0 + pad,
           y: baseY,
           text: word,
           size,
-          color: hasBar ? (luminance(t.barColor) > 0.5 ? '#0a0a0a' : '#ffffff') : t.textColor,
+          color: hasBar ? (luminance(barColor) > 0.5 ? '#0a0a0a' : '#ffffff') : t.textColor,
           mono: false,
           weight: 600,
           top: false,
@@ -115,7 +123,7 @@ export function layoutTypo(cells: Cell[], t: TypoParams, W: number, H: number, m
 
     // 단어가 없는 셀 일부에는 얇은 솔리드 하이라이트 스트립
     if (t.bars && !wordPlaced && cw >= 40 * s && (c.phase * 5.31) % 1 < t.barDensity * 0.3) {
-      bars.push({ x: x0, y: y0 + ch - Math.max(2, 4 * s), w: cw, h: Math.max(2, 4 * s), color: t.barColor });
+      bars.push({ x: x0, y: y0 + ch - Math.max(2, 4 * s), w: cw, h: Math.max(2, 4 * s), color: barColorAt(c.phase * 2.31 + c.anchor) });
     }
 
     if (t.indices && cw >= 22 * s && ch >= 18 * s) {

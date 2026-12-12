@@ -4,7 +4,8 @@ import { engine } from './engine/engine';
 import { resolveFps } from './engine/export';
 import { generateThumbs } from './engine/thumbs';
 import { startLibrary } from './state/library';
-import { startPersistence } from './state/persist';
+import { loadSavedDoc, startPersistence } from './state/persist';
+import { useLibrary } from './state/library';
 import { useStore, useT } from './state/store';
 import { runtime } from './state/runtime';
 import { ActionBar } from './ui/ActionBar';
@@ -12,12 +13,17 @@ import { ensureEntryMedia, inspire, openFiles } from './ui/actions';
 import { requestEnter } from './ui/intro/enter';
 import { Intro } from './ui/intro/Intro';
 import { BusyOverlay } from './ui/ExportPopover';
+import { ConsoleView } from './ui/ConsoleView';
 import { FlowView } from './ui/FlowView';
+import { MaskStudio } from './ui/flow/MaskStudio';
+import { ShortcutsHelp } from './ui/ShortcutsHelp';
+import { stepBrush } from './ui/brushSize';
 import { Inspector } from './ui/Inspector';
 import { LeftPanel } from './ui/LeftPanel';
 import { CellMenu, Stage } from './ui/Stage';
 import { Timeline } from './ui/Timeline';
 import { TopBar } from './ui/TopBar';
+import { readPairingFromLocation } from './mcp/consoleStore';
 
 function Toast() {
   const toast = useStore((s) => s.toast);
@@ -86,14 +92,40 @@ export default function App() {
 
   useEffect(startLibrary, []);
   useEffect(startLayers, []);
+  // #mcp=…&t=… 페어링 URL 로 들어왔으면 토큰을 주소창에서 지우고 Console 로 안내한다(연결은 사용자가 누른다)
+  useEffect(() => {
+    if (readPairingFromLocation()) {
+      useStore.setState({ intro: false });
+      useStore.getState().ui({ view: 'console', cellMenu: null });
+    }
+  }, []);
   useEffect(() => {
     engine.start();
     // 컨텍스트 손실 중 만들어진 썸네일은 비어 있을 수 있으므로 복구 시 다시 만든다
     engine.onGlRestored = () => void generateThumbs();
     // 첫 화면부터 캔버스가 살아 있게: 소스가 없으면 대표 샘플 + 시그니처 룩
     void ensureEntryMedia();
-    // 노드 그래프·설정 자동 저장 + 이탈 경고 (브라우저 제스처로 인한 작업 손실 방지)
-    return startPersistence(useStore.subscribe, useStore.getState);
+    // 로그인 사용자만 문서를 자동 저장한다(게스트는 새로고침 시 초기화).
+    // 화면을 띄운 직후에는 Supabase 세션 복원이 아직 끝나지 않았으므로, 로그인 상태가 확인되는 순간
+    // 아직 편집 전이라면 저장본을 한 번 복원한다.
+    const signedIn = () => useLibrary.getState().owner !== 'guest';
+    const stop = startPersistence(useStore.subscribe, useStore.getState, { isSignedIn: signedIn });
+    let restored = false;
+    const restore = () => {
+      if (restored || !signedIn()) return;
+      restored = true;
+      const saved = loadSavedDoc();
+      const now = useStore.getState();
+      if (!saved || now.lastEdit !== 0 || now.past.length) return;
+      useStore.setState({ doc: saved, lookId: null });
+      now.notify('로그인 계정의 작업을 복원했습니다');
+    };
+    restore();
+    const unsubAuth = useLibrary.subscribe(restore);
+    return () => {
+      unsubAuth();
+      stop();
+    };
   }, []);
 
   // 썸네일은 소스가 바뀔 때만 한 번 생성한다.
@@ -111,6 +143,14 @@ export default function App() {
       if (document.querySelector('dialog[open]')) return;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') && (t as HTMLInputElement).type !== 'range') return;
       const st = useStore.getState();
+      // 단축키 안내가 떠 있으면 Esc·? 만 받는다
+      if (st.helpOpen) {
+        if (e.key === 'Escape' || e.key === '?') {
+          e.preventDefault();
+          st.ui({ helpOpen: false });
+        }
+        return;
+      }
       // 인트로 중에는 스튜디오 단축키를 막고 Enter만 입장으로 쓴다
       if (st.intro) {
         // 키를 누르고 있을 때의 반복 keydown도 기본 동작(포커스된 ENTER. 버튼 클릭)을 막아야 한다
@@ -133,6 +173,17 @@ export default function App() {
         return;
       }
       if (mod || e.altKey) return;
+      if (e.key === '?') {
+        e.preventDefault();
+        st.ui({ helpOpen: true });
+        return;
+      }
+      // 그리기 도구 브러시 크기 — [ 작게 / ] 크게 (Alt+우클릭 드래그와 같은 값)
+      if (e.key === '[' || e.key === ']') {
+        e.preventDefault();
+        stepBrush(e.key === ']' ? 1 : -1);
+        return;
+      }
       switch (e.key) {
         case ' ':
           e.preventDefault();
@@ -181,6 +232,9 @@ export default function App() {
         case '2':
           st.ui({ view: 'flow', cellMenu: null });
           break;
+        case '3':
+          st.ui({ view: 'console', cellMenu: null });
+          break;
         case 'Escape':
           if (st.tool === 'pen') st.ui({ tool: 'select' });
           break;
@@ -204,16 +258,18 @@ export default function App() {
     <div className="flex h-full flex-col bg-app text-fg">
       <TopBar />
       <div className="flex min-h-0 flex-1">
-        <LeftPanel key={view} />
+        {view !== 'console' && <LeftPanel key={view} />}
         <main className="flex min-w-0 flex-1 flex-col">
           <div className="@container relative min-h-0 flex-1">
-            {view === 'studio' ? <Stage /> : <FlowView />}
-            <ActionBar />
+            {view === 'studio' ? <Stage /> : view === 'flow' ? <FlowView /> : <ConsoleView />}
+            {view !== 'console' && <ActionBar />}
           </div>
-          <Timeline />
+          {view !== 'console' && <Timeline />}
         </main>
         {view === 'studio' && <Inspector />}
       </div>
+      <MaskStudio />
+      <ShortcutsHelp />
       <CellMenu />
       <DropOverlay />
       <BusyOverlay />

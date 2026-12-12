@@ -1,4 +1,4 @@
-// 자동 배치: 메인 체인 한 줄(Source → 노드 → Output), 분기마다 아래 줄(→ Branch Output), 떠 있는 노드는 별도 영역.
+// 자동 배치: 메인 체인 한 줄(Source → 노드 → Output), 브랜치마다 아래 줄(→ Branch Output), 떠 있는 노드는 별도 영역.
 // Audio 노드는 Source 아래. 저장된 좌표(doc.layout)가 있으면 그것이 우선한다.
 import { AUDIO_ID, LFO_ID, branchOutId, OUTPUT_ID, SOURCE_ID } from '../../state/graph';
 import type { Doc, NodePos } from '../../state/types';
@@ -82,7 +82,7 @@ export function resolvePositions(doc: Doc, size: SizeFn = estimateSize): Record<
   chain([...doc.pipeline.map((n) => ({ id: n.id, kind: 'pipe' as VKind })), { id: OUTPUT_ID, kind: 'output' }]);
   for (const b of doc.branches) chain([...b.pipeline.map((n) => ({ id: n.id, kind: 'pipe' as VKind })), { id: branchOutId(b.id), kind: 'branchOut' }]);
   for (const n of doc.loose) pos[n.id] = L[n.id] ?? auto[n.id];
-  // 메인 → 분기 → 미연결 순으로 우선권을 준다. 저장된 좌표는 수정하지 않아
+  // 메인 → 브랜치 → 미연결 순으로 우선권을 준다. 저장된 좌표는 수정하지 않아
   // 옵션을 접으면 원래 자리로 돌아갈 수 있다.
   const placed: (NodePos & Size)[] = [];
   for (const [id, p] of Object.entries(pos)) {

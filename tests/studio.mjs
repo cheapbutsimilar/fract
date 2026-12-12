@@ -358,7 +358,7 @@ try {
   wav.writeUInt32LE(16000, 40);
   await audioPicker.setFiles({ name: 'silent.wav', mimeType: 'audio/wav', buffer: wav });
   await page.getByRole('dialog').getByText('silent.wav').click();
-  await page.getByRole('tab', { name: 'flow', exact: true }).click();
+  await page.getByRole('tab', { name: 'Flow', exact: true }).click();
   await page.locator('[data-node-id="output"]').waitFor({ state: 'attached' });
   assert.deepEqual(errors, []);
 } finally {

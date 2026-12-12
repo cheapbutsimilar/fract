@@ -46,7 +46,7 @@ export function addNodeItems(pos: NodePos, env: MenuEnv): MenuItem[] {
     })),
     {
       key: 'add:branch',
-      label: T('새 분기 (병렬 비교)'),
+      label: T('새 브랜치 (병렬 비교)'),
       icon: <GitBranch size={13} />,
       sep: true,
       onSelect: () => env.select(G.branchOutId(newBranchAt(pos))),
@@ -71,7 +71,7 @@ export function nodeMenu(id: string, env: MenuEnv): MenuItem[] {
       { key: 'media', label: T('미디어 업로드 / 교체'), icon: <Upload size={13} />, onSelect: () => pickFiles(MEDIA_ACCEPT) },
       {
         key: 'branch',
-        label: T('새 분기 (병렬 비교)'),
+        label: T('새 브랜치 (병렬 비교)'),
         icon: <GitBranch size={13} />,
         onSelect: () => {
           const p = doc.layout[G.SOURCE_ID] ?? { x: 0, y: 0 };
@@ -91,7 +91,7 @@ export function nodeMenu(id: string, env: MenuEnv): MenuItem[] {
     const b = id.slice(4);
     return [
       { key: 'promote', label: T('메인으로 승격'), icon: <ArrowUpToLine size={13} />, onSelect: () => st().flowPromote(b) },
-      { key: 'remove', label: T('분기 삭제'), icon: <Trash2 size={13} />, danger: true, sep: true, onSelect: () => st().flowRemoveBranch(b) },
+      { key: 'remove', label: T('브랜치 삭제'), icon: <Trash2 size={13} />, danger: true, sep: true, onSelect: () => st().flowRemoveBranch(b) },
     ];
   }
   const loc = G.locate(doc, id);
@@ -118,7 +118,7 @@ export function nodeMenu(id: string, env: MenuEnv): MenuItem[] {
     { key: 'disconnect', label: T('연결 끊기'), icon: <Unlink size={13} />, disabled: loose, onSelect: () => st().flowDisconnect(id) },
     {
       key: 'branch',
-      label: T('여기서 분기 (비교)'),
+      label: T('여기서 브랜치 (비교)'),
       icon: <GitBranch size={13} />,
       disabled: loose,
       onSelect: () => {

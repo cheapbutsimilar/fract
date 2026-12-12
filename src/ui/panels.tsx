@@ -145,7 +145,43 @@ export function TypoPanel() {
       <Section title="Highlight Bar">
         <Toggle label={t('솔리드 하이라이트 바')} value={p.bars} onChange={(v) => set({ bars: v })} />
         <Slider label={t('바 밀도')} value={p.barDensity} min={0} max={1} def={0.3} onChange={(v) => set({ barDensity: v })} />
-        <ColorRow label={t('바 색상')} value={p.barColor} onChange={(v) => set({ barColor: v })} />
+        <Toggle label={t('멀티 컬러 바')} value={p.barMulti} onChange={(v) => set({ barMulti: v })} />
+        {p.barMulti ? (
+          <div className="flex flex-col gap-2" data-bar-palette="">
+            {p.barColors.map((c, i) => (
+              <div key={i} className="flex items-center gap-1.5">
+                <div className="min-w-0 flex-1">
+                  <ColorRow
+                    label={`${t('바 색상')} ${i + 1}`}
+                    value={c}
+                    onChange={(v) => set({ barColors: p.barColors.map((x, j) => (j === i ? v : x)) })}
+                  />
+                </div>
+                {p.barColors.length > 2 && (
+                  <IconBtn
+                    title={t('이 색 빼기')}
+                    onClick={() => set({ barColors: p.barColors.filter((_, j) => j !== i) })}
+                    className="border border-line"
+                  >
+                    <X size={12} />
+                  </IconBtn>
+                )}
+              </div>
+            ))}
+            {p.barColors.length < 4 && (
+              <Btn
+                onClick={() =>
+                  set({ barColors: [...p.barColors, p.barColors[p.barColors.length - 1] ?? p.barColor] })
+                }
+              >
+                <Plus size={12} /> {t('색 추가')}
+              </Btn>
+            )}
+            <p className="text-[11px] text-fg3">{t('바마다 이 색이 번갈아 그려집니다 (최대 4색)')}</p>
+          </div>
+        ) : (
+          <ColorRow label={t('바 색상')} value={p.barColor} onChange={(v) => set({ barColor: v })} />
+        )}
       </Section>
       <Section
         title="Word List"

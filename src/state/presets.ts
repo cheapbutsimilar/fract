@@ -48,6 +48,8 @@ export const defaultTypo = (): TypoParams => ({
   bars: true,
   barDensity: 0.3,
   barColor: '#d7ff3e',
+  barColors: ['#d7ff3e', '#ff5c8a', '#5ad1ff', '#ffd166'],
+  barMulti: false,
   wordList: DEFAULT_WORDS,
 });
 
@@ -171,7 +173,12 @@ export function normalizeDoc(d: Partial<Doc> | null | undefined): Doc {
     mods: Array.isArray(d.mods) ? d.mods : [],
     layout: d.layout && typeof d.layout === 'object' ? d.layout : {},
     stretch: { ...base.stretch, ...(d.stretch ?? {}) },
-    typo: { ...base.typo, ...(d.typo ?? {}) },
+    typo: {
+      ...base.typo,
+      ...(d.typo ?? {}),
+      // 멀티 컬러 팔레트는 2~4색만 의미가 있다 — 비었거나 망가진 저장본은 기본 팔레트로
+      barColors: Array.isArray(d.typo?.barColors) && d.typo.barColors.length ? d.typo.barColors.slice(0, 4) : base.typo.barColors,
+    },
     hud: { ...base.hud, ...(d.hud ?? {}) },
     reactive: { ...base.reactive, ...(d.reactive ?? {}) },
     pen: d.pen ?? base.pen,

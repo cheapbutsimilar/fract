@@ -15,7 +15,7 @@ const PILLARS = [
   { n: '01', title: '키네틱 픽셀', sub: 'Real-time 60fps · WebGL2', desc: '쿼드트리 분할과 그리드 스트레치를 매 프레임 다시 계산합니다.' },
   { n: '02', title: '오디오 리액티브', sub: 'Bass · Treble · FFT', desc: '저음과 고음이 픽셀과 파라미터를 직접 흔듭니다.' },
   { n: '03', title: '모션 트래킹', sub: 'TrackingHUD', desc: '움직임을 따라붙는 브래킷과 라벨로 HUD를 입힙니다.' },
-  { n: '04', title: 'Flow 2.0 노드 합성', sub: 'Branch · Mod wire · Live preview', desc: '분기와 모듈레이션 와이어로 이펙트를 자유롭게 엮습니다.' },
+  { n: '04', title: 'Flow 2.0 노드 합성', sub: 'Branch · Mod wire · Live preview', desc: '브랜치와 모듈레이션 와이어로 이펙트를 자유롭게 엮습니다.' },
 ];
 /** 퇴장 연출 길이(ms) */
 const EXIT_MS = 520;

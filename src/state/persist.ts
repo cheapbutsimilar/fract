@@ -1,5 +1,6 @@
-// 작업 보호: Doc(노드 그래프·설정 전체)을 localStorage 에 자동 저장하고, 편집 후 이탈 시 경고한다.
-// 브라우저 제스처(예: 네이버 웨일 우클릭 드래그 = 뒤로 가기)가 실수로 발동해도 돌아오면 그대로 복원된다.
+// 작업 보호: 로그인한 사용자의 Doc(노드 그래프·설정 전체)만 localStorage 에 자동 저장하고, 편집 후 이탈 시 경고한다.
+// 게스트(비로그인)는 저장도 복원도 하지 않는다 — 새로고침하면 항상 깨끗한 기본 화면으로 시작한다.
+// My Looks·미디어 라이브러리(IndexedDB)와 UI 환경설정(분할 비율·언어 등)은 이 저장과 무관하게 유지된다.
 import { normalizeDoc } from './presets';
 import type { Doc } from './types';
 
@@ -34,25 +35,33 @@ export function clearSavedDoc(): void {
   }
 }
 
+export interface PersistGate {
+  /** 로그인 세션이 있는가 — false(게스트)면 문서를 저장하지 않는다 */
+  isSignedIn: () => boolean;
+}
+
 /**
  * 자동 저장 + 이탈 경고 시작. subscribe 는 store.subscribe 를 그대로 넘긴다(순환 import 방지).
- * 편집이 한 번이라도 있으면 beforeunload 경고를 건다 — 저장은 되어 있지만 실수 이탈 자체를 막기 위해서다.
+ * 게스트는 저장도 복원도 하지 않는다. 편집이 한 번이라도 있으면 beforeunload 경고를 건다.
  */
 export function startPersistence(
   subscribe: (fn: (s: { doc: Doc; past: unknown[] }, prev: { doc: Doc }) => void) => () => void,
   getState: () => { doc: Doc; past: unknown[] },
+  gate: PersistGate,
 ): () => void {
   let timer = 0;
   let dirty = false;
   const flush = (): void => {
     window.clearTimeout(timer);
     timer = 0;
+    if (!gate.isSignedIn()) return;
     saveDoc(getState().doc);
   };
   const unsub = subscribe((s, prev) => {
     if (s.doc === prev.doc) return;
     dirty = true;
     window.clearTimeout(timer);
+    if (!gate.isSignedIn()) return; // 게스트: 저장하지 않는다(새로고침 시 초기화)
     timer = window.setTimeout(flush, 400);
   });
   const beforeUnload = (e: BeforeUnloadEvent): void => {
