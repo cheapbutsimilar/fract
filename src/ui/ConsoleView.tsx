@@ -190,6 +190,9 @@ export function ConsoleView() {
               <p className="mt-2 text-[11px] leading-relaxed text-fg3">
                 {t('fract-mcp 가 127.0.0.1:7317 에 브릿지를 열고 #mcp=…&t=… 페어링 URL 을 출력합니다. URL 로 열면 여기에 자동으로 채워지고, 연결은 항상 사용자가 한 번 누릅니다.')}
               </p>
+              <p className="mt-1.5 font-mono text-[10.5px] leading-relaxed text-fg3/80">
+                {t('npm 배포 전에는 저장소에서 직접 실행하세요:')} <span className="text-fg2">node packages/fract-mcp/dist/cli.js</span>
+              </p>
             </div>
           </div>
         </Card>
