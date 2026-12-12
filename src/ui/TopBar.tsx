@@ -2,6 +2,7 @@ import { Download, Redo2, SquareSplitHorizontal, Undo2, ZoomIn, ZoomOut } from '
 import { useCallback, useEffect, useRef } from 'react';
 import { onFrame, runtime } from '../state/runtime';
 import { useStore, type View } from '../state/store';
+import { BrandLogo } from './Brand';
 import { cx, IconBtn } from './controls';
 import { ExportPopover } from './ExportPopover';
 
@@ -15,12 +16,9 @@ function Logo() {
       onClick={showIntro}
       title="인트로 다시 보기"
       aria-label="FRACT — 인트로 다시 보기"
-      className="-mx-1.5 flex items-center gap-2.5 rounded-md px-1.5 py-1 transition-colors hover:bg-s2"
+      className="-mx-1.5 flex items-center rounded-md px-1.5 py-1 transition-colors hover:bg-s2"
     >
-      <svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true">
-        <path d="M5 5h7v7H5zM5 14h7v13H5zM14 5h13v5H14zM14 12h5v15h-5zM21 12h6v6h-6zM21 20h6v7h-6z" fill="#d7ff3e" />
-      </svg>
-      <span className="text-[13.5px] font-semibold tracking-tight">FRACT</span>
+      <BrandLogo height={26} className="-my-0.5" />
     </button>
   );
 }

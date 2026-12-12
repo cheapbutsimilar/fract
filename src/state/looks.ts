@@ -5,10 +5,11 @@ import type { HudParams, ReactiveParams, ShaderKind, StretchParams, TypoParams }
 export type ShaderSpec = { shader: ShaderKind; p?: Record<string, number>; c?: Record<string, string>; mix?: number };
 export type NodeSpec = 'stretch' | 'typo' | 'hud' | ShaderSpec;
 
-export type LookCat = 'stretch' | 'track' | 'color' | 'print' | 'glitch' | 'optic' | 'combo';
+export type LookCat = 'signature' | 'stretch' | 'track' | 'color' | 'print' | 'glitch' | 'optic' | 'combo';
 
 /** 좌측 탐색기 칩 순서·라벨. ko 는 한글 검색어(라벨과 함께 검색 대상) */
 export const LOOK_CATS: { id: LookCat; label: string; ko: string }[] = [
+  { id: 'signature', label: 'Signature', ko: '시그니처 대표 룩' },
   { id: 'stretch', label: 'Grid', ko: '그리드 스트레치 격자' },
   { id: 'track', label: 'Track', ko: '트래킹 추적 hud' },
   { id: 'color', label: 'Color', ko: '컬러 색 톤 그레이딩' },
@@ -31,9 +32,88 @@ export interface LookSpec {
   typo?: Partial<TypoParams>;
   hud?: Partial<HudParams>;
   reactive?: Partial<Pick<ReactiveParams, 'glow' | 'stretch' | 'hud'>>;
+  /** 시그니처 룩: Inspire 가 우선 골라 보여 주고, Shuffle 변주에서 값을 흔들지 않는다 */
+  signature?: boolean;
+  /** Inspire 가 이 룩과 함께 불러올 샘플 파일(public/samples) */
+  sample?: string;
 }
 
+/** 앱이 처음 열 때 적용하는 기본 룩(시그니처 룩을 앞에 두어도 기본값은 그대로) */
+export const DEFAULT_LOOK_ID = 'swiss-stretch';
+
 export const LOOKS: LookSpec[] = [
+  // ── Signature · Inspire 가 바로 보여 주는 대표 룩 ─────────────────────
+  {
+    id: 'luminous-ascii',
+    name: 'Luminous ASCII',
+    cat: 'signature',
+    signature: true,
+    sample: 'earth.jpg',
+    tags: ['ascii', 'bloom', 'glow', 'blend', 'original', 'screen', '아스키', '글로우', '시그니처'],
+    nodes: [
+      { shader: 'ascii', p: { charset: 0, colorMode: 0, cell: 8, contrast: 1.45, bright: 0.06, gamma: 0.9, backdrop: 0.08, pulse: 0.3 } },
+      { shader: 'bloom', p: { mode: 0, threshold: 0.42, knee: 0.6, radius: 14, intensity: 1.1, halo: 0.85, saturation: 1.3, tintAmt: 0.22, pulse: 0.3 }, c: { tint: '#cfe6ff' } },
+      { shader: 'blend', p: { layer: 0, mode: 2, opacity: 0.55, maskMode: 0, pulse: 0.15 } },
+    ],
+  },
+  {
+    id: 'lego-brick',
+    name: 'LEGO Brick',
+    cat: 'signature',
+    signature: true,
+    sample: 'hippo.jpg',
+    tags: ['lego', 'brick', 'stud', 'toy', 'palette', '레고', '벽돌', '장난감', '시그니처'],
+    nodes: [
+      { shader: 'lego', p: { stud: 24, brick: 2, stagger: 1, seam: 0.45, relief: 1.25, angle: 130, gloss: 0.65, palette: 1, saturate: 0.5, contrast: 1.3, pulse: 0.25 } },
+      { shader: 'bloom', p: { threshold: 0.62, intensity: 0.7, radius: 10, halo: 0.4, saturation: 1.3 } },
+    ],
+  },
+  {
+    id: 'disco-sparkle',
+    name: 'Disco Sparkle',
+    cat: 'signature',
+    signature: true,
+    sample: 'vangogh.jpg',
+    tags: ['disco', 'mirror ball', 'sequin', 'sparkle', 'glint', '디스코', '미러볼', '반짝', '시그니처'],
+    nodes: [
+      { shader: 'disco', p: { tile: 18, jitter: 0.6, sparkle: 0.55, gloss: 0.85, shine: 0.8, chroma: 0.35, speed: 0.7, zoom: 1.2, pulse: 0.55 } },
+      { shader: 'bloom', p: { mode: 1, threshold: 0.72, radius: 10, intensity: 0.75, halo: 0.45, streak: 0.4, streakLen: 0.65, saturation: 1.35 }, c: { tint: '#ffe6f4', streakCol: '#9fd0ff' } },
+    ],
+  },
+  {
+    id: 'pixel-mosaic',
+    name: 'Pixel Mosaic',
+    cat: 'signature',
+    signature: true,
+    sample: 'wave.jpg',
+    tags: ['mosaic', 'pixel', 'pixel art', 'tile', '8bit', '모자이크', '픽셀', '시그니처'],
+    nodes: [
+      { shader: 'mosaic', p: { mode: 1, cell: 13, gap: 0.45, bevel: 0.65, vary: 0.3, levels: 8, palette: 0, contrast: 1.15, bright: 0.02, gloss: 0.5, pulse: 0.2 } },
+      { shader: 'bloom', p: { threshold: 0.68, intensity: 0.6, radius: 8, halo: 0.35, saturation: 1.25 } },
+    ],
+  },
+  {
+    id: 'crosshatch-print',
+    name: 'Crosshatch Print',
+    cat: 'signature',
+    signature: true,
+    sample: 'armor.jpg',
+    tags: ['halftone', 'cross', 'crosshatch', 'print', '하프톤', '크로스', '교차', '시그니처'],
+    nodes: [
+      { shader: 'halftone', p: { mode: 0, shape: 4, cell: 9, angle: 45, gain: 0.12, soft: 0.15, contrast: 1.4, pulse: 0.2 }, c: { ink: '#12110f', paper: '#efe7d5' } },
+    ],
+  },
+  {
+    id: 'diagonal-print',
+    name: 'Diagonal Print',
+    cat: 'signature',
+    signature: true,
+    sample: 'wave.jpg',
+    tags: ['halftone', 'diagonal', 'hatching', 'print', '하프톤', '대각선', '해칭', '시그니처'],
+    nodes: [
+      { shader: 'halftone', p: { mode: 0, shape: 5, cell: 7, angle: 30, gain: 0.05, soft: 0.2, contrast: 1.45, pulse: 0.2 }, c: { ink: '#182a4a', paper: '#f3ecdc' } },
+    ],
+  },
   // ── Grid · 키네틱 스트레치 ─────────────────────────────────────────
   {
     id: 'swiss-stretch',
@@ -597,4 +677,5 @@ export const LOOKS: LookSpec[] = [
       { shader: 'blend', p: { layer: 4, mode: 2, opacity: 0.75, maskMode: 2, feather: 0.6 } },
     ],
   },
+
 ];

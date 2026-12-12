@@ -3,6 +3,7 @@
 import { ArrowRight } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from '../../state/store';
+import { BrandLogo } from '../Brand';
 import { setEnterHandler } from './enter';
 import { IntroGL } from './introGl';
 import { createSim, pickZone, stepSim } from './introSim';
@@ -35,14 +36,6 @@ function useReducedMotion() {
     return () => mq.removeEventListener('change', on);
   }, []);
   return calm;
-}
-
-function Mark({ size = 18 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <path d="M5 5h7v7H5zM5 14h7v13H5zM14 5h13v5H14zM14 12h5v15h-5zM21 12h6v6h-6zM21 20h6v7h-6z" fill="#d7ff3e" />
-    </svg>
-  );
 }
 
 export function Intro() {
@@ -283,9 +276,8 @@ export function Intro() {
       <div className="kx-intro-ui relative flex min-h-full flex-col px-6 pb-7 pt-5 sm:px-10 lg:px-16 xl:px-20">
         <header ref={headRef} className="kx-intro-in flex h-9 items-center justify-between" style={delay(0)}>
           <div className="flex items-center gap-2.5">
-            <Mark />
-            <span className="text-[13.5px] font-semibold tracking-tight">FRACT</span>
-            <span className="rounded-[5px] border border-line2 px-1.5 py-px font-mono text-[9.5px] tracking-[0.08em] text-fg2">2.0</span>
+            <BrandLogo height={22} />
+            <span className="rounded-[5px] border border-line2 px-1.5 py-px font-mono text-[9.5px] tracking-[0.08em] text-fg2">2.1</span>
           </div>
           <div className="flex items-center gap-4 font-mono text-[10.5px] tracking-[0.06em] text-fg3">
             <span className="hidden sm:inline">WEBGL2 · SYNTH AUDIO · NO MIC</span>

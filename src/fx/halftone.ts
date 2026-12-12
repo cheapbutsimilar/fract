@@ -27,13 +27,30 @@ float dotCov(vec2 p, float d) {
   if (d <= 0.001) return 0.0;
   int s = int(gShape + 0.5);
   float dist, r;
+  vec2 q = abs(p);
   // 면적 = 농도가 되도록 반경을 역산 (진한 톤에선 망점이 이어져 셀을 꽉 채운다)
   if (s == 0) {
     dist = length(p);
     r = d < 0.785 ? sqrt(d / 3.14159265) : mix(0.5, 0.7072, (d - 0.785) / 0.215);
-  } else if (s == 1) { dist = max(abs(p.x), abs(p.y)); r = sqrt(d) * 0.5; }
-  else if (s == 2) { dist = abs(p.x) + abs(p.y); r = d < 0.5 ? sqrt(d * 0.5) : 1.0 - sqrt((1.0 - d) * 0.5); }
-  else { dist = abs(p.y); r = d * 0.5; }
+  } else if (s == 1) { dist = max(q.x, q.y); r = sqrt(d) * 0.5; }
+  else if (s == 2) { dist = q.x + q.y; r = d < 0.5 ? sqrt(d * 0.5) : 1.0 - sqrt((1.0 - d) * 0.5); }
+  else if (s == 3) { dist = q.y; r = d * 0.5; }
+  else if (s == 4) {
+    // Cross(+): 가로팔·세로팔 두 사각형의 합집합 — 농도가 오르면 팔이 길고 두꺼워져 셀을 채운다
+    float ext = 0.5 * sqrt(clamp(d, 0.0, 1.0));
+    float arm = 0.5 * pow(clamp(d, 0.0, 1.0), 1.12);
+    vec2 d1 = q - vec2(ext, arm);
+    vec2 d2 = q - vec2(arm, ext);
+    float sd = min(length(max(d1, 0.0)) + min(max(d1.x, d1.y), 0.0),
+                   length(max(d2, 0.0)) + min(max(d2.x, d2.y), 0.0));
+    return 1.0 - smoothstep(-gAA, gAA, sd);
+  } else {
+    // Diagonal(/): 45° 대각 해칭 — 셀 안에 주기 0.5 의 대각선, 농도가 선 두께가 된다
+    float t = dot(p, vec2(0.70710678, 0.70710678));
+    float dd = abs(fract(t * 2.0 + 0.5) - 0.5) * 0.5;
+    float w2 = 0.25 * clamp(d, 0.0, 1.0);
+    return 1.0 - smoothstep(w2 - gAA, w2 + gAA, dd);
+  }
   r += gAA * smoothstep(0.85, 1.0, d) * 1.5;
   return smoothstep(r + gAA, r - gAA, dist);
 }
@@ -124,7 +141,7 @@ export const halftone: FxModule = {
     cat: 'print',
     params: [
       sel('mode', 'Mode', ['Mono', 'CMYK', 'LED Dot Matrix']),
-      sel('shape', 'Dot Shape', ['Circle', 'Square', 'Diamond', 'Line']),
+      sel('shape', 'Dot Shape', ['Circle', 'Square', 'Diamond', 'Line', 'Cross', 'Diagonal']),
       f('cell', 'Cell Size', 3, 40, 9, 0.5, 'px'),
       f('angle', 'Screen Angle', 0, 180, 45, 1, '°'),
       f('gain', 'Dot Gain', -0.5, 0.8, 0.1),

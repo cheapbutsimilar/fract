@@ -14,6 +14,9 @@ import { glitch } from './glitch';
 import { duotone } from './duotone';
 import { kaleido } from './kaleido';
 import { sketch } from './sketch';
+import { mosaic } from './mosaic';
+import { lego } from './lego';
+import { disco } from './disco';
 
 export const EXT_FX: Record<ExtShaderKind, FxModule> = {
   ascii,
@@ -29,6 +32,9 @@ export const EXT_FX: Record<ExtShaderKind, FxModule> = {
   duotone,
   kaleido,
   sketch,
+  mosaic,
+  lego,
+  disco,
 };
 
-export const EXT_ORDER: ExtShaderKind[] = ['ascii', 'halftone', 'dither', 'pixelsort', 'mosh', 'glass', 'chroma', 'bloom', 'blend', 'glitch', 'duotone', 'kaleido', 'sketch'];
+export const EXT_ORDER: ExtShaderKind[] = ['ascii', 'halftone', 'dither', 'pixelsort', 'mosh', 'glass', 'chroma', 'bloom', 'blend', 'glitch', 'duotone', 'kaleido', 'sketch', 'mosaic', 'lego', 'disco'];

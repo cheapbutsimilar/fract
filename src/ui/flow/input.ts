@@ -25,6 +25,7 @@ export function isEmptyCanvas(t: Element | null): boolean {
 
 /**
  * root 안에서 일어난 우클릭·보조 클릭의 브라우저 기본 동작을 캡처 단계 최우선으로 막는다.
+ * 엄지 버튼(3·4)은 뒤로/앞으로 가기 기본 동작을 막아 캔버스 팬으로 쓴다.
  * onMenu 는 contextmenu 때만 불린다 (제자리 메뉴 열기).
  */
 export function guardContextMenu(
@@ -47,6 +48,9 @@ export function guardContextMenu(
     if (e.button === 2) {
       e.preventDefault();
       e.stopImmediatePropagation();
+    } else if (e.button === 3 || e.button === 4) {
+      // 엄지(사이드) 버튼: 캔버스 팬에 쓴다 — 브라우저 뒤로/앞으로 가기로 새지 않게 기본 동작을 막는다
+      e.preventDefault();
     } else if (e.button === 1 && e.type === 'mousedown') {
       // 휠 클릭 자동 스크롤 차단 (팬은 pointerdown 에서 처리)
       e.preventDefault();
