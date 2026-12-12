@@ -9,11 +9,12 @@ import {
   imageSize,
   mp4Size,
   mp4Supported,
-  OPUS_COMPAT_WARNING,
+  opusCompatWarning,
   resolveFps,
 } from '../engine/export';
+import { tf } from '../state/i18n';
 import { runtime } from '../state/runtime';
-import { useStore, type ExportFps, type ExportFormat } from '../state/store';
+import { useStore, useT, type ExportFps, type ExportFormat } from '../state/store';
 import { Btn, cx, Segmented } from './controls';
 
 let abort: AbortController | null = null;
@@ -23,6 +24,7 @@ const FORMATS: ExportFormat[] = ['png', 'jpg', 'svg', 'mp4'];
 
 /** 숫자 입력: 표시 문자열을 그대로 보관해 "01.5" 같은 선행 0 이 생기지 않게 한다 */
 function LengthField({ value, onCommit }: { value: number; onCommit: (v: number) => void }) {
+  const t = useT();
   const [text, setText] = useState(String(value));
   const commit = (raw: string): void => {
     const n = Number(raw);
@@ -34,7 +36,7 @@ function LengthField({ value, onCommit }: { value: number; onCommit: (v: number)
     <input
       type="text"
       inputMode="decimal"
-      aria-label="길이 (초)"
+      aria-label={t('길이 (초)')}
       value={text}
       onChange={(e) => setText(e.target.value)}
       onBlur={(e) => commit(e.target.value)}
@@ -54,6 +56,8 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
   const audio = useStore((s) => s.audio);
   const loopSec = useStore((s) => s.doc.reactive.loopSec);
   const exp = useStore((s) => s.exp);
+  const bypass = useStore((s) => s.bypass);
+  const t = useT();
   // 엔진이 갱신하는 값은 스토어로 구독해야 패널이 열린 채로도 표기가 따라온다
   const srcFps = useStore((s) => s.srcFps);
   const videoAudio = useStore((s) => s.videoAudio);
@@ -81,7 +85,7 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
   const mp4 = source ? mp4Size(side) : { w: 0, h: 0 };
   const fpsValue = resolveFps(fpsChoice, srcFps);
   // 내보낼 오디오 소스: 업로드한 MP3/WAV → 없으면 영상 자체 트랙
-  const audioSource = audio ? audio.name : videoAudio ? (source?.name ?? '영상 오디오') : null;
+  const audioSource = audio ? audio.name : videoAudio ? (source?.name ?? t('영상 오디오')) : null;
 
   // 이 브라우저가 실제로 쓸 오디오 코덱을 미리 확인해 Opus 폴백이면 내보내기 전에 경고한다
   const [audioCodec, setAudioCodec] = useState<'aac' | 'opus' | null | undefined>(undefined);
@@ -103,14 +107,14 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
     onClose();
     try {
       if (format === 'png' || format === 'jpg') {
-        st.ui({ busy: { label: `${format.toUpperCase()} 렌더링`, progress: 0.5 } });
+        st.ui({ busy: { label: `${format.toUpperCase()} ${t('렌더링')}`, progress: 0.5 } });
         await exportImage(format, scale);
       } else if (format === 'svg') {
-        st.ui({ busy: { label: 'SVG 벡터화', progress: 0.5 } });
+        st.ui({ busy: { label: t('SVG 벡터화'), progress: 0.5 } });
         await exportSvg();
       } else {
         abort = new AbortController();
-        st.ui({ busy: { label: 'MP4 준비', progress: 0 } });
+        st.ui({ busy: { label: t('MP4 준비'), progress: 0 } });
         const res = await exportMp4({
           seconds: Math.max(0.5, Math.min(180, seconds)),
           maxSide: side,
@@ -119,20 +123,24 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
           onProgress: (p, label) => useStore.getState().ui({ busy: { label: `MP4 · ${label}`, progress: p } }),
         });
         st.notify(
-          `MP4 저장 완료 · ${res.width}×${res.height} · ${res.frames}프레임 @ ${res.fps}fps · ${
-            res.hasAudio
-              ? `오디오 포함(${res.audioCodec === 'opus' ? 'Opus' : 'AAC'})`
+          tf('MP4 저장 완료 · {w}×{h} · {n}프레임 @ {fps}fps · {audio}', {
+            w: res.width,
+            h: res.height,
+            n: res.frames,
+            fps: res.fps,
+            audio: res.hasAudio
+              ? tf('오디오 포함({codec})', { codec: res.audioCodec === 'opus' ? 'Opus' : 'AAC' })
               : audioSource
-                ? '무음 · 이 브라우저에서 오디오 인코딩 불가'
-                : '무음(오디오 트랙 없음)'
-          }${res.compatWarning ? ` · ⚠ ${res.compatWarning}` : ''}`,
+                ? t('무음 · 이 브라우저에서 오디오 인코딩 불가')
+                : t('무음(오디오 트랙 없음)'),
+          }) + (res.compatWarning ? ` · ⚠ ${res.compatWarning}` : ''),
         );
       }
     } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') st.notify('내보내기를 취소했습니다');
+      if (e instanceof DOMException && e.name === 'AbortError') st.notify(t('내보내기를 취소했습니다'));
       else {
         console.error(e);
-        st.notify(`내보내기 실패: ${e instanceof Error ? e.message : String(e)}`);
+        st.notify(tf('내보내기 실패: {e}', { e: e instanceof Error ? e.message : String(e) }));
       }
     } finally {
       abort = null;
@@ -178,15 +186,16 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
             ]}
           />
           <p className="mt-2 font-mono text-[10.5px] text-fg3">
-            {size.w} × {size.h} px{source && size.w < source.w * scale ? ' · GPU 한계로 축소' : ''}
+            {size.w} × {size.h} px{source && size.w < source.w * scale ? t(' · GPU 한계로 축소') : ''}
           </p>
         </>
       )}
 
       {format === 'svg' && (
         <p className="mt-4 text-[11.5px] leading-relaxed text-fg3">
-          편집 가능한 벡터 — <b className="font-medium text-fg2">그리드선 · 타이포 · 슬라이스</b>가 각각 그룹으로 분리됩니다. 스트레치 슬라이스는
-          그라디언트 사각형으로, 셰이더 결과는 별도 래스터 레이어로 들어갑니다.
+          {t(
+            '편집 가능한 벡터 — 그리드선 · 타이포 · 슬라이스가 각각 그룹으로 분리됩니다. 스트레치 슬라이스는 그라디언트 사각형으로, 셰이더 결과는 별도 래스터 레이어로 들어갑니다.',
+          )}
         </p>
       )}
 
@@ -218,37 +227,39 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
             {mp4.w} × {mp4.h} px · {fpsValue} fps
             {fpsChoice === 'source'
               ? srcFps
-                ? ` · 소스 ${Number.isInteger(srcFps) ? srcFps : srcFps.toFixed(3)} fps`
+                ? tf(' · 소스 {fps} fps', { fps: Number.isInteger(srcFps) ? srcFps : srcFps.toFixed(3) })
                 : source?.kind === 'video'
-                  ? ' · 소스 FPS 미측정(재생하면 측정)'
+                  ? t(' · 소스 FPS 미측정(재생하면 측정)')
                   : ''
               : ''}
           </p>
           <label className="mt-3 flex items-center justify-between">
-            <span className="text-[12px] text-fg2">길이 (초)</span>
+            <span className="text-[12px] text-fg2">{t('길이 (초)')}</span>
             <LengthField value={seconds} onCommit={setSeconds} />
           </label>
           <div className="mt-3 rounded-md bg-s2 px-2.5 py-2">
             <div className="kx-label mb-1">Audio</div>
             <p className={cx('text-[11.5px] leading-snug', audioSource ? 'text-fg2' : 'text-fg3')}>
-              {audioSource ? `오디오 포함 · ${audioSource}` : '무음 · 오디오 트랙이 없습니다'}
+              {audioSource ? tf('오디오 포함 · {name}', { name: audioSource }) : t('무음 · 오디오 트랙이 없습니다')}
             </p>
             {audioSource && audioCodec === 'opus' && (
               <p className="mt-1 text-[10.5px] leading-snug text-amber-300/90">
-                ⚠ 이 브라우저는 AAC 인코딩을 지원하지 않아 Opus 로 저장됩니다. {OPUS_COMPAT_WARNING}
+                {t('⚠ 이 브라우저는 AAC 인코딩을 지원하지 않아 Opus 로 저장됩니다. ')}
+                {opusCompatWarning()}
               </p>
             )}
             {audioSource && audioCodec === null && (
-              <p className="mt-1 text-[10.5px] leading-snug text-amber-300/90">⚠ 이 브라우저는 오디오 인코딩을 지원하지 않아 무음으로 저장됩니다.</p>
+              <p className="mt-1 text-[10.5px] leading-snug text-amber-300/90">{t('⚠ 이 브라우저는 오디오 인코딩을 지원하지 않아 무음으로 저장됩니다.')}</p>
             )}
             {audioSource && audioCodec !== 'opus' && audioCodec !== null && (
-              <p className="mt-1 text-[10.5px] leading-snug text-fg3">AAC 로 저장하고, 브라우저가 AAC 인코딩을 지원하지 않으면 Opus 로 저장됩니다.</p>
+              <p className="mt-1 text-[10.5px] leading-snug text-fg3">{t('AAC 로 저장하고, 브라우저가 AAC 인코딩을 지원하지 않으면 Opus 로 저장됩니다.')}</p>
             )}
           </div>
           <p className="mt-2 text-[11.5px] leading-relaxed text-fg3">
-            오프스크린에서 한 프레임씩 순차 렌더 → WebCodecs 인코딩. 화면 녹화가 아니라서 프레임 드랍이 없습니다.
-            {!mp4Supported() && ' ⚠ 이 브라우저는 WebCodecs 를 지원하지 않습니다.'}
+            {t('오프스크린에서 한 프레임씩 순차 렌더 → WebCodecs 인코딩. 화면 녹화가 아니라서 프레임 드랍이 없습니다.')}
+            {!mp4Supported() && t(' ⚠ 이 브라우저는 WebCodecs 를 지원하지 않습니다.')}
           </p>
+          {bypass && <p className="mt-2 text-[11px] leading-snug text-amber-300/90">{t('효과 OFF 상태입니다 — 내보내기는 효과가 적용된 결과를 렌더합니다')}</p>}
         </>
       )}
 
@@ -261,13 +272,14 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
         <Download size={14} />
         Export {format.toUpperCase()}
       </Btn>
-      {!source && <p className="mt-2 text-center text-[11px] text-fg3">먼저 이미지나 영상을 불러오세요</p>}
+      {!source && <p className="mt-2 text-center text-[11px] text-fg3">{t('먼저 이미지나 영상을 불러오세요')}</p>}
     </div>
   );
 }
 
 export function BusyOverlay() {
   const busy = useStore((s) => s.busy);
+  const t = useT();
   if (!busy) return null;
   const isMp4 = busy.label.startsWith('MP4');
   return (
@@ -282,7 +294,7 @@ export function BusyOverlay() {
           <span className="font-mono text-[10.5px] text-fg3">{Math.round(busy.progress * 100)}%</span>
           {isMp4 && (
             <Btn onClick={cancelExport} className="h-6 px-2 text-[11px]">
-              취소
+              {t('취소')}
             </Btn>
           )}
         </div>

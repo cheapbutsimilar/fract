@@ -29,6 +29,9 @@ uniform float u_hasAlpha;
 uniform float u_level;
 uniform float u_motionSig;
 uniform vec2 u_trackXY;
+// 소스 루마 자동 레벨 구간(엔진 분석값, 0..1) — 없으면 0/1
+uniform float u_autoLo;
+uniform float u_autoHi;
 const float TAU = 6.28318530718;
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 float hash12(vec2 p) {

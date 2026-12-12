@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { engine } from '../../engine/engine';
 import { onFrame } from '../../state/runtime';
+import { T } from '../../state/i18n';
 import type { ModSource } from '../../state/types';
 import { cx } from '../controls';
 import { SIG_COLOR } from './constants';
@@ -15,7 +16,7 @@ export function ImagePort({ node, side, title }: { node: string; side: 'in' | 'o
       data-port={side}
       data-port-node={node}
       data-anchor={side === 'in' ? anchorIn(node) : anchorOut(node)}
-      title={title ?? (side === 'in' ? '이미지 입력 — 출력 포트를 여기로 끌어 연결' : '이미지 출력 — 끌어서 다른 노드 입력에 연결')}
+      title={title ?? (side === 'in' ? T('이미지 입력 — 출력 포트를 여기로 끌어 연결') : T('이미지 출력 — 끌어서 다른 노드 입력에 연결'))}
       className={cx(
         'group/port absolute top-[22px] z-10 grid h-5 w-5 -translate-y-1/2 cursor-crosshair place-items-center',
         side === 'in' ? '-left-[10px]' : '-right-[10px]',
@@ -55,7 +56,7 @@ export function SignalPort({ node, src, label }: { node: string; src: ModSource;
         data-port-node={node}
         data-sig={src}
         data-anchor={anchorSig(node, src)}
-        title={`${label} 신호 — 다른 노드 카드로 끌어 파라미터에 연결`}
+        title={T('{a} 신호 — 다른 노드 카드로 끌어 파라미터에 연결').replace('{a}', label)}
         className="group/port absolute -right-[10px] top-1/2 z-10 grid h-5 w-5 -translate-y-1/2 cursor-crosshair place-items-center"
       >
         <i

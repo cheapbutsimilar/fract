@@ -31,7 +31,7 @@ export function modTargets(node: PipeNode): ModTarget[] {
     const def = SHADER_DEFS[node.shader.kind];
     return [
       { key: 'mix', label: 'Mix', min: 0, max: 1 },
-      ...def.params.filter((p) => !p.options).map((p) => ({ key: p.key, label: p.label, min: p.min, max: p.max })),
+      ...def.params.filter((p) => !p.options && !p.toggle).map((p) => ({ key: p.key, label: p.label, min: p.min, max: p.max })),
     ];
   }
   if (node.type === 'stretch') {

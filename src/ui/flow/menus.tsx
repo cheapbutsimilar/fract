@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { modTargets } from '../../engine/mods';
 import * as G from '../../state/graph';
+import { T } from '../../state/i18n';
 import { useStore } from '../../state/store';
 import type { ModSource, NodePos } from '../../state/types';
 import { AUDIO_ACCEPT, MEDIA_ACCEPT, pickFiles } from '../actions';
@@ -45,7 +46,7 @@ export function addNodeItems(pos: NodePos, env: MenuEnv): MenuItem[] {
     })),
     {
       key: 'add:branch',
-      label: '새 분기 (병렬 비교)',
+      label: T('새 분기 (병렬 비교)'),
       icon: <GitBranch size={13} />,
       sep: true,
       onSelect: () => env.select(G.branchOutId(newBranchAt(pos))),
@@ -55,11 +56,11 @@ export function addNodeItems(pos: NodePos, env: MenuEnv): MenuItem[] {
 
 export function canvasMenu(pos: NodePos, env: MenuEnv): MenuItem[] {
   return [
-    { key: 'add', label: '노드 추가', icon: <Plus size={13} />, items: addNodeItems(pos, env) },
-    { key: 'media', label: '미디어 업로드 / 교체', icon: <Upload size={13} />, onSelect: () => pickFiles(MEDIA_ACCEPT) },
-    { key: 'arrange', label: '자동 정렬', icon: <LayoutGrid size={13} />, sep: true, onSelect: env.arrange },
-    { key: 'fit', label: '화면에 맞추기 (Fit)', icon: <Maximize size={13} />, hint: 'F', onSelect: env.fit },
-    { key: 'reset', label: '100% 줌 리셋', icon: <Scan size={13} />, hint: '0', onSelect: env.reset },
+    { key: 'add', label: T('노드 추가'), icon: <Plus size={13} />, items: addNodeItems(pos, env) },
+    { key: 'media', label: T('미디어 업로드 / 교체'), icon: <Upload size={13} />, onSelect: () => pickFiles(MEDIA_ACCEPT) },
+    { key: 'arrange', label: T('자동 정렬'), icon: <LayoutGrid size={13} />, sep: true, onSelect: env.arrange },
+    { key: 'fit', label: T('화면에 맞추기 (Fit)'), icon: <Maximize size={13} />, hint: 'F', onSelect: env.fit },
+    { key: 'reset', label: T('100% 줌 리셋'), icon: <Scan size={13} />, hint: '0', onSelect: env.reset },
   ];
 }
 
@@ -67,10 +68,10 @@ export function nodeMenu(id: string, env: MenuEnv): MenuItem[] {
   const doc = st().doc;
   if (id === G.SOURCE_ID) {
     return [
-      { key: 'media', label: '미디어 업로드 / 교체', icon: <Upload size={13} />, onSelect: () => pickFiles(MEDIA_ACCEPT) },
+      { key: 'media', label: T('미디어 업로드 / 교체'), icon: <Upload size={13} />, onSelect: () => pickFiles(MEDIA_ACCEPT) },
       {
         key: 'branch',
-        label: '새 분기 (병렬 비교)',
+        label: T('새 분기 (병렬 비교)'),
         icon: <GitBranch size={13} />,
         onSelect: () => {
           const p = doc.layout[G.SOURCE_ID] ?? { x: 0, y: 0 };
@@ -79,18 +80,18 @@ export function nodeMenu(id: string, env: MenuEnv): MenuItem[] {
       },
     ];
   }
-  if (id === G.AUDIO_ID) return [{ key: 'audio', label: '오디오 불러오기', icon: <AudioLines size={13} />, onSelect: () => pickFiles(AUDIO_ACCEPT) }];
+  if (id === G.AUDIO_ID) return [{ key: 'audio', label: T('오디오 불러오기'), icon: <AudioLines size={13} />, onSelect: () => pickFiles(AUDIO_ACCEPT) }];
   if (id === G.OUTPUT_ID) {
     return [
-      { key: 'fit', label: '화면에 맞추기 (Fit)', icon: <Maximize size={13} />, hint: 'F', onSelect: env.fit },
-      { key: 'reset', label: '100% 줌 리셋', icon: <Scan size={13} />, hint: '0', onSelect: env.reset },
+      { key: 'fit', label: T('화면에 맞추기 (Fit)'), icon: <Maximize size={13} />, hint: 'F', onSelect: env.fit },
+      { key: 'reset', label: T('100% 줌 리셋'), icon: <Scan size={13} />, hint: '0', onSelect: env.reset },
     ];
   }
   if (id.startsWith('out:')) {
     const b = id.slice(4);
     return [
-      { key: 'promote', label: '메인으로 승격', icon: <ArrowUpToLine size={13} />, onSelect: () => st().flowPromote(b) },
-      { key: 'remove', label: '분기 삭제', icon: <Trash2 size={13} />, danger: true, sep: true, onSelect: () => st().flowRemoveBranch(b) },
+      { key: 'promote', label: T('메인으로 승격'), icon: <ArrowUpToLine size={13} />, onSelect: () => st().flowPromote(b) },
+      { key: 'remove', label: T('분기 삭제'), icon: <Trash2 size={13} />, danger: true, sep: true, onSelect: () => st().flowRemoveBranch(b) },
     ];
   }
   const loc = G.locate(doc, id);
@@ -100,13 +101,13 @@ export function nodeMenu(id: string, env: MenuEnv): MenuItem[] {
   return [
     {
       key: 'bypass',
-      label: n.enabled ? '바이패스 (끄기)' : '활성화 (켜기)',
+      label: n.enabled ? T('바이패스 (끄기)') : T('활성화 (켜기)'),
       icon: <Power size={13} />,
       onSelect: () => st().setNode(id, { enabled: !n.enabled }),
     },
     {
       key: 'dup',
-      label: '복제',
+      label: T('복제'),
       icon: <Copy size={13} />,
       hint: 'Ctrl D',
       onSelect: () => {
@@ -114,10 +115,10 @@ export function nodeMenu(id: string, env: MenuEnv): MenuItem[] {
         if (nid) env.select(nid);
       },
     },
-    { key: 'disconnect', label: '연결 끊기', icon: <Unlink size={13} />, disabled: loose, onSelect: () => st().flowDisconnect(id) },
+    { key: 'disconnect', label: T('연결 끊기'), icon: <Unlink size={13} />, disabled: loose, onSelect: () => st().flowDisconnect(id) },
     {
       key: 'branch',
-      label: '여기서 분기 (비교)',
+      label: T('여기서 분기 (비교)'),
       icon: <GitBranch size={13} />,
       disabled: loose,
       onSelect: () => {
@@ -127,7 +128,7 @@ export function nodeMenu(id: string, env: MenuEnv): MenuItem[] {
     },
     {
       key: 'delete',
-      label: '삭제',
+      label: T('삭제'),
       icon: <Trash2 size={13} />,
       hint: 'Del',
       danger: true,
@@ -152,7 +153,7 @@ export function paramMenu(src: ModSource, nodeId: string): MenuItem[] {
     return {
       key: `p:${t.key}`,
       label: t.label,
-      hint: wired ? '연결됨' : `${fmt(t.min)}–${fmt(t.max)}`,
+      hint: wired ? T('연결됨') : `${fmt(t.min)}–${fmt(t.max)}`,
       disabled: wired,
       onSelect: () => {
         st().modAdd(src, nodeId, t.key);

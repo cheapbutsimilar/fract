@@ -33,6 +33,9 @@ export interface Analysis {
   /** 테두리 링(배경 추정)과 중앙 박스(피사체 추정)의 평균 휘도 */
   bgLuma: number;
   fgLuma: number;
+  /** 루마 분포의 2% / 98% 지점 — Auto Levels 범위 */
+  loLuma: number;
+  hiLuma: number;
 }
 
 export function analyze(img: ImageData): Analysis {
@@ -95,7 +98,27 @@ export function analyze(img: ImageData): Analysis {
   const centerN = (w - 2 * cx0) * (h - 2 * cy0);
   const bgLuma = ringN > 0 ? (total - inner) / ringN : 0.5;
   const fgLuma = centerN > 0 ? box(sumL, W, cx0, cy0, w - cx0, h - cy0) / centerN : 0.5;
-  return { w, h, sumL, sumL2, sumE, sumA, sumA2, hasAlpha, bgLuma, fgLuma };
+  // 휘도 히스토그램(64단계) → 2%/98% 지점. 어둡거나 바랜 소스도 ASCII 가 또렷해진다.
+  const BINS = 64;
+  const hist = new Float64Array(BINS);
+  for (let i = 0; i < n; i++) hist[Math.min(BINS - 1, Math.max(0, Math.floor(L[i] * BINS)))] += 1;
+  const pick = (frac: number): number => {
+    const want = n * frac;
+    let acc = 0;
+    for (let b = 0; b < BINS; b++) {
+      acc += hist[b];
+      if (acc >= want) return (b + 0.5) / BINS;
+    }
+    return 1;
+  };
+  let loLuma = pick(0.02);
+  let hiLuma = pick(0.98);
+  if (hiLuma - loLuma < 0.08) {
+    // 거의 단색(로고·플랫 배경)은 확장하지 않는다 — 그대로 두면 원본 대비가 유지된다
+    loLuma = 0;
+    hiLuma = 1;
+  }
+  return { w, h, sumL, sumL2, sumE, sumA, sumA2, hasAlpha, bgLuma, fgLuma, loLuma, hiLuma };
 }
 
 function box(sum: Float64Array, W: number, x0: number, y0: number, x1: number, y1: number): number {

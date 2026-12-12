@@ -2,7 +2,7 @@ import { PanelLeftClose, Search, X } from 'lucide-react';
 import { memo, useMemo, useState } from 'react';
 import { LOOK_CATS, LOOKS, type LookCat, type LookSpec } from '../state/presets';
 import { SHADER_DEFS } from '../state/shaderDefs';
-import { useStore } from '../state/store';
+import { useStore, useT } from '../state/store';
 import { cx, IconBtn } from './controls';
 import { NODE_LABEL } from './panels';
 
@@ -61,6 +61,7 @@ export function LeftPanel() {
   const lookId = useStore((s) => s.lookId);
   const thumbs = useStore((s) => s.thumbs);
   const ui = useStore((s) => s.ui);
+  const t = useT();
   const [q, setQ] = useState('');
   const [cat, setCat] = useState<CatFilter>('all');
 
@@ -87,7 +88,7 @@ export function LeftPanel() {
               {filtered ? `${list.length} / ${LOOKS.length}` : LOOKS.length}
             </span>
           </h2>
-          <IconBtn title="탐색기 접기" onClick={() => ui({ leftOpen: false })}>
+          <IconBtn title={t('탐색기 접기')} onClick={() => ui({ leftOpen: false })}>
             <PanelLeftClose size={15} strokeWidth={1.6} />
           </IconBtn>
         </header>
@@ -98,12 +99,12 @@ export function LeftPanel() {
               value={q}
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => e.key === 'Escape' && setQ('')}
-              placeholder="이름 · 이펙트 · 태그 (예: ascii, 글리치)"
-              aria-label="룩 검색"
+              placeholder={t('이름 · 이펙트 · 태그 (예: ascii, 글리치)')}
+              aria-label={t('룩 검색')}
               className="w-full bg-transparent text-[12px] text-fg outline-none placeholder:text-fg3 select-text"
             />
             {q && (
-              <button type="button" aria-label="검색어 지우기" onClick={() => setQ('')} className="text-fg3 hover:text-fg">
+              <button type="button" aria-label={t('검색어 지우기')} onClick={() => setQ('')} className="text-fg3 hover:text-fg">
                 <X size={12} />
               </button>
             )}
@@ -135,7 +136,7 @@ export function LeftPanel() {
           </div>
           {!list.length && (
             <div className="py-10 text-center text-[12px] text-fg3">
-              <p>일치하는 룩이 없습니다</p>
+              <p>{t('일치하는 룩이 없습니다')}</p>
               <button
                 type="button"
                 onClick={() => {
@@ -144,7 +145,7 @@ export function LeftPanel() {
                 }}
                 className="mt-2 text-[11.5px] text-fg2 underline-offset-2 hover:text-fg hover:underline"
               >
-                필터 초기화
+                {t('필터 초기화')}
               </button>
             </div>
           )}

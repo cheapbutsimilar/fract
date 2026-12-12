@@ -1,6 +1,8 @@
 // WebGL2 렌더러. React 와 무관하며, 프리뷰·썸네일·내보내기가 각각 인스턴스를 하나씩 쓴다.
 // 파이프라인: 소스 → [stretch | shader | typo | hud …(순서 자유)] → 프레젠트(Before/After 분할)
 import { SHADER_DEFS, type ShaderDef } from '../state/shaderDefs';
+import { tr } from '../state/i18n';
+import { useStore } from '../state/store';
 import type { Doc, PipeNode, ShaderKind, ShaderState } from '../state/types';
 import { compile, freeTarget, hexToRgb, makeTarget, makeTexture, type GL, type Program, type Target } from './gl';
 import { drawHud } from './hud';
@@ -27,6 +29,8 @@ export interface FrameInput {
   tracks: Track[];
   /** Before/After 분할 (-1 = 끔) */
   split: number;
+  /** 전체 효과 바이패스 — 파이프라인을 건너뛰고 원본만 그린다 */
+  bypass?: boolean;
   liveStroke: number[] | null;
   /** 실시간 데이터 패칭 신호(Audio·TrackingHUD) — doc.mods 와이어가 파라미터에 적용한다 */
   signals: Signals;
@@ -96,6 +100,9 @@ export class Renderer {
   private curNode: string | null = null;
   private autoKey = 0.42;
   private autoDark = false;
+  /** 소스 루마의 자동 레벨 구간(2~98%) — ASCII Auto Levels 가 쓴다 */
+  private autoLo = 0;
+  private autoHi = 1;
 
   private base: Target | null = null;
   private pp: Target[] = [];
@@ -131,7 +138,7 @@ export class Renderer {
       preserveDrawingBuffer: !!opts?.preserve,
       powerPreference: 'high-performance',
     });
-    if (!gl) throw new Error('WebGL2 를 사용할 수 없는 브라우저입니다');
+    if (!gl) throw new Error(tr('WebGL2 를 사용할 수 없는 브라우저입니다', useStore.getState().lang));
     this.gl = gl;
     this.maxTex = Math.min(8192, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
     this.initGL();
@@ -250,7 +257,7 @@ export class Renderer {
     src: TexImageSource,
     sw: number,
     sh: number,
-    opts: { video: boolean; hasAlpha: boolean; bgLuma?: number; fgLuma?: number },
+    opts: { video: boolean; hasAlpha: boolean; bgLuma?: number; fgLuma?: number; loLuma?: number; hiLuma?: number },
   ): void {
     const gl = this.gl;
     let upload: TexImageSource = src;
@@ -280,6 +287,8 @@ export class Renderer {
       this.autoKey = Math.max(0.08, Math.min(0.92, (opts.bgLuma + opts.fgLuma) / 2));
       this.autoDark = opts.fgLuma < opts.bgLuma;
     }
+    this.autoLo = opts.loLuma ?? 0;
+    this.autoHi = opts.hiLuma ?? 1;
     this.hasSource = true;
     this.clearHistory();
   }
@@ -557,6 +566,8 @@ export class Renderer {
     gl.uniform1f(p.u('u_hasAlpha'), this.hasAlpha ? 1 : 0);
     gl.uniform1f(p.u('u_autoKey'), this.autoKey);
     gl.uniform1f(p.u('u_autoDark'), this.autoDark ? 1 : 0);
+    gl.uniform1f(p.u('u_autoLo'), this.autoLo);
+    gl.uniform1f(p.u('u_autoHi'), this.autoHi);
     for (const d of def.params) gl.uniform1f(p.u(`u_${d.key}`), d.options ? (st.p[d.key] ?? d.def) : val(d.key, st.p[d.key] ?? d.def, d.min, d.max));
     for (const c of def.colors) {
       const rgb = hexToRgb(st.c[c.key] ?? c.def);
@@ -643,6 +654,20 @@ export class Renderer {
     gl.uniform3f(this.pPrep.u('u_bg'), bg[0], bg[1], bg[2]);
     this.tex(0, this.srcTex);
     this.draw();
+
+    // 전체 효과 OFF: 파이프라인(셰이더·타이포·HUD·스트레치)을 건너뛰고 원본만 그린다.
+    // 노드 상태·히스토리는 그대로 두므로 다시 켜면 곧바로 원래 결과로 돌아온다.
+    if (f.bypass) {
+      this.curNode = null;
+      this.begin(this.pPresent, null);
+      gl.uniform1i(this.pPresent.u('u_tex'), 0);
+      gl.uniform1i(this.pPresent.u('u_orig'), 1);
+      gl.uniform1f(this.pPresent.u('u_split'), -1);
+      this.tex(0, this.base.tex);
+      this.tex(1, this.base.tex);
+      this.draw();
+      return;
+    }
 
     let cur = this.base.tex;
     const seen = new Set<string>();

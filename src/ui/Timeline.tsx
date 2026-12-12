@@ -4,7 +4,7 @@ import { ChevronDown, Music, Pause, Play, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { engine } from '../engine/engine';
 import { BANDS, onFrame, runtime } from '../state/runtime';
-import { useStore } from '../state/store';
+import { useStore, useT } from '../state/store';
 import { AUDIO_ACCEPT, fmtTime, pickFiles } from './actions';
 import { Btn, cx, IconBtn } from './controls';
 import { LfoControls, MappingRows } from './panels';
@@ -30,6 +30,7 @@ function Track({ open }: { open: boolean }) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const head = useRef<HTMLDivElement>(null);
+  const t = useT();
   const audio = useStore((s) => s.audio);
   const steps = useStore((s) => s.doc.reactive.steps);
   const loopSec = useStore((s) => s.doc.reactive.loopSec);
@@ -109,7 +110,7 @@ function Track({ open }: { open: boolean }) {
       onPointerDown={scrub}
       className="relative h-12 cursor-ew-resize touch-none overflow-hidden rounded-lg border border-line bg-s2"
       role="slider"
-      aria-label="타임라인 스크럽"
+      aria-label={t('타임라인 스크럽')}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={0}
@@ -125,6 +126,7 @@ function Track({ open }: { open: boolean }) {
 /** 24밴드 EQ: 실시간 막대 + 드래그로 밴드별 게인 */
 function Eq({ open }: { open: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const t = useT();
   useEffect(() => {
     if (!open) return;
     return onFrame(() => {
@@ -189,7 +191,7 @@ function Eq({ open }: { open: boolean }) {
       onDoubleClick={() => useStore.getState().setReactive({ bandGains: new Array(BANDS).fill(1) })}
       className="h-[104px] w-full cursor-ns-resize touch-none"
       role="img"
-      aria-label="24밴드 EQ. 드래그해서 밴드별 게인을 조절, 더블클릭으로 초기화"
+      aria-label={t('24밴드 EQ. 드래그해서 밴드별 게인을 조절, 더블클릭으로 초기화')}
     />
   );
 }
@@ -223,6 +225,7 @@ export function Timeline() {
   const open = useStore((s) => s.timelineOpen);
   const playing = useStore((s) => s.playing);
   const audio = useStore((s) => s.audio);
+  const t = useT();
   const ui = useStore((s) => s.ui);
   return (
     <section
@@ -257,13 +260,13 @@ export function Timeline() {
                 <span className="flex items-center gap-1.5 text-[11.5px] text-fg2">
                   <Music size={12} />
                   <span className="max-w-[220px] truncate">{audio.name}</span>
-                  <button type="button" aria-label="오디오 제거" className="text-fg3 hover:text-fg" onClick={() => engine.clearAudio()}>
+                  <button type="button" aria-label={t('오디오 제거')} className="text-fg3 hover:text-fg" onClick={() => engine.clearAudio()}>
                     <X size={12} />
                   </button>
                 </span>
               ) : (
                 <Btn className="h-6 px-2 text-[11px]" onClick={() => pickFiles(AUDIO_ACCEPT)}>
-                  <Music size={12} /> MP3 / WAV 불러오기
+                  <Music size={12} /> {t('MP3 / WAV 불러오기')}
                 </Btn>
               )}
             </div>
@@ -276,7 +279,7 @@ export function Timeline() {
         <div className={cx('kx-scroll w-[264px] shrink-0 border-l border-line p-4')}>
           <div className="mb-3 flex items-center justify-between">
             <span className="kx-label">Reactive Mapping</span>
-            <IconBtn title="패널 닫기" onClick={() => ui({ timelineOpen: false })} className="-mr-1.5 -mt-1 h-6 w-6">
+            <IconBtn title={t('패널 닫기')} onClick={() => ui({ timelineOpen: false })} className="-mr-1.5 -mt-1 h-6 w-6">
               <ChevronDown size={14} />
             </IconBtn>
           </div>

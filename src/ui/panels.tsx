@@ -17,10 +17,9 @@ import { engine } from '../engine/engine';
 import { DEFAULT_WORDS } from '../state/presets';
 import { onFrame, runtime } from '../state/runtime';
 import { FX_CAT_LABEL, SHADER_DEFS, SHADER_ORDER, type FxCat } from '../state/shaderDefs';
-import { useStore } from '../state/store';
+import { useStore, useT } from '../state/store';
 import type { HudLink, HudMode, HudShape, NodeType, ReactSource, ShaderKind } from '../state/types';
 import { Btn, ColorRow, cx, IconBtn, Section, Segmented, Select, Slider, Switch, Toggle } from './controls';
-
 export const NODE_LABEL: Record<NodeType, string> = {
   stretch: 'Grid Stretch',
   typo: 'Swiss Typo',
@@ -32,7 +31,8 @@ function LayerSwitch({ type }: { type: Exclude<NodeType, 'shader'> }) {
   // 원본 싱글턴(id === type)은 항상 메인 체인에 있다(graph.ensureSingletons) — 읽기·쓰기 모두 그 노드를 대상으로 한다
   const enabled = useStore((s) => s.doc.pipeline.find((n) => n.id === type)?.enabled ?? false);
   const setNode = useStore((s) => s.setNode);
-  return <Switch value={enabled} label={`${NODE_LABEL[type]} 켜기`} onChange={(v) => setNode(type, { enabled: v })} />;
+  const t = useT();
+  return <Switch value={enabled} label={t('{a} 켜기').replace('{a}', NODE_LABEL[type])} onChange={(v) => setNode(type, { enabled: v })} />;
 }
 
 // ── 1. Grid Stretch ───────────────────────────────────────────────────
@@ -40,18 +40,19 @@ export function StretchPanel() {
   const p = useStore((s) => s.doc.stretch);
   const set = useStore((s) => s.setStretch);
   const cellAction = useStore((s) => s.cellAction);
+  const t = useT();
   const overrides = p.pinned.length + p.flipped.length + p.split.length;
   const h = 100 - Math.round(p.balance);
   return (
     <>
       <Section title="Quadtree" right={<LayerSwitch type="stretch" />}>
         <div className="flex items-center gap-2">
-          <Btn variant="solid" className="flex-1" onClick={() => engine.analyzeNow()} title="현재 프레임으로 다시 분할">
+          <Btn variant="solid" className="flex-1" onClick={() => engine.analyzeNow()} title={t('현재 프레임으로 다시 분할')}>
             <RefreshCw size={13} />
-            다시 분할 · Analyze
+            {t('다시 분할 · Analyze')}
           </Btn>
           <IconBtn
-            title={p.seedLocked ? '시드 잠금 해제' : '시드 잠금'}
+            title={p.seedLocked ? t('시드 잠금 해제') : t('시드 잠금')}
             active={p.seedLocked}
             onClick={() => set({ seedLocked: !p.seedLocked })}
             className="border border-line"
@@ -63,13 +64,13 @@ export function StretchPanel() {
           <span>SEED {String(p.seed).padStart(5, '0')}</span>
           <CellCount />
         </div>
-        <Slider label="세분화 복잡도" value={p.complexity} min={0} max={1} def={0.6} onChange={(v) => set({ complexity: v })} />
-        <Slider label="그리드 밀도" value={p.density} min={0} max={1} def={0.4} onChange={(v) => set({ density: v })} />
+        <Slider label={t('세분화 복잡도')} value={p.complexity} min={0} max={1} def={0.6} onChange={(v) => set({ complexity: v })} />
+        <Slider label={t('그리드 밀도')} value={p.density} min={0} max={1} def={0.4} onChange={(v) => set({ density: v })} />
       </Section>
       <Section title="Pixel Stretch">
-        <Slider label="스트레치 강도" value={p.strength} min={0} max={100} step={1} unit="%" def={85} onChange={(v) => set({ strength: v })} />
+        <Slider label={t('스트레치 강도')} value={p.strength} min={0} max={100} step={1} unit="%" def={85} onChange={(v) => set({ strength: v })} />
         <Slider
-          label="스트레치 밸런스"
+          label={t('스트레치 밸런스')}
           value={p.balance}
           min={0}
           max={100}
@@ -78,21 +79,21 @@ export function StretchPanel() {
           display={`${h}H / ${100 - h}V`}
           onChange={(v) => set({ balance: v })}
         />
-        <Slider label="재배열 · 반복 오프셋" value={p.offset} min={0} max={100} step={1} unit="%" def={0} onChange={(v) => set({ offset: v })} />
-        <Slider label="키네틱 드리프트" value={p.motion} min={0} max={1} def={0.35} onChange={(v) => set({ motion: v })} />
+        <Slider label={t('재배열 · 반복 오프셋')} value={p.offset} min={0} max={100} step={1} unit="%" def={0} onChange={(v) => set({ offset: v })} />
+        <Slider label={t('키네틱 드리프트')} value={p.motion} min={0} max={1} def={0.35} onChange={(v) => set({ motion: v })} />
       </Section>
       <Section
         title="Cell Overrides"
         right={
           overrides > 0 ? (
             <button type="button" className="text-[11px] text-fg3 hover:text-fg" onClick={() => cellAction('', 'reset')}>
-              초기화
+              {t('초기화')}
             </button>
           ) : undefined
         }
       >
         <p className="text-[11.5px] leading-relaxed text-fg3">
-          캔버스의 셀을 클릭하면 <b className="font-medium text-fg2">원본 고정 · 방향 반전(H↔V) · 추가 분할</b>을 적용할 수 있습니다.
+          {t('캔버스의 셀을 클릭하면 원본 고정 · 방향 반전(H↔V) · 추가 분할을 적용할 수 있습니다.')}
         </p>
         <div className="grid grid-cols-3 gap-1.5 font-mono text-[10.5px] text-fg3">
           <span className="rounded-md bg-s2 px-2 py-1.5">PIN {p.pinned.length}</span>
@@ -122,31 +123,32 @@ function CellCount() {
 export function TypoPanel() {
   const p = useStore((s) => s.doc.typo);
   const set = useStore((s) => s.setTypo);
+  const t = useT();
   return (
     <>
       <Section title="Wireframe" right={<LayerSwitch type="typo" />}>
-        <Toggle label="그리드 와이어프레임" value={p.wireframe} onChange={(v) => set({ wireframe: v })} />
-        <Slider label="선 두께" value={p.lineWidth} min={0.5} max={4} step={0.1} def={1} onChange={(v) => set({ lineWidth: v })} />
-        <Slider label="선 불투명도" value={p.lineOpacity} min={0} max={1} def={0.55} onChange={(v) => set({ lineOpacity: v })} />
-        <ColorRow label="선 색상" value={p.lineColor} onChange={(v) => set({ lineColor: v })} />
+        <Toggle label={t('그리드 와이어프레임')} value={p.wireframe} onChange={(v) => set({ wireframe: v })} />
+        <Slider label={t('선 두께')} value={p.lineWidth} min={0.5} max={4} step={0.1} def={1} onChange={(v) => set({ lineWidth: v })} />
+        <Slider label={t('선 불투명도')} value={p.lineOpacity} min={0} max={1} def={0.55} onChange={(v) => set({ lineOpacity: v })} />
+        <ColorRow label={t('선 색상')} value={p.lineColor} onChange={(v) => set({ lineColor: v })} />
       </Section>
       <Section title="Micro Type">
-        <Toggle label="블록 인덱스 (1-, 2-)" value={p.indices} onChange={(v) => set({ indices: v })} />
-        <Toggle label="단어 자동 배치" value={p.words} onChange={(v) => set({ words: v })} />
-        <Slider label="단어 밀도" value={p.wordDensity} min={0} max={1} def={0.35} onChange={(v) => set({ wordDensity: v })} />
-        <Slider label="글자 크기" value={p.fontScale} min={0.5} max={2.5} def={1} onChange={(v) => set({ fontScale: v })} />
-        <ColorRow label="글자 색상" value={p.textColor} onChange={(v) => set({ textColor: v })} />
+        <Toggle label={t('블록 인덱스 (1-, 2-)')} value={p.indices} onChange={(v) => set({ indices: v })} />
+        <Toggle label={t('단어 자동 배치')} value={p.words} onChange={(v) => set({ words: v })} />
+        <Slider label={t('단어 밀도')} value={p.wordDensity} min={0} max={1} def={0.35} onChange={(v) => set({ wordDensity: v })} />
+        <Slider label={t('글자 크기')} value={p.fontScale} min={0.5} max={2.5} def={1} onChange={(v) => set({ fontScale: v })} />
+        <ColorRow label={t('글자 색상')} value={p.textColor} onChange={(v) => set({ textColor: v })} />
       </Section>
       <Section title="Highlight Bar">
-        <Toggle label="솔리드 하이라이트 바" value={p.bars} onChange={(v) => set({ bars: v })} />
-        <Slider label="바 밀도" value={p.barDensity} min={0} max={1} def={0.3} onChange={(v) => set({ barDensity: v })} />
-        <ColorRow label="바 색상" value={p.barColor} onChange={(v) => set({ barColor: v })} />
+        <Toggle label={t('솔리드 하이라이트 바')} value={p.bars} onChange={(v) => set({ bars: v })} />
+        <Slider label={t('바 밀도')} value={p.barDensity} min={0} max={1} def={0.3} onChange={(v) => set({ barDensity: v })} />
+        <ColorRow label={t('바 색상')} value={p.barColor} onChange={(v) => set({ barColor: v })} />
       </Section>
       <Section
         title="Word List"
         right={
           <button type="button" className="text-[11px] text-fg3 hover:text-fg" onClick={() => set({ wordList: DEFAULT_WORDS })}>
-            기본값
+            {t('기본값')}
           </button>
         }
       >
@@ -154,11 +156,11 @@ export function TypoPanel() {
           className="h-28 w-full resize-none rounded-md border border-line bg-s2 p-2 font-mono text-[11px] leading-relaxed text-fg outline-none select-text focus:border-line2"
           value={p.wordList}
           spellCheck={false}
-          aria-label="커스텀 단어장"
-          placeholder={'한 줄에 한 단어 (한/영/일)'}
+          aria-label={t('커스텀 단어장')}
+          placeholder={t('한 줄에 한 단어 (한/영/일)')}
           onChange={(e) => set({ wordList: e.target.value })}
         />
-        <p className="text-[11px] text-fg3">줄바꿈 또는 쉼표로 구분 · 한국어 / English / 日本語</p>
+        <p className="text-[11px] text-fg3">{t('줄바꿈 또는 쉼표로 구분 · 한국어 / English / 日本語')}</p>
       </Section>
     </>
   );
@@ -168,6 +170,7 @@ export function TypoPanel() {
 export function HudPanel() {
   const p = useStore((s) => s.doc.hud);
   const set = useStore((s) => s.setHud);
+  const t = useT();
   return (
     <>
       <Section title="Detection" right={<LayerSwitch type="hud" />}>
@@ -180,16 +183,16 @@ export function HudPanel() {
             { value: 'edge', label: 'Edge' },
           ]}
         />
-        <Slider label="임계값" value={p.threshold} min={0.02} max={0.98} def={0.55} onChange={(v) => set({ threshold: v })} />
-        {p.mode === 'brightness' && <Toggle label="어두운 영역 추적" value={p.invert} onChange={(v) => set({ invert: v })} />}
-        <Slider label="최소 블롭 크기" value={p.minArea} min={0.05} max={8} step={0.05} unit="%" def={0.4} onChange={(v) => set({ minArea: v })} />
-        <Slider label="최대 블롭 수" value={p.maxBlobs} min={1} max={16} step={1} def={8} onChange={(v) => set({ maxBlobs: v })} />
-        <Slider label="EMA 스무딩" value={p.smoothing} min={0} max={1} def={0.6} onChange={(v) => set({ smoothing: v })} />
+        <Slider label={t('임계값')} value={p.threshold} min={0.02} max={0.98} def={0.55} onChange={(v) => set({ threshold: v })} />
+        {p.mode === 'brightness' && <Toggle label={t('어두운 영역 추적')} value={p.invert} onChange={(v) => set({ invert: v })} />}
+        <Slider label={t('최소 블롭 크기')} value={p.minArea} min={0.05} max={8} step={0.05} unit="%" def={0.4} onChange={(v) => set({ minArea: v })} />
+        <Slider label={t('최대 블롭 수')} value={p.maxBlobs} min={1} max={16} step={1} def={8} onChange={(v) => set({ maxBlobs: v })} />
+        <Slider label={t('EMA 스무딩')} value={p.smoothing} min={0} max={1} def={0.6} onChange={(v) => set({ smoothing: v })} />
         <TrackCount />
       </Section>
       <Section title="Reticle">
         <Select<HudShape>
-          label="박스 스타일"
+          label={t('박스 스타일')}
           value={p.shape}
           onChange={(v) => set({ shape: v })}
           options={[
@@ -201,7 +204,7 @@ export function HudPanel() {
           ]}
         />
         <Segmented<HudLink>
-          label="블롭 연결선"
+          label={t('블롭 연결선')}
           value={p.link}
           onChange={(v) => set({ link: v })}
           options={[
@@ -211,15 +214,15 @@ export function HudPanel() {
             { value: 'bolt', label: 'Bolt' },
           ]}
         />
-        <ColorRow label="HUD 색상" value={p.color} onChange={(v) => set({ color: v })} />
-        <Slider label="선 두께" value={p.lineWidth} min={0.5} max={5} step={0.1} def={1.5} onChange={(v) => set({ lineWidth: v })} />
-        <Slider label="블룸 · 글로우" value={p.glow} min={0} max={2} def={0.6} onChange={(v) => set({ glow: v })} />
+        <ColorRow label={t('HUD 색상')} value={p.color} onChange={(v) => set({ color: v })} />
+        <Slider label={t('선 두께')} value={p.lineWidth} min={0.5} max={5} step={0.1} def={1.5} onChange={(v) => set({ lineWidth: v })} />
+        <Slider label={t('블룸 · 글로우')} value={p.glow} min={0} max={2} def={0.6} onChange={(v) => set({ glow: v })} />
       </Section>
       <Section title="Readout">
         <Toggle label="Hex ID" value={p.showId} onChange={(v) => set({ showId: v })} />
-        <Toggle label="X / Y 좌표" value={p.showCoords} onChange={(v) => set({ showCoords: v })} />
-        <Toggle label="신뢰도 (CONF)" value={p.showConf} onChange={(v) => set({ showConf: v })} />
-        <Slider label="텍스트 크기" value={p.textScale} min={0.6} max={2.5} def={1} onChange={(v) => set({ textScale: v })} />
+        <Toggle label={t('X / Y 좌표')} value={p.showCoords} onChange={(v) => set({ showCoords: v })} />
+        <Toggle label={t('신뢰도 (CONF)')} value={p.showConf} onChange={(v) => set({ showConf: v })} />
+        <Slider label={t('텍스트 크기')} value={p.textScale} min={0.6} max={2.5} def={1} onChange={(v) => set({ textScale: v })} />
       </Section>
     </>
   );
@@ -250,6 +253,7 @@ export function ShaderPanel({ nodeId }: { nodeId?: string }) {
   const sel = useStore((s) => s.shaderSel);
   const tool = useStore((s) => s.tool);
   const pen = useStore((s) => s.doc.pen);
+  const t = useT();
   const a = useStore.getState();
   const node = nodes.find((n) => n.id === (nodeId ?? sel)) ?? nodes.find((n) => n.enabled) ?? nodes[0];
   if (!node?.shader) return null;
@@ -262,7 +266,7 @@ export function ShaderPanel({ nodeId }: { nodeId?: string }) {
           title="Shader Stack"
           right={
             <button type="button" className="flex items-center gap-1 text-[11px] text-fg3 hover:text-fg" onClick={() => a.addShader()}>
-              <Plus size={12} /> 레이어
+              <Plus size={12} /> {t('레이어')}
             </button>
           }
         >
@@ -286,7 +290,7 @@ export function ShaderPanel({ nodeId }: { nodeId?: string }) {
       )}
       <Section
         title="Effect"
-        right={<Switch value={node.enabled} label="셰이더 켜기" onChange={(v) => a.setNode(node.id, { enabled: v })} />}
+        right={<Switch value={node.enabled} label={t('셰이더 켜기')} onChange={(v) => a.setNode(node.id, { enabled: v })} />}
       >
         <div className="flex flex-col gap-2.5">
           {EFFECT_GROUPS.map((g) => (
@@ -297,7 +301,7 @@ export function ShaderPanel({ nodeId }: { nodeId?: string }) {
                   <button
                     key={k}
                     type="button"
-                    title={SHADER_DEFS[k].blurb}
+                    title={t(SHADER_DEFS[k].blurb)}
                     aria-pressed={k === st.kind}
                     onClick={() => a.setShaderKind(node.id, k)}
                     className={cx(
@@ -312,7 +316,7 @@ export function ShaderPanel({ nodeId }: { nodeId?: string }) {
             </div>
           ))}
         </div>
-        <p className="text-[11.5px] text-fg3">{def.blurb}</p>
+        <p className="text-[11.5px] text-fg3">{t(def.blurb)}</p>
         <Slider label="Mix" value={st.mix} min={0} max={1} def={1} onChange={(v) => a.setShaderMix(node.id, v)} />
       </Section>
       <Section title={def.label}>
@@ -322,13 +326,20 @@ export function ShaderPanel({ nodeId }: { nodeId?: string }) {
               key={d.key}
               label={d.label}
               value={Math.round(st.p[d.key] ?? d.def)}
-              options={d.options.map((o, i) => ({ value: i, label: o }))}
+              options={d.options.map((o, i) => ({ value: i, label: t(o) }))}
               onChange={(v) => a.setShaderParam(node.id, d.key, v)}
+            />
+          ) : d.toggle ? (
+            <Toggle
+              key={d.key}
+              label={t(d.label)}
+              value={(st.p[d.key] ?? d.def) > 0.5}
+              onChange={(v) => a.setShaderParam(node.id, d.key, v ? 1 : 0)}
             />
           ) : (
             <Slider
               key={d.key}
-              label={d.label}
+              label={t(d.label)}
               value={st.p[d.key] ?? d.def}
               min={d.min}
               max={d.max}
@@ -352,14 +363,14 @@ export function ShaderPanel({ nodeId }: { nodeId?: string }) {
               onClick={() => a.ui({ tool: tool === 'pen' ? 'select' : 'pen', view: 'studio', cellMenu: null })}
             >
               <PenLine size={13} />
-              {tool === 'pen' ? '그리는 중 · 완료' : '캔버스에 패스 그리기'}
+              {tool === 'pen' ? t('그리는 중 · 완료') : t('캔버스에 패스 그리기')}
             </Btn>
-            <IconBtn title="패스 모두 지우기" disabled={!pen.strokes.length} onClick={() => a.clearStrokes()} className="border border-line">
+            <IconBtn title={t('패스 모두 지우기')} disabled={!pen.strokes.length} onClick={() => a.clearStrokes()} className="border border-line">
               <Trash2 size={13} />
             </IconBtn>
           </div>
           <Slider
-            label="펜 두께"
+            label={t('펜 두께')}
             value={pen.width}
             min={1}
             max={30}
@@ -367,9 +378,7 @@ export function ShaderPanel({ nodeId }: { nodeId?: string }) {
             def={6}
             onChange={(v) => a.mutate((d) => ({ ...d, pen: { ...d.pen, width: v } }))}
           />
-          <p className="text-[11px] text-fg3">
-            패스 {pen.strokes.length}개 · 캔버스를 클릭·드래그하면 그 궤적을 따라 림라이트가 투사됩니다.
-          </p>
+          <p className="text-[11px] text-fg3">{t('패스 {n}개 · 캔버스를 클릭·드래그하면 그 궤적을 따라 림라이트가 투사됩니다.').replace('{n}', String(pen.strokes.length))}</p>
         </Section>
       )}
     </>
@@ -445,10 +454,11 @@ export function MappingRows() {
 export function LfoControls() {
   const r = useStore((s) => s.doc.reactive);
   const set = useStore((s) => s.setReactive);
+  const t = useT();
   return (
     <>
       <Segmented<'sine' | 'step'>
-        label="리듬 (오디오 없을 때)"
+        label={t('리듬 (오디오 없을 때)')}
         value={r.lfoShape}
         onChange={(v) => set({ lfoShape: v })}
         options={[
@@ -456,9 +466,9 @@ export function LfoControls() {
           { value: 'step', label: 'Step Rhythm' },
         ]}
       />
-      <Slider label="키네틱 루프 길이" value={r.loopSec} min={4} max={8} step={0.5} unit="s" def={6} display={`${r.loopSec.toFixed(1)}s`} onChange={(v) => set({ loopSec: v })} />
+      <Slider label={t('키네틱 루프 길이')} value={r.loopSec} min={4} max={8} step={0.5} unit="s" def={6} display={`${r.loopSec.toFixed(1)}s`} onChange={(v) => set({ loopSec: v })} />
       <Segmented<number>
-        label="루프당 스텝"
+        label={t('루프당 스텝')}
         value={r.steps}
         onChange={(v) => set({ steps: v })}
         options={[
@@ -474,17 +484,18 @@ export function LfoControls() {
 export function ReactivePanel() {
   const audio = useStore((s) => s.audio);
   const gain = useStore((s) => s.doc.reactive.gain);
+  const t = useT();
   const a = useStore.getState();
   return (
     <>
       <Section title="Signal">
         <div className="flex items-center justify-between rounded-md bg-s2 px-2.5 py-2">
-          <span className="truncate text-[12px] text-fg2">{audio ? audio.name : '오디오 없음 · LFO 리듬 사용'}</span>
+          <span className="truncate text-[12px] text-fg2">{audio ? audio.name : t('오디오 없음 · LFO 리듬 사용')}</span>
           <LiveBadge />
         </div>
-        <Slider label="감도" value={gain} min={0.2} max={3} def={1} onChange={(v) => a.setReactive({ gain: v })} />
+        <Slider label={t('감도')} value={gain} min={0.2} max={3} def={1} onChange={(v) => a.setReactive({ gain: v })} />
         <Btn variant="solid" onClick={() => a.ui({ timelineOpen: true })}>
-          Audio / Motion 패널 열기
+          {t('Audio / Motion 패널 열기')}
         </Btn>
       </Section>
       <Section title="Mapping">
@@ -514,6 +525,7 @@ function LiveBadge() {
 // ── 6. Layers ─────────────────────────────────────────────────────────
 export function LayersPanel() {
   const pipeline = useStore((s) => s.doc.pipeline);
+  const t = useT();
   const a = useStore.getState();
   return (
     <>
@@ -521,7 +533,7 @@ export function LayersPanel() {
         title="Pipeline Order"
         right={
           <button type="button" className="flex items-center gap-1 text-[11px] text-fg3 hover:text-fg" onClick={() => a.addShader()}>
-            <Plus size={12} /> 셰이더
+            <Plus size={12} /> {t('셰이더')}
           </button>
         }
       >
@@ -538,17 +550,17 @@ export function LayersPanel() {
             <span className={cx('flex-1 truncate text-[12px]', n.enabled ? 'text-fg' : 'text-fg3')}>
               {n.type === 'shader' && n.shader ? SHADER_DEFS[n.shader.kind].label : NODE_LABEL[n.type]}
             </span>
-            <IconBtn title="위로 (먼저 적용)" disabled={i === 0} onClick={() => a.moveNode(n.id, i - 1)}>
+            <IconBtn title={t('위로 (먼저 적용)')} disabled={i === 0} onClick={() => a.moveNode(n.id, i - 1)}>
               <ArrowUp size={13} />
             </IconBtn>
-            <IconBtn title="아래로 (나중에 적용)" disabled={i === pipeline.length - 1} onClick={() => a.moveNode(n.id, i + 1)}>
+            <IconBtn title={t('아래로 (나중에 적용)')} disabled={i === pipeline.length - 1} onClick={() => a.moveNode(n.id, i + 1)}>
               <ArrowDown size={13} />
             </IconBtn>
-            <IconBtn title={n.enabled ? '레이어 끄기' : '레이어 켜기'} onClick={() => a.setNode(n.id, { enabled: !n.enabled })}>
+            <IconBtn title={n.enabled ? t('레이어 끄기') : t('레이어 켜기')} onClick={() => a.setNode(n.id, { enabled: !n.enabled })}>
               {n.enabled ? <Eye size={13} /> : <EyeOff size={13} />}
             </IconBtn>
             {n.type === 'shader' && (
-              <IconBtn title="레이어 삭제" onClick={() => a.removeNode(n.id)}>
+              <IconBtn title={t('레이어 삭제')} onClick={() => a.removeNode(n.id)}>
                 <X size={13} />
               </IconBtn>
             )}
@@ -556,7 +568,9 @@ export function LayersPanel() {
         ))}
         <div className="rounded-md bg-s2 px-2.5 py-1.5 font-mono text-[10.5px] text-fg3">OUTPUT</div>
         <p className="text-[11.5px] leading-relaxed text-fg3">
-          위에서 아래 순서로 적용됩니다. 순서를 바꾸면 같은 엔진 조합으로도 전혀 다른 룩이 나옵니다. Flow 탭에서 노드로도 편집할 수 있습니다.
+          {t(
+            '위에서 아래 순서로 적용됩니다. 순서를 바꾸면 같은 엔진 조합으로도 전혀 다른 룩이 나옵니다. Flow 탭에서 노드로도 편집할 수 있습니다.',
+          )}
         </p>
       </Section>
     </>
@@ -567,6 +581,7 @@ export function LayersPanel() {
 export function OutputPanel() {
   const bg = useStore((s) => s.doc.bg);
   const source = useStore((s) => s.source);
+  const t = useT();
   const a = useStore.getState();
   return (
     <>
@@ -582,16 +597,16 @@ export function OutputPanel() {
               </div>
             </div>
             <Btn onClick={() => engine.clearSource()}>
-              <Trash2 size={13} /> 소스 비우기
+              <Trash2 size={13} /> {t('소스 비우기')}
             </Btn>
           </>
         ) : (
-          <p className="text-[11.5px] text-fg3">아직 소스가 없습니다. 파일을 끌어다 놓거나 Inspire 를 눌러 보세요.</p>
+          <p className="text-[11.5px] text-fg3">{t('아직 소스가 없습니다. 파일을 끌어다 놓거나 Inspire 를 눌러 보세요.')}</p>
         )}
       </Section>
       <Section title="Canvas">
         <ColorRow
-          label="배경 (투명 영역)"
+          label={t('배경 (투명 영역)')}
           value={bg}
           onChange={(v) => a.mutate((d) => ({ ...d, bg: v }))}
         />
@@ -599,11 +614,12 @@ export function OutputPanel() {
       <Section title="Shortcuts">
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[11.5px] text-fg3">
           {[
-            ['Space', '재생 / 일시정지'],
-            ['Ctrl Z · Ctrl ⇧ Z', '실행 취소 / 다시 실행'],
+            ['Space', t('재생 / 일시정지')],
+            ['Ctrl Z · Ctrl ⇧ Z', t('실행 취소 / 다시 실행')],
             ['I · S', 'Inspire / Shuffle'],
-            ['\\', 'Before / After 비교'],
-            ['A', 'Audio / Motion 패널'],
+            ['\\', t('Before / After 비교')],
+            ['A', t('Audio / Motion 패널')],
+            ['B', t('전체 효과 켜기/끄기')],
             ['1 · 2', 'Studio / Flow'],
           ].map(([k, v]) => (
             <div key={k} className="contents">
@@ -615,8 +631,9 @@ export function OutputPanel() {
       </Section>
       <Section title="About">
         <p className="text-[11.5px] leading-relaxed text-fg3">
-          FRACT — 100% 클라이언트 사이드 WebGL2. 업로드한 파일은 브라우저 밖으로 나가지 않습니다. 기본 샘플 34종은 FRACT
-          용으로 생성한 오리지널 이미지입니다.
+          {t(
+            'FRACT — 100% 클라이언트 사이드 WebGL2. 업로드한 파일은 브라우저 밖으로 나가지 않습니다. 기본 샘플 34종은 FRACT 용으로 생성한 오리지널 이미지입니다.',
+          )}
         </p>
       </Section>
     </>

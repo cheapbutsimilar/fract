@@ -8,6 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { previewHub } from '../../engine/preview';
 import { modTargets } from '../../engine/mods';
 import * as G from '../../state/graph';
+import { T, tf } from '../../state/i18n';
 import { useStore } from '../../state/store';
 import type { ModSource, NodePos } from '../../state/types';
 import { cx } from '../controls';
@@ -370,10 +371,10 @@ export function FlowCanvas() {
           if (!target || !sig) return;
           const n = G.locate(s.doc, target)?.node;
           if (!n || !modTargets(n).length) {
-            s.notify('이 노드에는 신호를 연결할 파라미터가 없습니다');
+            s.notify(T('이 노드에는 신호를 연결할 파라미터가 없습니다'));
             return;
           }
-          setMenu({ seq: ++menuSeq, x: ev.clientX, y: ev.clientY, title: `${sig.toUpperCase()} → 파라미터`, items: paramMenu(sig, target) });
+          setMenu({ seq: ++menuSeq, x: ev.clientX, y: ev.clientY, title: tf('{a} → 파라미터', { a: sig.toUpperCase() }), items: paramMenu(sig, target) });
           return;
         }
 
@@ -387,7 +388,7 @@ export function FlowCanvas() {
           if (node === G.SOURCE_ID) {
             const w = ctl.vp.toWorld(ev.clientX, ev.clientY);
             const b = newBranchAt(w);
-            openQuick(ev.clientX, ev.clientY, { kind: 'branch', branch: b }, '새 분기에 넣을 노드');
+            openQuick(ev.clientX, ev.clientY, { kind: 'branch', branch: b }, T('새 분기에 넣을 노드'));
             return;
           }
           const chain = chainOf(s.doc, node);
@@ -396,7 +397,7 @@ export function FlowCanvas() {
             ev.clientX,
             ev.clientY,
             chain === G.LOOSE ? { kind: 'looseAfter', from: node } : { kind: 'after', chain, after: node },
-            '이 뒤에 이어 붙일 노드',
+            T('이 뒤에 이어 붙일 노드'),
           );
           return;
         }

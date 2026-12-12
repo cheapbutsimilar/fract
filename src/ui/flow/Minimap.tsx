@@ -1,5 +1,6 @@
 // 미니맵: 노드 사각형 + 현재 뷰포트. 클릭/드래그로 이동한다. 2D 캔버스에 명령형으로 그린다.
 import { useEffect, useRef } from 'react';
+import { T } from '../../state/i18n';
 import { useFlow } from './controller';
 import { boundsOf } from './layout';
 
@@ -94,7 +95,7 @@ export function Minimap() {
         ref={ref}
         style={{ width: W, height: H }}
         className="block cursor-pointer"
-        aria-label="미니맵 — 클릭하거나 끌어서 이동"
+        aria-label={T('미니맵 — 클릭하거나 끌어서 이동')}
         onPointerDown={onDown}
         data-flow-minimap=""
       />

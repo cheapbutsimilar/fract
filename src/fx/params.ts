@@ -12,6 +12,8 @@ export interface PDef {
   unit?: string;
   /** 있으면 슬라이더 대신 셀렉트 (값 = 인덱스) */
   options?: string[];
+  /** 있으면 슬라이더 대신 스위치 (0/1) */
+  toggle?: boolean;
 }
 
 export interface CDef {
@@ -69,3 +71,6 @@ export const sel = (key: string, label: string, options: string[], def = 0): PDe
 });
 
 export const col = (key: string, label: string, def: string): CDef => ({ key, label, def });
+
+/** 0/1 스위치 파라미터 (Inspector·Flow Options 에서 Switch 로 그려진다) */
+export const tog = (key: string, label: string, def = 0): PDef => ({ key, label, min: 0, max: 1, step: 1, def, toggle: true });

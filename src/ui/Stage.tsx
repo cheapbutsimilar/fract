@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { engine } from '../engine/engine';
 import { SAMPLES } from '../state/presets';
 import { onFrame, runtime } from '../state/runtime';
-import { useStore } from '../state/store';
+import { useStore, useT } from '../state/store';
 import { inspire, loadSample, MEDIA_ACCEPT, pickFiles } from './actions';
 import { Btn, cx, IconBtn } from './controls';
 
@@ -22,19 +22,20 @@ export function CanvasHost({ className }: { className?: string }) {
 }
 
 function DropZone() {
+  const t = useT();
   return (
     <div className="absolute inset-0 grid place-items-center p-8">
       <div className="flex w-full max-w-[460px] flex-col items-center rounded-2xl border border-dashed border-line2 px-8 py-12 text-center">
         <div className="kx-label mb-5">Drop image or video</div>
         <h2 className="text-[26px] font-semibold leading-tight tracking-tight">
-          픽셀을 늘리고, 추적하고,
+          {t('픽셀을 늘리고, 추적하고,')}
           <br />
-          빛으로 다시 그립니다
+          {t('빛으로 다시 그립니다')}
         </h2>
         <p className="mt-3 text-[12.5px] leading-relaxed text-fg3">
-          PNG · JPG · MP4 · WebM 을 여기로 끌어다 놓으세요.
+          {t('PNG · JPG · MP4 · WebM 을 여기로 끌어다 놓으세요.')}
           <br />
-          파일은 브라우저 밖으로 나가지 않습니다.
+          {t('파일은 브라우저 밖으로 나가지 않습니다.')}
         </p>
         <div className="mt-7 flex items-center gap-2.5">
           <Btn variant="accent" className="h-10 px-5 text-[13px]" onClick={() => void inspire()}>
@@ -43,16 +44,16 @@ function DropZone() {
           </Btn>
           <Btn className="h-10 px-4 text-[13px]" onClick={() => pickFiles(MEDIA_ACCEPT)}>
             <Upload size={14} />
-            파일 선택
+            {t('파일 선택')}
           </Btn>
         </div>
-        <div className="mt-8 flex gap-2" aria-label="샘플 이미지">
+        <div className="mt-8 flex gap-2" aria-label={t('샘플 이미지')}>
           {SAMPLES.slice(0, 6).map((s, i) => (
             <button
               key={s.file}
               type="button"
               title={s.title}
-              aria-label={`샘플: ${s.title}`}
+              aria-label={t('샘플: {a}').replace('{a}', s.title)}
               onClick={() => void loadSample(i)}
               className="h-12 w-12 overflow-hidden rounded-lg border border-line opacity-70 transition hover:border-line2 hover:opacity-100"
             >
@@ -68,6 +69,7 @@ function DropZone() {
 
 function CompareHandle() {
   const ref = useRef<HTMLDivElement>(null);
+  const t = useT();
   useEffect(() => {
     if (ref.current) ref.current.style.left = `${runtime.split * 100}%`;
   }, []);
@@ -98,7 +100,7 @@ function CompareHandle() {
       onClick={(e) => e.stopPropagation()}
       className="absolute inset-y-0 z-10 -ml-3 w-6 cursor-ew-resize touch-none"
       role="separator"
-      aria-label="Before / After 분할선"
+      aria-label={t('Before / After 분할선')}
     >
       <i className="absolute inset-y-0 left-1/2 block w-px -translate-x-1/2 bg-fg" />
       <span className="absolute left-1/2 top-1/2 grid h-8 w-5 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-md bg-fg text-app">
@@ -140,6 +142,7 @@ export function CellMenu() {
   const stretch = useStore((s) => s.doc.stretch);
   const ui = useStore((s) => s.ui);
   const cellAction = useStore((s) => s.cellAction);
+  const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!menu) return;
@@ -166,22 +169,22 @@ export function CellMenu() {
   };
   const item = 'flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[12px] text-fg2 hover:bg-s3 hover:text-fg';
   return (
-    <div ref={ref} role="menu" aria-label="셀 편집" className="kx-pop kx-glass fixed z-[60] w-[200px] rounded-xl p-1.5" style={{ left: x, top: y }}>
+    <div ref={ref} role="menu" aria-label={t('셀 편집')} className="kx-pop kx-glass fixed z-[60] w-[200px] rounded-xl p-1.5" style={{ left: x, top: y }}>
       <div className="flex items-center justify-between px-2.5 pb-1.5 pt-1">
         <span className="kx-label">Cell {menu.path}</span>
         <span className="font-mono text-[10px] text-fg3">{menu.dir === 0 ? 'PIN' : menu.dir === 1 ? 'H' : 'V'}</span>
       </div>
       <button type="button" role="menuitem" className={item} onClick={() => act('pin')}>
         <Pin size={13} className={pinned ? 'text-accent' : undefined} />
-        {pinned ? '원본 고정 해제' : '원본 고정'}
+        {pinned ? t('원본 고정 해제') : t('원본 고정')}
       </button>
       <button type="button" role="menuitem" className={cx(item, pinned && 'pointer-events-none opacity-40')} onClick={() => act('flip')}>
         <ArrowLeftRight size={13} className={flipped ? 'text-accent' : undefined} />
-        스트레치 방향 반전 (H↔V)
+        {t('스트레치 방향 반전 (H↔V)')}
       </button>
       <button type="button" role="menuitem" className={item} onClick={() => act('split')}>
         <Split size={13} />
-        추가 분할
+        {t('추가 분할')}
       </button>
     </div>
   );
@@ -190,8 +193,10 @@ export function CellMenu() {
 export function Stage() {
   const source = useStore((s) => s.source);
   const compare = useStore((s) => s.compare);
+  const bypass = useStore((s) => s.bypass);
   const tool = useStore((s) => s.tool);
   const leftOpen = useStore((s) => s.leftOpen);
+  const t = useT();
   const ui = useStore((s) => s.ui);
   const scrollRef = useRef<HTMLDivElement>(null);
   const strokeRef = useRef<number[] | null>(null);
@@ -246,7 +251,7 @@ export function Stage() {
   return (
     <div className="absolute inset-0 bg-app">
       {!leftOpen && (
-        <IconBtn title="탐색기 펼치기" onClick={() => ui({ leftOpen: true })} className="absolute left-3 top-3 z-20 border border-line bg-s1">
+        <IconBtn title={t('탐색기 펼치기')} onClick={() => ui({ leftOpen: true })} className="absolute left-3 top-3 z-20 border border-line bg-s1">
           <PanelLeftOpen size={15} strokeWidth={1.6} />
         </IconBtn>
       )}
@@ -260,10 +265,18 @@ export function Stage() {
           onClick={onClick}
         >
           <CanvasHost />
-          {compare && <CompareHandle />}
+          {compare && !bypass && <CompareHandle />}
         </div>
       </div>
       {!source && <DropZone />}
+      {bypass && source && (
+        <div
+          data-bypass-badge=""
+          className="pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-full border border-danger/40 bg-black/70 px-3 py-1 font-mono text-[10.5px] tracking-[0.08em] text-danger"
+        >
+          {t('효과 OFF · 원본 표시 중')}
+        </div>
+      )}
       {engine.error && (
         <div className="absolute inset-x-0 top-4 mx-auto w-fit rounded-lg border border-danger/50 bg-s1 px-4 py-2 text-[12px] text-danger">
           {engine.error}
@@ -271,7 +284,7 @@ export function Stage() {
       )}
       {tool === 'pen' && source && (
         <div className="kx-glass pointer-events-none absolute left-1/2 top-4 z-10 -translate-x-1/2 rounded-full px-3.5 py-1.5 text-[11.5px] text-fg2">
-          펜 모드 · 드래그해서 림라이트 패스를 그리세요
+          {t('펜 모드 · 드래그해서 림라이트 패스를 그리세요')}
         </div>
       )}
       <StageInfo />

@@ -1,7 +1,9 @@
+import { useCallback } from 'react';
 import { create } from 'zustand';
 import * as G from './graph';
+import { bindLang, readLang, tr, writeLang, type Lang } from './i18n';
 import { loadSavedDoc } from './persist';
-import { buildLook, DEFAULT_LOOK_ID, defaultDoc, LOOKS, uid } from './presets';
+import { buildLook, DEFAULT_LOOK_ID, LOOKS, uid } from './presets';
 import { defaultShader, SHADER_DEFS, SHADER_ORDER } from './shaderDefs';
 import type {
   AudioMeta,
@@ -53,6 +55,11 @@ interface State {
   leftOpen: boolean;
   timelineOpen: boolean;
   compare: boolean;
+  /** 전체 효과 바이패스 — 켜면 파이프라인을 건너뛰고 원본만 그린다(설정은 그대로 유지) */
+  bypass: boolean;
+  /** UI 언어 — 저장된 선택이 없으면 영어 */
+  lang: Lang;
+  setLang: (l: Lang) => void;
   /** 1 = 화면 맞춤 */
   zoom: number;
   tool: Tool;
@@ -131,6 +138,7 @@ type UiPatch = Pick<
   | 'leftOpen'
   | 'timelineOpen'
   | 'compare'
+  | 'bypass'
   | 'zoom'
   | 'tool'
   | 'exportOpen'
@@ -154,6 +162,17 @@ let toastTimer = 0;
 
 const toggle = (list: string[], v: string): string[] => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
+const BOOT_DOC = loadSavedDoc();
+/** 첫 로드에서 저장본이 있었는가 — 진입 시 시그니처 룩을 덮어써도 되는지 판단한다 */
+export const hadSavedDoc = BOOT_DOC !== null;
+
+/** 첫 진입에 바로 보여 주는 대표 룩(가장 강한 시그니처) */
+export const ENTRY_LOOK_ID = 'luminous-ascii';
+
+/** 저장본이 없는 첫 실행의 기본 문서 — 대표 룩으로 시작해 첫 화면이 살아 있게 한다 */
+const bootDoc = (): Doc =>
+  BOOT_DOC ?? buildLook(LOOKS.find((l) => l.id === ENTRY_LOOK_ID) ?? LOOKS[0]);
+
 const INTRO_KEY = 'fract.entered';
 const introSeen = (): boolean => {
   try {
@@ -164,7 +183,7 @@ const introSeen = (): boolean => {
 };
 
 export const useStore = create<State>()((set, get) => ({
-  doc: loadSavedDoc() ?? defaultDoc(),
+  doc: bootDoc(),
   intro: !introSeen(),
   enterStudio: () => {
     try {
@@ -173,6 +192,11 @@ export const useStore = create<State>()((set, get) => ({
       /* private mode */
     }
     set({ intro: false });
+    // 스튜디오에 들어와도 소스가 없으면 빈 드롭존만 보인다 → 대표 샘플을 바로 올린다(룩은 기본 문서가 이미 시그니처).
+    // (순환 import 를 피하려고 동적 import — 실패해도 빈 드롭존으로 남을 뿐이다)
+    void import('../ui/actions')
+      .then((m) => m.ensureEntryMedia())
+      .catch(() => undefined);
   },
   showIntro: () => set({ intro: true, exportOpen: false, cellMenu: null }),
   past: [],
@@ -184,11 +208,18 @@ export const useStore = create<State>()((set, get) => ({
   leftOpen: true,
   timelineOpen: false,
   compare: false,
+  bypass: false,
+  lang: readLang(),
+  setLang: (l) => {
+    writeLang(l);
+    set({ lang: l });
+    if (typeof document !== 'undefined') document.documentElement.lang = l;
+  },
   zoom: 1,
   tool: 'select',
   exportOpen: false,
   cellMenu: null,
-  lookId: DEFAULT_LOOK_ID,
+  lookId: hadSavedDoc ? DEFAULT_LOOK_ID : ENTRY_LOOK_ID,
   shaderSel: null,
   source: null,
   audio: null,
@@ -257,7 +288,7 @@ export const useStore = create<State>()((set, get) => ({
     const s = get();
     const count = s.doc.pipeline.filter((n) => n.type === 'shader').length;
     if (count >= MAX_SHADERS) {
-      s.notify(`셰이더 레이어는 최대 ${MAX_SHADERS}개까지 쌓을 수 있습니다`);
+      s.notify(tr('셰이더 레이어는 최대 {n}개까지 쌓을 수 있습니다', s.lang).replace('{n}', String(MAX_SHADERS)));
       return;
     }
     const used = new Set(s.doc.pipeline.filter((n) => n.shader).map((n) => n.shader!.kind));
@@ -384,7 +415,7 @@ export const useStore = create<State>()((set, get) => ({
   flowDisconnect: (id) => get().mutate((d) => G.disconnectNode(d, id), { fresh: true }),
   flowDelete: (id) => {
     const loc = G.locate(get().doc, id);
-    if (loc && G.isCoreSingleton(loc.node)) get().notify('기본 레이어는 삭제 대신 끕니다(바이패스)');
+    if (loc && G.isCoreSingleton(loc.node)) get().notify(tr('기본 레이어는 삭제 대신 끕니다(바이패스)', get().lang));
     get().mutate((d) => G.deleteNode(d, id), { fresh: true });
     if (get().shaderSel === id) set({ shaderSel: null });
   },
@@ -437,3 +468,13 @@ export const useStore = create<State>()((set, get) => ({
 }));
 
 export const getDoc = (): Doc => useStore.getState().doc;
+
+// i18n 이 현재 언어를 읽을 수 있게 연결 (React 밖: 스토어 액션·엔진·내보내기)
+bindLang(() => useStore.getState().lang);
+if (typeof document !== 'undefined') document.documentElement.lang = useStore.getState().lang;
+
+/** 컴포넌트용 번역 훅 — 언어가 바뀌면 다시 렌더된다 */
+export function useT(): (ko: string) => string {
+  const lang = useStore((s) => s.lang);
+  return useCallback((ko: string) => tr(ko, lang), [lang]);
+}

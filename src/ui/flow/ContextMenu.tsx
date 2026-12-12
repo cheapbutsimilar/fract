@@ -1,6 +1,7 @@
 // 전용 컨텍스트 메뉴 (브라우저 기본 메뉴 대체): 하위 메뉴 · 화면 안쪽 고정 · 방향키/Enter/Esc.
 import { ChevronRight } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { T } from '../../state/i18n';
 import { cx } from '../controls';
 
 export interface MenuItem {
@@ -131,7 +132,7 @@ function MenuList({ x, y, flipX, title, items, onDone, onBack, depth, autoFocus 
         role="menu"
         tabIndex={-1}
         data-flow-menu=""
-        aria-label={title ?? '메뉴'}
+        aria-label={title ?? T('메뉴')}
         onKeyDown={onKey}
         className="kx-glass kx-pop fixed z-[80] min-w-[208px] max-w-[280px] rounded-lg p-1 outline-none"
         style={{ left: pos.left, top: pos.top, visibility: pos.ready ? 'visible' : 'hidden', zIndex: 80 + depth, outline: 'none' }}

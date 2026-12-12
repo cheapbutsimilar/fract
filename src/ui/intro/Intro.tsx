@@ -2,7 +2,7 @@
 // 쿼드트리 키네틱 픽셀 + 합성 오디오 펄스 + 트래킹 HUD + Flow 노드 힌트, 그리고 ENTER.
 import { ArrowRight } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { useStore } from '../../state/store';
+import { useStore, useT } from '../../state/store';
 import { BrandLogo } from '../Brand';
 import { setEnterHandler } from './enter';
 import { IntroGL } from './introGl';
@@ -17,7 +17,6 @@ const PILLARS = [
   { n: '03', title: '모션 트래킹', sub: 'TrackingHUD', desc: '움직임을 따라붙는 브래킷과 라벨로 HUD를 입힙니다.' },
   { n: '04', title: 'Flow 2.0 노드 합성', sub: 'Branch · Mod wire · Live preview', desc: '분기와 모듈레이션 와이어로 이펙트를 자유롭게 엮습니다.' },
 ];
-
 /** 퇴장 연출 길이(ms) */
 const EXIT_MS = 520;
 const EXIT_MS_CALM = 160;
@@ -40,6 +39,7 @@ function useReducedMotion() {
 
 export function Intro() {
   const enterStudio = useStore((s) => s.enterStudio);
+  const t = useT();
   const calm = useReducedMotion();
   const [mode, setMode] = useState<GlMode>('pending');
   const [leaving, setLeaving] = useState(false);
@@ -246,7 +246,7 @@ export function Intro() {
       className="kx-intro fixed inset-0 z-[100] overflow-y-auto overflow-x-hidden break-keep bg-app text-fg"
       role="dialog"
       aria-modal="true"
-      aria-label="FRACT 소개"
+      aria-label={t('FRACT 소개')}
     >
       <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none fixed inset-0 h-full w-full" />
       {mode === 'off' && <div aria-hidden="true" className="kx-intro-fallback fixed inset-0" />}
@@ -277,7 +277,7 @@ export function Intro() {
         <header ref={headRef} className="kx-intro-in flex h-9 items-center justify-between" style={delay(0)}>
           <div className="flex items-center gap-2.5">
             <BrandLogo height={22} />
-            <span className="rounded-[5px] border border-line2 px-1.5 py-px font-mono text-[9.5px] tracking-[0.08em] text-fg2">2.1</span>
+            <span className="rounded-[5px] border border-line2 px-1.5 py-px font-mono text-[9.5px] tracking-[0.08em] text-fg2">2.3</span>
           </div>
           <div className="flex items-center gap-4 font-mono text-[10.5px] tracking-[0.06em] text-fg3">
             <span className="hidden sm:inline">WEBGL2 · SYNTH AUDIO · NO MIC</span>
@@ -301,8 +301,8 @@ export function Intro() {
                 FRACT
               </h1>
               <p className="kx-intro-in mt-6 text-[clamp(19px,2.1vw,27px)] font-semibold leading-[1.3] tracking-[-0.02em] text-fg sm:mt-8" style={delay(220)}>
-                소리와 움직임에 반응하는 픽셀을,
-                <br className="sm:hidden" /> 실시간으로 조각합니다.
+                {t('소리와 움직임에 반응하는 픽셀을,')}
+                <br className="sm:hidden" /> {t('실시간으로 조각합니다.')}
               </p>
               <p className="kx-intro-in mt-3 max-w-[540px] text-[13.5px] leading-[1.6] text-fg2 sm:text-[14.5px]" style={delay(280)}>
                 A 60fps WebGL2 studio for kinetic pixels — audio-reactive, motion-tracked and node-composited, live in your browser.
@@ -313,7 +313,7 @@ export function Intro() {
                   autoFocus
                   onClick={enter}
                   className="kx-intro-enter group inline-flex h-14 items-center gap-3 rounded-full bg-accent pl-7 pr-5 text-[16px] font-bold tracking-[0.02em] text-accent-ink"
-                  aria-label="ENTER. — 스튜디오로 들어가기"
+                  aria-label={t('ENTER. — 스튜디오로 들어가기')}
                 >
                   ENTER.
                   <span className="grid h-8 w-8 place-items-center rounded-full bg-accent-ink/90 text-accent transition-transform duration-300 group-hover:translate-x-0.5">
@@ -323,9 +323,9 @@ export function Intro() {
                 <div className="flex flex-col gap-1.5 text-[12px] leading-[1.4] text-fg3">
                   <span className="hidden items-center gap-2 sm:flex">
                     <kbd className="rounded-[5px] border border-line2 px-1.5 py-px font-mono text-[10px] tracking-[0.04em] text-fg2">↵ Enter</kbd>
-                    키로 바로 입장
+                    {t('키로 바로 입장')}
                   </span>
-                  <span>움직이고 눌러 보세요 — 픽셀이 반응합니다</span>
+                  <span>{t('움직이고 눌러 보세요 — 픽셀이 반응합니다')}</span>
                 </div>
               </div>
             </section>
@@ -340,10 +340,10 @@ export function Intro() {
             <div key={p.n} className="border-t border-line2 pt-3.5">
               <div className="flex items-baseline gap-2.5">
                 <span className="font-mono text-[10px] tracking-[0.1em] text-accent">{p.n}</span>
-                <h2 className="text-[13.5px] font-semibold tracking-[-0.01em] text-fg sm:text-[14px]">{p.title}</h2>
+                <h2 className="text-[13.5px] font-semibold tracking-[-0.01em] text-fg sm:text-[14px]">{t(p.title)}</h2>
               </div>
               <p className="mt-1.5 font-mono text-[9.5px] uppercase leading-[1.5] tracking-[0.1em] text-fg3">{p.sub}</p>
-              <p className="mt-2 hidden max-w-[300px] text-[12.5px] leading-[1.55] text-fg2 sm:block">{p.desc}</p>
+              <p className="mt-2 hidden max-w-[300px] text-[12.5px] leading-[1.55] text-fg2 sm:block">{t(p.desc)}</p>
             </div>
           ))}
         </footer>
