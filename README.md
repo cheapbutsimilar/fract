@@ -66,4 +66,4 @@ public/samples/   기본 샘플 이미지
 
 ## 샘플 이미지
 
-기본 샘플은 모두 퍼블릭 도메인입니다(NASA, The Met Open Access CC0). 자세한 출처는 [public/samples/CREDITS.md](public/samples/CREDITS.md) 를 참고하세요.
+기본 샘플 34종은 FRACT 용으로 생성한 오리지널 이미지입니다. 파일 목록은 [public/samples/CREDITS.md](public/samples/CREDITS.md) 를 참고하세요.

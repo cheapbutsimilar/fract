@@ -66,7 +66,9 @@ export function ActionBar() {
       className="kx-glass absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-0.5 rounded-xl p-1"
     >
       <Item icon={<Upload size={14} />} label="Upload" title="이미지 · 영상 · 오디오 업로드" onClick={() => pickFiles(MEDIA_ACCEPT)} />
-      <Item icon={<Sparkles size={14} />} label="Inspire" title="샘플과 룩을 함께 바꾸기 (I)" onClick={() => void inspire()} />
+      <span className="kx-cta shrink-0">
+        <Item icon={<Sparkles size={14} />} label="Inspire" title="샘플과 룩을 함께 바꾸기 (I)" onClick={() => void inspire()} />
+      </span>
       <Item icon={<Shuffle size={14} />} label="Shuffle" title="룩 · 시드 섞기 (S)" disabled={!hasSource} onClick={shuffle} />
       {view === 'flow' && (
         <>

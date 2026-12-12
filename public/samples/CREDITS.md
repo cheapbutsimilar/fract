@@ -1,15 +1,44 @@
 # Sample image credits
 
-`Inspire` 에서 쓰는 기본 샘플은 모두 퍼블릭 도메인(CC0 / 미국 정부 저작물)입니다.
-원본을 긴 변 1600px 이하 JPEG로 리사이즈했습니다.
+`Inspire` 와 샘플 피커가 쓰는 기본 샘플 34종은 FRACT 용으로 생성한 오리지널 이미지입니다.
+(Midjourney 등 이미지 생성 모델로 제작 — NASA·The Met 퍼블릭 도메인 세트를 대체)
 
-| File | Title | Source | License |
-| --- | --- | --- | --- |
-| `eva.jpg` | Bruce McCandless II, untethered EVA (STS-41B, S84-27017) | NASA Image and Video Library | Public domain (NASA) |
-| `earth.jpg` | The Blue Marble (Apollo 17, AS17-148-22727) | NASA Image and Video Library | Public domain (NASA) |
-| `aldrin.jpg` | Buzz Aldrin on the lunar surface (Apollo 11, AS11-40-5903) | NASA Image and Video Library | Public domain (NASA) |
-| `armor.jpg` | Armor (object 22270) | The Metropolitan Museum of Art, Open Access | CC0 |
-| `hippo.jpg` | Hippopotamus ("William") (object 544227) | The Metropolitan Museum of Art, Open Access | CC0 |
-| `flowers.jpg` | Margareta Haverman, A Vase of Flowers (object 436634) | The Metropolitan Museum of Art, Open Access | CC0 |
-| `wave.jpg` | Katsushika Hokusai, Under the Wave off Kanagawa (object 45434) | The Metropolitan Museum of Art, Open Access | CC0 |
-| `vangogh.jpg` | Vincent van Gogh, Self-Portrait with a Straw Hat (object 436532) | The Metropolitan Museum of Art, Open Access | CC0 |
+웹 배포용으로 긴 변 1440px 이하 JPEG(quality 86, progressive)로 리사이즈했고,
+샘플 피커용 썸네일은 `thumbs/` 에 200×200 중앙 크롭(quality 84)으로 넣었습니다.
+
+| # | File | Title |
+| --- | --- | --- |
+| 1 | `01-pink-field.jpg` | Pink Field |
+| 2 | `02-white-road.jpg` | White Road |
+| 3 | `03-electric-state.jpg` | Electric State |
+| 4 | `04-neon-errand.jpg` | Neon Errand |
+| 5 | `05-bokeh-bloom.jpg` | Bokeh Bloom |
+| 6 | `06-monitor-garden.jpg` | Monitor Garden |
+| 7 | `07-field-rest.jpg` | Field Rest |
+| 8 | `08-latex-ribbon.jpg` | Latex Ribbon |
+| 9 | `09-flower-glitch.jpg` | Flower Glitch |
+| 10 | `10-fractured-face.jpg` | Fractured Face |
+| 11 | `11-pale-study.jpg` | Pale Study |
+| 12 | `12-inception-cave.jpg` | Inception Cave |
+| 13 | `13-matrix-rain.jpg` | Matrix Rain |
+| 14 | `14-overthink.jpg` | Overthink |
+| 15 | `15-voxel-head.jpg` | Voxel Head |
+| 16 | `16-pink-voxel.jpg` | Pink Voxel |
+| 17 | `17-surface-bloom.jpg` | Surface Bloom |
+| 18 | `18-gold-spores.jpg` | Gold Spores |
+| 19 | `19-memory-ice.jpg` | Memory Ice |
+| 20 | `20-weightless.jpg` | Weightless |
+| 21 | `21-seoul-ascent.jpg` | Seoul Ascent |
+| 22 | `22-color-burst.jpg` | Color Burst |
+| 23 | `23-rainbow-tower.jpg` | Rainbow Tower |
+| 24 | `24-screen-play.jpg` | Screen Play |
+| 25 | `25-humanity.jpg` | Humanity |
+| 26 | `26-dusk-ridge.jpg` | Dusk Ridge |
+| 27 | `27-pink-halo.jpg` | Pink Halo |
+| 28 | `28-confetti-rain.jpg` | Confetti Rain |
+| 29 | `29-pink-dust.jpg` | Pink Dust |
+| 30 | `30-floating-sheets.jpg` | Floating Sheets |
+| 31 | `31-wraith.jpg` | Wraith |
+| 32 | `32-fire-ridge.jpg` | Fire Ridge |
+| 33 | `33-streetwear-ink.jpg` | Streetwear Ink |
+| 34 | `34-valorant-sky.jpg` | Valorant Sky |
