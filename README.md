@@ -26,7 +26,7 @@ npm run dev        # http://localhost:5183
 - **Signature Looks** — Inspire(I)가 시그니처 룩과 어울리는 샘플을 함께 골라 바로 보여 줍니다(Luminous ASCII · LEGO Brick · Disco Sparkle · Pixel Mosaic · Crosshatch Print · Diagonal Print).
 - **Tracking HUD** — 배경과의 명암 차이로 피사체를 추정하고, 움직임 에너지와 Shi–Tomasi 코너를 추적합니다. 밝기와 엣지 모드도 사용할 수 있습니다. EMA와 히스테리시스로 위치와 ID를 안정화합니다. 사각·L-프레임·크로스헤어·타원·레티클 스타일, 직선·곡선·번개·직각·45° 모따기 연결선, 블룸.
 - **셰이더 33종** — 코어 8종(Rim Light, Shadow + Reflection, Color Threshold, Dual Bitmap, Liquid Chrome, Thermal Heat Trace, Acid Negative, Night Vision & CRT 98)에 더해 ASCII·하프톤·디더·픽셀소트·데이터모시·유리 굴절·색수차·블룸·블렌드·글리치·듀오톤·만화경·스케치, 그리고 **Pixel Art / Mosaic · LEGO · Disco** 머티리얼을 지원합니다. 노출·대비, 레벨·커브, 색상·채도, 컬러 그레이딩, 미디어 합성, 변형·타일, 블러·그레인, 피드백, 노이즈 변위도 추가할 수 있습니다.
-- **오디오 / 모션** — MP3·WAV 또는 영상 자체 오디오의 FFT(24밴드)를 글로우·스트레치·HUD 펄스에 매핑합니다. 오디오가 없으면 사인/스텝 LFO로 4~8초 루프를 만듭니다.
+- **오디오 / 모션** — MP3·WAV 또는 영상 자체 오디오의 FFT(24밴드)를 글로우·스트레치·HUD 펄스에 매핑합니다. 오디오가 없으면 사인/스텝 LFO로 4~8초 루프를 만듭니다(기본값 Sine Wave · 8.0s · 4스텝, Shader Glow=Level 100% · Stretch Strength=Treble 73%). 드로어 상단 경계선을 끌면 높이가, 재생 열과 매핑 열의 경계선을 끌면 좌우 폭이 바뀌고(더블클릭 또는 Home으로 기본값, 마지막 크기는 기기에 저장), 상단 가운데에 현재/끝 프레임을 Export FPS 기준으로 표시합니다.
 - **Flow 뷰** — Nodes 팔레트에서 클릭하거나 빈 곳에 드롭하면 미연결 카드가 생깁니다. 선 위에 드롭하거나 선의 `+`를 누르면 해당 위치에 삽입됩니다. 하단 Insert on Main은 메인 체인 끝에 삽입합니다. 오른쪽 위 버튼으로 그래프, 좌우 분할, 배경 미리보기를 순환합니다. Split View에서는 경계선을 드래그해 프리뷰와 캔버스 비율을 20~75% 안에서 조절하고(더블클릭 또는 Home으로 50%), 마지막 비율은 기기에 저장됩니다.
 - **LFO / Signal** — Audio 아래 카드에서 파형, 속도(Hz), 위상을 고릅니다. 신호 포트를 효과 카드에 끌어다 놓고 파라미터를 선택합니다. Random과 Noise는 같은 타임라인 시각에 같은 값을 만듭니다.
 - **Effect Mask** — Studio의 Signature Shaders 또는 Flow 카드의 Options에서 휘도, 색상·윤곽선, 트래킹 박스·모션, 도형·브러시, AI 피사체를 선택합니다. Invert Mask로 적용 영역을 뒤집고 Feather로 가장자리를 부드럽게 만듭니다. 브러시 경로는 노드별로 저장됩니다.
@@ -39,6 +39,7 @@ npm run dev        # http://localhost:5183
 - Output → Canvas에서 Adaptive Auto-Balance를 전환합니다. 소스를 열 때 축소 프레임의 알파 가중 휘도 분포를 계산합니다. 영상은 프레임마다 밝기가 흔들리지 않도록 같은 프로필을 사용합니다.
 - Audio / Motion(`A`) → Look Markers에서 기본 그래프, 내장 룩 또는 My Looks를 선택합니다. 초 단위 시각을 입력하거나 비워 두고 현재 위치에서 `+ Marker`를 누릅니다. 예를 들어 0초에 Tracker Mono, 2초에 Duo Pop을 추가하면 2초부터 Duo Pop으로 즉시 전환됩니다. MP4도 같은 경계를 사용합니다.
 - 첫 마커 전에는 기본 그래프가 적용됩니다. 마커는 추가 당시 그래프를 복사하며 내부 마커는 제외합니다. 구간을 누르면 해당 위치로 이동하고 같은 시각에 다시 추가하면 교체됩니다. ×로 지우거나 Markers on을 눌러 마커를 잠시 끄고 기본 그래프를 편집할 수 있습니다. 길이 밖의 마커는 보존됩니다.
+- 스크러버 위의 마커 전용 트랙에서 마커를 좌우로 끌면 그 시각이 바뀝니다(끄는 동안 시각이 실시간으로 보이고, 놓을 때 한 번에 반영). 마커 룩 드롭다운은 열지 않고 휠 올리기/내리기로 이전·다음 룩을 고릅니다.
 - Looks → My Looks에서 이름을 입력해 저장합니다. 미리보기, 정지 이미지 길이, 노드와 분기, 배치, 와이어, 펜, 설정과 마커가 포함됩니다. 저장한 룩을 적용하거나 덮어쓰고, 복제, 이름 변경, 삭제, JSON 내보내기와 가져오기를 할 수 있습니다. JSON에는 원본 미디어가 포함되지 않습니다.
 - 상단 파일 아이콘(Media Library)에서 업로드한 이미지, 영상, 오디오를 다시 열거나 이름을 바꾸고 삭제합니다. 게스트 라이브러리는 브라우저의 IndexedDB에 저장되며 작업 중인 그래프는 localStorage에 자동 저장됩니다. 사이트 데이터를 지우면 로컬 사본도 지워집니다.
 
@@ -52,7 +53,7 @@ npm run dev        # http://localhost:5183
 
 ### 회귀 검사
 
-`npm run test:studio`는 헤드리스 Chromium에서 게스트 편집, 라이브러리, 그래프 복원, 추적과 MP4 전환 프레임을 확인합니다. Chromium 경로는 `CHROMIUM_PATH`로 지정할 수 있습니다. 시스템 Chromium이 없으면 `npx playwright install chromium`으로 준비하세요.
+`npm run test:studio`는 헤드리스 Chromium에서 게스트 편집, 라이브러리, 그래프 복원, 추적과 MP4 전환 프레임을 확인합니다. Chromium 경로는 `CHROMIUM_PATH`로 지정할 수 있습니다. 시스템 Chromium이 없으면 `npx playwright install chromium`으로 준비하세요. 오디오 패널의 기본값(Sine Wave · 8.0s · 4스텝 · Level 100% / Treble 73%), 프레임 표시, 룩 드롭다운 휠 전환, 마커 트랙 드래그, 높이·좌우 폭 드래그와 저장·기본값 복귀, 방향키 1/5프레임 이동도 함께 검사합니다.
 
 `npm run test:flow`는 배치, 단축키, 드롭, Split View 경계선 드래그(비율·클램프·더블클릭 복귀·저장), LFO 연결, 추론 재사용, 모든 셰이더의 마스크 경로와 60fps MP4를 검사합니다. `FRACT_MOVIE`에 경로를 지정하면 검사용 영상을 남깁니다.
 
@@ -66,6 +67,8 @@ npm run dev        # http://localhost:5183
 | `A` | Audio / Motion 드로어 |
 | `B` | 전체 효과 ON / OFF (원본 보기) |
 | `1` / `2` | Studio / Flow |
+| `←` / `→` | 1프레임 뒤로 / 앞으로 (Export FPS 기준) |
+| `Shift + ←` / `Shift + →` | 5프레임 뒤로 / 앞으로 |
 | `Tab` | Flow에서 Graph Only → Split View → Backdrop |
 | `R` / `F` | Flow에서 Auto Arrange / 전체 그래프 맞춤 |
 | `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / Redo |

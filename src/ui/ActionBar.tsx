@@ -1,5 +1,5 @@
 import { StillDuration } from './StillDuration';
-import { AudioLines, Maximize, Pause, Play, Plus, Shuffle, Sparkles, Upload } from 'lucide-react';
+import { Maximize, Pause, Play, Plus, Shuffle, Sparkles, Upload } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { onFrame, runtime } from '../state/runtime';
 import { useStore, useT } from '../state/store';
@@ -40,6 +40,18 @@ function Item({
       {icon}
       <span className={compact}>{label}</span>
     </button>
+  );
+}
+
+/** Audio / Motion 유도 — 은은하게 살아 움직이는 3줄 이퀄라이저. 패널이 닫혀 있을 때만 라임 도트가 아주 천천히 숨쉰다. */
+function AudioPulse({ active }: { active: boolean }) {
+  return (
+    <span aria-hidden className="relative flex h-[13px] w-[14px] items-end justify-between">
+      <i className="kx-eq-bar" />
+      <i className="kx-eq-bar" style={{ animationDelay: '-0.7s' }} />
+      <i className="kx-eq-bar" style={{ animationDelay: '-1.4s' }} />
+      {!active && <i className="kx-eq-dot" />}
+    </span>
   );
 }
 
@@ -103,7 +115,7 @@ export function ActionBar() {
       </div>
       <i className="mx-1 block h-5 w-px shrink-0 bg-white/10" />
       <Item
-        icon={<AudioLines size={14} />}
+        icon={<AudioPulse active={timelineOpen} />}
         label="Audio / Motion"
         compact="@max-[690px]:sr-only"
         title={t('타임라인 · 24밴드 EQ 패널 (A)')}

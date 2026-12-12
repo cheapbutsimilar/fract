@@ -69,14 +69,15 @@ export const defaultHud = (): HudParams => ({
   glow: 0.6,
 });
 
+// 기본값은 Sine Wave · 8초 루프 · 4스텝, Glow=Level 100% · Stretch=Treble 73% (오디오 패널 기본 화면)
 export const defaultReactive = (): ReactiveParams => ({
-  lfoShape: 'step',
-  loopSec: 6,
-  steps: 8,
+  lfoShape: 'sine',
+  loopSec: 8,
+  steps: 4,
   gain: 1,
   bandGains: new Array(24).fill(1),
-  glow: { src: 'bass', amount: 0.6 },
-  stretch: { src: 'bass', amount: 0.25 },
+  glow: { src: 'level', amount: 1 },
+  stretch: { src: 'treble', amount: 0.73 },
   hud: { src: 'treble', amount: 0.5 },
 });
 

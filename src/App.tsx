@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { startLayers } from './engine/layers';
 import { engine } from './engine/engine';
+import { resolveFps } from './engine/export';
 import { generateThumbs } from './engine/thumbs';
 import { startLibrary } from './state/library';
 import { startPersistence } from './state/persist';
 import { useStore, useT } from './state/store';
+import { runtime } from './state/runtime';
 import { ActionBar } from './ui/ActionBar';
 import { ensureEntryMedia, inspire, openFiles } from './ui/actions';
 import { requestEnter } from './ui/intro/enter';
@@ -155,6 +157,24 @@ export default function App() {
         case 'A':
           st.ui({ timelineOpen: !st.timelineOpen });
           break;
+        case 'ArrowLeft':
+        case 'ArrowRight': {
+          // 입력·분할선·메뉴·슬라이더에 포커스가 있으면 그쪽 키 조작을 그대로 둔다
+          if (
+            t &&
+            (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) ||
+              t.closest?.('[role="separator"], [role="menu"], [role="listbox"], [role="slider"], [role="dialog"]'))
+          )
+            break;
+          // 1프레임 이동 — Shift 로 5프레임. 프레임은 Export FPS 기준
+          const fps = resolveFps(st.exp.fps, st.srcFps);
+          const frames = e.shiftKey ? 5 : 1;
+          e.preventDefault();
+          engine.seek(
+            Math.max(0, Math.min(runtime.duration, runtime.time + ((e.key === 'ArrowLeft' ? -1 : 1) * frames) / fps)),
+          );
+          break;
+        }
         case '1':
           st.ui({ view: 'studio' });
           break;

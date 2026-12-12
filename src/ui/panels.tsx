@@ -434,9 +434,9 @@ export function MappingRows() {
     { key: 'hud' as const, label: 'HUD Pulse', get: getHud },
   ];
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className="flex flex-col gap-3">
       {rows.map((row) => (
-        <div key={row.key} className="flex flex-col gap-1.5">
+        <div key={row.key} className="flex flex-col gap-1">
           <div className="flex items-center justify-between">
             <span className="text-[12px] text-fg">{row.label}</span>
             <span className="font-mono text-[10.5px] text-fg3">{Math.round(r[row.key].amount * 100)}%</span>
@@ -479,7 +479,7 @@ export function LfoControls() {
           { value: 'step', label: 'Step Rhythm' },
         ]}
       />
-      <Slider label={t('키네틱 루프 길이')} value={r.loopSec} min={4} max={8} step={0.5} unit="s" def={6} display={`${r.loopSec.toFixed(1)}s`} onChange={(v) => set({ loopSec: v })} />
+      <Slider label={t('키네틱 루프 길이')} value={r.loopSec} min={4} max={8} step={0.5} unit="s" def={8} display={`${r.loopSec.toFixed(1)}s`} onChange={(v) => set({ loopSec: v })} />
       <Segmented<number>
         label={t('루프당 스텝')}
         value={r.steps}
@@ -636,6 +636,7 @@ export function OutputPanel() {
             ['A', t('Audio / Motion 패널')],
             ['B', t('전체 효과 켜기/끄기')],
             ['1 · 2', 'Studio / Flow'],
+            ['← · →', t('1프레임 이동 (Shift 5프레임)')],
           ].map(([k, v]) => (
             <div key={k} className="contents">
               <dt className="font-mono text-[10.5px] text-fg2">{k}</dt>

@@ -1,18 +1,34 @@
 // 하단 Audio / Motion 드로어: 타임라인 + 24밴드 EQ + 매핑.
-// 플레이헤드·EQ·미터는 전부 ref + 엔진 프레임 콜백으로 그린다 → 60Hz 갱신이 React 트리를 건드리지 않는다.
+// 플레이헤드·EQ·미터·프레임 표시는 전부 ref + 엔진 프레임 콜백으로 그린다 → 60Hz 갱신이 React 트리를 건드리지 않는다.
 import { ChevronDown, Music, Pause, Play, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { markerAt, putMarker } from '../state/markers';
+import { markerAt, moveMarker, putMarker } from '../state/markers';
 import { useLibrary } from '../state/library';
 import { buildLook, LOOKS } from '../state/presets';
 import { engine } from '../engine/engine';
+import { resolveFps } from '../engine/export';
 import { BANDS, onFrame, runtime } from '../state/runtime';
 import { useStore, useT } from '../state/store';
 import { AUDIO_ACCEPT, fmtTime, pickFiles } from './actions';
 import { Btn, cx, IconBtn } from './controls';
 import { LfoControls, MappingRows } from './panels';
-
-const HEIGHT = 244;
+import {
+  clampHeight,
+  clampLeft,
+  clampRight,
+  saveTimelineLayout,
+  TL_HEIGHT_DEFAULT,
+  TL_HEIGHT_MAX,
+  TL_HEIGHT_MIN,
+  TL_LEFT_DEFAULT,
+  TL_LEFT_MAX,
+  TL_LEFT_MIN,
+  TL_RIGHT_DEFAULT,
+  TL_RIGHT_MAX,
+  TL_RIGHT_MIN,
+  panelHeight,
+  readTimelineLayout,
+} from './timelineLayout';
 
 function Markers() {
   const t = useT();
@@ -27,6 +43,28 @@ function Markers() {
   const [time, setTime] = useState('');
   const { mutate, notify } = useStore.getState();
   const [active, setActive] = useState<number>();
+  const select = useRef<HTMLSelectElement>(null);
+  // 휠로 오갈 수 있는 룩 순서 — 화면의 옵션(기본 그래프 → My Looks → 내장 룩)과 같다
+  const order = ['', ...mine.map((i) => i.id), ...LOOKS.map((l) => l.id)];
+  const orderRef = useRef(order);
+  orderRef.current = order;
+  const choiceRef = useRef(choice);
+  choiceRef.current = choice;
+  // select 의 wheel 은 React 의 passive 리스너로 preventDefault 가 막힌다 — 네이티브로 붙인다
+  useEffect(() => {
+    const el = select.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      if (!e.deltaY) return;
+      e.preventDefault();
+      const list = orderRef.current;
+      const at = list.indexOf(choiceRef.current);
+      const next = list[Math.max(0, Math.min(list.length - 1, (at < 0 ? 0 : at) + (e.deltaY > 0 ? 1 : -1)))];
+      if (next !== undefined && next !== choiceRef.current) setChoice(next);
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  }, []);
   useEffect(() => {
     if (!enabled || !markers.length) return;
     let previous: number | undefined = -1;
@@ -60,7 +98,9 @@ function Markers() {
     <div className="flex h-10 shrink-0 items-center gap-2 overflow-x-auto border-b border-line px-4 text-[11px]">
       <span className="kx-label shrink-0">Look Markers</span>
       <select
+        ref={select}
         aria-label={t('마커 룩')}
+        title={t('휠 올리기 / 내리기로 이전·다음 룩')}
         value={choice}
         onChange={(e) => setChoice(e.target.value)}
         className="h-6 w-32 shrink-0 rounded border border-line2 bg-s2 px-1"
@@ -141,6 +181,133 @@ function Markers() {
   );
 }
 
+/** 상단 바 가운데의 현재 / 끝 프레임 — Export FPS 기준으로 매 프레임 갱신 */
+function FrameReadout() {
+  const ref = useRef<HTMLSpanElement>(null);
+  const fpsChoice = useStore((s) => s.exp.fps);
+  const srcFps = useStore((s) => s.srcFps);
+  const fps = resolveFps(fpsChoice, srcFps);
+  useEffect(() => {
+    let n = 0;
+    return onFrame(() => {
+      if (++n % 2 !== 0 || !ref.current) return;
+      const total = Math.max(0, Math.round(runtime.duration * fps));
+      const cur = Math.max(0, Math.min(total, Math.round(runtime.time * fps)));
+      ref.current.textContent = `${cur} / ${total}`;
+    });
+  }, [fps]);
+  return (
+    <span className="flex items-center gap-2">
+      <span className="kx-label">Frame</span>
+      <span ref={ref} data-fract-frames className="min-w-[8ch] text-center font-mono text-[11px] tabular-nums text-fg2">
+        0 / 0
+      </span>
+    </span>
+  );
+}
+
+/** 마커 전용 트랙 — 스크러버와 분리해 마커만 그리고, 좌우로 끌어 위치를 옮긴다 */
+function MarkerTrack() {
+  const t = useT();
+  const markers = useStore((s) => s.doc.markers);
+  const enabled = useStore((s) => s.doc.markersEnabled);
+  const source = useStore((s) => s.source);
+  const seconds = useStore((s) => s.stillSeconds);
+  const duration = Math.max(0.001, source?.kind === 'video' ? source.duration : seconds);
+  const lane = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<{ from: number; at: number } | null>(null);
+  const dragRef = useRef<{ from: number; at: number; moved: boolean } | null>(null);
+  const { mutate } = useStore.getState();
+  const maxAt = Math.max(0, duration - 0.001);
+
+  const start = (e: React.PointerEvent<HTMLElement>, at: number) => {
+    if (!enabled || e.button !== 0) return;
+    e.preventDefault();
+    // 스크럽·다른 마커로 번지지 않게 여기서 끊는다
+    e.stopPropagation();
+    const el = e.currentTarget;
+    const box = lane.current?.getBoundingClientRect();
+    if (!box) return;
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch {
+      /* 이미 해제된 포인터 */
+    }
+    dragRef.current = { from: at, at, moved: false };
+    setDrag({ from: at, at });
+    engine.seek(at);
+    const toTime = (clientX: number) => {
+      const raw = ((clientX - box.left) / Math.max(1, box.width)) * duration;
+      return Math.max(0, Math.min(maxAt, Math.round(raw * 1000) / 1000));
+    };
+    const move = (ev: PointerEvent) => {
+      const d = dragRef.current;
+      if (!d) return;
+      const next = toTime(ev.clientX);
+      d.moved = d.moved || Math.abs(next - d.from) > 0.0005;
+      d.at = next;
+      setDrag({ from: d.from, at: next });
+    };
+    const end = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', end);
+      el.removeEventListener('pointercancel', end);
+      const d = dragRef.current;
+      dragRef.current = null;
+      setDrag(null);
+      if (!d || !d.moved || Math.abs(d.at - d.from) <= 0.0005) return;
+      mutate((doc) => moveMarker(doc, d.from, d.at, maxAt), { fresh: true });
+      engine.seek(d.at);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  };
+
+  return (
+    <div
+      ref={lane}
+      data-marker-track
+      role="group"
+      aria-label={t('마커 트랙')}
+      title={t('마커를 끌어서 위치 이동')}
+      className="relative h-[20px] shrink-0 overflow-hidden rounded-md border border-line bg-s2"
+    >
+      <i className="pointer-events-none absolute inset-x-0 top-1/2 block h-px -translate-y-1/2 bg-white/[0.05]" />
+      {enabled &&
+        markers.map((m) => {
+          if (m.at >= duration) return null;
+          const moving = drag?.from === m.at;
+          const at = moving ? drag!.at : m.at;
+          return (
+            <div key={m.at} className="absolute inset-y-0 z-[1]" style={{ left: `${(100 * at) / duration}%` }}>
+              <div
+                data-marker-at={m.at}
+                role="button"
+                tabIndex={-1}
+                aria-label={`${t('마커 이동')} ${m.name} ${moving ? at.toFixed(3) : m.at}s`}
+                className="absolute inset-y-0 left-0 w-2 -translate-x-1/2 cursor-ew-resize touch-none"
+                onPointerDown={(e) => start(e, m.at)}
+              >
+                <i className={cx('pointer-events-none absolute inset-y-0 left-1/2 block w-px -translate-x-1/2', moving ? 'bg-accent' : 'bg-accent/55')} />
+                <i className="pointer-events-none absolute left-1/2 top-[2px] block h-[6px] w-[6px] -translate-x-1/2 rounded-[1px] bg-accent" />
+              </div>
+              <span
+                className={cx(
+                  'absolute left-[5px] top-[1px] max-w-24 cursor-ew-resize truncate rounded px-1 font-mono text-[9.5px] leading-[15px]',
+                  moving ? 'bg-accent text-accent-ink' : 'bg-app/90 text-accent',
+                )}
+                onPointerDown={(e) => start(e, m.at)}
+              >
+                {moving ? `${at.toFixed(3)}s` : m.name}
+              </span>
+            </div>
+          );
+        })}
+    </div>
+  );
+}
+
 function fitCanvas(c: HTMLCanvasElement): CanvasRenderingContext2D | null {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const w = Math.round(c.clientWidth * dpr);
@@ -162,9 +329,6 @@ function Track({ open }: { open: boolean }) {
   const head = useRef<HTMLDivElement>(null);
   const t = useT();
   const audio = useStore((s) => s.audio);
-  const markers = useStore((s) => s.doc.markers);
-  const enabled = useStore((s) => s.doc.markersEnabled);
-  const duration = useStore((s) => s.source?.duration || s.stillSeconds);
   const steps = useStore((s) => s.doc.reactive.steps);
   const loopSec = useStore((s) => s.doc.reactive.loopSec);
   const still = useStore((s) => (s.source?.kind === 'image' ? s.stillSeconds : null));
@@ -242,7 +406,7 @@ function Track({ open }: { open: boolean }) {
     <div
       ref={wrap}
       onPointerDown={scrub}
-      className="relative h-12 cursor-ew-resize touch-none overflow-hidden rounded-lg border border-line bg-s2"
+      className="relative min-h-12 flex-1 cursor-ew-resize touch-none overflow-hidden rounded-lg border border-line bg-s2"
       role="slider"
       aria-label={t('타임라인 스크럽')}
       aria-valuemin={0}
@@ -250,18 +414,6 @@ function Track({ open }: { open: boolean }) {
       aria-valuenow={0}
     >
       <canvas ref={canvas} className="absolute inset-0 h-full w-full" />
-      {enabled &&
-        markers
-          .filter((m) => m.at < duration)
-          .map((m) => (
-            <div
-              key={m.at}
-              className="pointer-events-none absolute inset-y-0 border-l border-accent/70"
-              style={{ left: (100 * m.at) / duration + '%' }}
-            >
-              <span className="block max-w-28 truncate bg-app/80 px-1 text-[10px] text-accent">{m.name}</span>
-            </div>
-          ))}
       <div ref={head} className="pointer-events-none absolute inset-y-0 left-0 w-px bg-accent will-change-transform">
         <i className="absolute -left-[3px] top-0 block h-[7px] w-[7px] bg-accent" />
       </div>
@@ -335,7 +487,7 @@ function Eq({ open }: { open: boolean }) {
       ref={canvas}
       onPointerDown={drag}
       onDoubleClick={() => useStore.getState().setReactive({ bandGains: new Array(BANDS).fill(1) })}
-      className="h-[104px] w-full cursor-ns-resize touch-none"
+      className="h-[104px] w-full shrink-0 cursor-ns-resize touch-none"
       role="img"
       aria-label={t('24밴드 EQ. 드래그해서 밴드별 게인을 조절, 더블클릭으로 초기화')}
     />
@@ -367,24 +519,199 @@ function SourceBadge() {
   return <span ref={ref} className="kx-label" />;
 }
 
+/** 좌·우 열을 넓혀도 이만큼은 가운데(파형)에 남긴다 */
+const CENTER_MIN = 260;
+
 export function Timeline() {
   const open = useStore((s) => s.timelineOpen);
   const playing = useStore((s) => s.playing);
   const audio = useStore((s) => s.audio);
   const t = useT();
   const ui = useStore((s) => s.ui);
+  const [layout, setLayout] = useState(readTimelineLayout);
+  const [resizing, setResizing] = useState(false);
+  const section = useRef<HTMLElement>(null);
+  const row = useRef<HTMLDivElement>(null);
+  const leftCol = useRef<HTMLDivElement>(null);
+  const rightCol = useRef<HTMLDivElement>(null);
+  const leftHandle = useRef<HTMLDivElement>(null);
+  const rightHandle = useRef<HTMLDivElement>(null);
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+
+  const commit = (patch: Partial<typeof layout>) => {
+    const next = { ...layoutRef.current, ...patch };
+    layoutRef.current = next;
+    setLayout(next);
+    saveTimelineLayout(patch);
+  };
+
+  /** 드래그 시작 공통 — 포인터 잡기, 포커스 유지, 스크럽·캔버스로 번지지 않게 */
+  const beginDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const el = e.currentTarget;
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch {
+      /* 이미 해제된 포인터 */
+    }
+    el.focus({ preventScroll: true });
+    setResizing(true);
+    return el;
+  };
+
+  const dragHeight = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = beginDrag(e);
+    if (!el) return;
+    const startY = e.clientY;
+    const base = layoutRef.current.height;
+    let v = base;
+    const place = () => {
+      if (section.current) section.current.style.height = `${panelHeight(v)}px`;
+      if (row.current) row.current.style.height = `${v}px`;
+    };
+    const move = (ev: PointerEvent) => {
+      v = clampHeight(base + (startY - ev.clientY));
+      place();
+    };
+    const end = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', end);
+      el.removeEventListener('pointercancel', end);
+      setResizing(false);
+      commit({ height: v });
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  };
+
+  /** 열을 넓힐 수 있는 한계 — 가운데(파형) 열이 찌그러지지 않는 선 */
+  const roomFor = (side: 'left' | 'right'): number => {
+    const host = row.current;
+    const lo = side === 'left' ? TL_LEFT_MIN : TL_RIGHT_MIN;
+    const hi = side === 'left' ? TL_LEFT_MAX : TL_RIGHT_MAX;
+    if (!host) return hi;
+    const room = host.getBoundingClientRect().width - layoutRef.current[side === 'left' ? 'right' : 'left'] - CENTER_MIN;
+    return Math.max(lo, Math.min(hi, room));
+  };
+
+  const dragColumn = (side: 'left' | 'right', e: React.PointerEvent<HTMLDivElement>) => {
+    const el = beginDrag(e);
+    if (!el) return;
+    const host = row.current;
+    if (!host) {
+      setResizing(false);
+      return;
+    }
+    const box = host.getBoundingClientRect();
+    const base = layoutRef.current[side];
+    const room = roomFor(side);
+    let v = base;
+    const place = (px: number) => {
+      if (side === 'left') {
+        if (leftCol.current) leftCol.current.style.width = `${px}px`;
+        if (leftHandle.current) leftHandle.current.style.left = `${px - 6}px`;
+      } else {
+        if (rightCol.current) rightCol.current.style.width = `${px}px`;
+        if (rightHandle.current) rightHandle.current.style.right = `${px - 6}px`;
+      }
+    };
+    const move = (ev: PointerEvent) => {
+      const raw = side === 'left' ? clampLeft(ev.clientX - box.left) : clampRight(box.right - ev.clientX);
+      v = Math.min(raw, room);
+      place(v);
+    };
+    const end = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', end);
+      el.removeEventListener('pointercancel', end);
+      setResizing(false);
+      if (side === 'left') commit({ left: v });
+      else commit({ right: v });
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  };
+
+  const keyResize = (side: 'height' | 'left' | 'right', e: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = e.shiftKey ? 32 : 8;
+    const dir = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : 0;
+    const home = e.key === 'Home';
+    if (!home && !dir) return;
+    const cur = layoutRef.current;
+    // 위/아래 핸들은 위로 끌수록 커진다 — 방향키도 같은 방향으로
+    const delta = side === 'height' ? -dir * step : dir * step;
+    if (side === 'height') commit({ height: home ? TL_HEIGHT_DEFAULT : clampHeight(cur.height + delta) });
+    else if (side === 'left') commit({ left: home ? TL_LEFT_DEFAULT : Math.min(clampLeft(cur.left + delta), roomFor('left')) });
+    else commit({ right: home ? TL_RIGHT_DEFAULT : Math.min(clampRight(cur.right + delta), roomFor('right')) });
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
   return (
     <section
+      ref={section}
       aria-label="Audio / Motion"
       aria-hidden={!open}
       inert={!open}
-      className="shrink-0 overflow-hidden border-line bg-s1 transition-[height] duration-[240ms] ease-[var(--ease-out-expo)]"
-      style={{ height: open ? HEIGHT + 41 : 0, borderTopWidth: open ? 1 : 0 }}
+      className={cx(
+        'relative shrink-0 overflow-hidden border-line bg-s1',
+        resizing ? 'transition-none' : 'transition-[height] duration-[240ms] ease-[var(--ease-out-expo)]',
+      )}
+      style={{ height: open ? panelHeight(layout.height) : 0, borderTopWidth: open ? 1 : 0 }}
     >
+      {open && (
+        <div
+          data-timeline-resize="height"
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label={t('오디오 패널 높이')}
+          aria-valuemin={TL_HEIGHT_MIN}
+          aria-valuemax={TL_HEIGHT_MAX}
+          aria-valuenow={Math.round(layout.height)}
+          title={t('드래그로 높이 조절 · 더블클릭 기본값')}
+          tabIndex={0}
+          onPointerDown={dragHeight}
+          onKeyDown={(e) => keyResize('height', e)}
+          onDoubleClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            commit({ height: TL_HEIGHT_DEFAULT });
+          }}
+          className="group absolute inset-x-0 top-0 z-20 h-[6px] cursor-row-resize touch-none"
+        >
+          <i
+            className={cx(
+              'pointer-events-none absolute inset-x-0 top-1/2 block h-px -translate-y-1/2 transition-colors duration-150',
+              resizing ? 'bg-accent/70' : 'bg-line group-hover:bg-accent/50',
+            )}
+          />
+        </div>
+      )}
+      {open && (
+        <div className="grid h-7 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-line px-3">
+          <span className="kx-label">Audio / Motion</span>
+          <FrameReadout />
+          <span className="flex justify-end">
+            <IconBtn title={t('패널 닫기')} onClick={() => ui({ timelineOpen: false })} className="h-6 w-6">
+              <ChevronDown size={13} />
+            </IconBtn>
+          </span>
+        </div>
+      )}
       {open && <Markers />}
-      <div className="@container flex overflow-x-auto" style={{ height: HEIGHT }}>
+      <div ref={row} data-timeline-body className="@container relative flex overflow-hidden" style={{ height: layout.height }}>
         {/* 트랜스포트 + 리듬 */}
-        <div className="flex w-[210px] shrink-0 @max-[550px]:order-2 flex-col gap-3 border-r border-line p-4">
+        <div
+          ref={leftCol}
+          data-timeline-col="left"
+          style={{ width: layout.left }}
+          className="kx-scroll flex shrink-0 flex-col gap-3 overflow-y-auto border-r border-line p-4 @max-[550px]:order-2"
+        >
           <div className="flex items-center gap-2.5">
             <button
               type="button"
@@ -399,15 +726,12 @@ export function Timeline() {
           <LfoControls />
         </div>
 
-        {/* 타임라인 + EQ */}
-        <div className="flex min-w-[310px] flex-1 flex-col gap-2.5 p-4">
-          <div className="flex h-5 items-center justify-between">
+        {/* 마커 트랙 + 타임라인 + EQ */}
+        <div className="flex min-w-[240px] flex-1 flex-col gap-2.5 overflow-y-auto p-4">
+          <div className="flex h-5 shrink-0 items-center justify-between">
             <span className="@max-[860px]:hidden">
               <SourceBadge />
             </span>
-            <button aria-label={t('패널 닫기')} className="@min-[760px]:hidden" onClick={() => ui({ timelineOpen: false })}>
-              <ChevronDown size={16} />
-            </button>
             <div className="flex items-center gap-2">
               {audio ? (
                 <span className="flex items-center gap-1.5 text-[11.5px] text-fg2">
@@ -429,19 +753,80 @@ export function Timeline() {
               )}
             </div>
           </div>
+          <MarkerTrack />
           <Track open={open} />
           <Eq open={open} />
         </div>
 
         {/* 매핑 */}
-        <div className={cx('kx-scroll w-[240px] shrink-0 @max-[550px]:order-3 border-l border-line p-4')}>
-          <div className="mb-3 flex items-center justify-between">
+        <div
+          ref={rightCol}
+          data-timeline-col="right"
+          style={{ width: layout.right }}
+          className={cx('kx-scroll shrink-0 overflow-y-auto border-l border-line px-4 py-3 @max-[550px]:order-3')}
+        >
+          <div className="mb-2 flex items-center justify-between pr-2">
             <span className="kx-label">Reactive Mapping</span>
-            <IconBtn title={t('패널 닫기')} onClick={() => ui({ timelineOpen: false })} className="-mr-1.5 -mt-1 h-6 w-6">
-              <ChevronDown size={14} />
-            </IconBtn>
           </div>
           <MappingRows />
+        </div>
+
+        {/* 좌우 경계선: 얇은 히트 영역. hover·drag 에만 은은하게 밝아지고 커서는 col-resize */}
+        <div
+          ref={leftHandle}
+          data-timeline-resize="left"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t('재생 영역 폭')}
+          aria-valuemin={TL_LEFT_MIN}
+          aria-valuemax={TL_LEFT_MAX}
+          aria-valuenow={Math.round(layout.left)}
+          title={t('드래그로 좌측 폭 조절 · 더블클릭 기본값')}
+          tabIndex={0}
+          style={{ left: layout.left - 6 }}
+          onPointerDown={(e) => dragColumn('left', e)}
+          onKeyDown={(e) => keyResize('left', e)}
+          onDoubleClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            commit({ left: TL_LEFT_DEFAULT });
+          }}
+          className="group absolute inset-y-0 z-10 w-3 cursor-col-resize touch-none @max-[700px]:hidden"
+        >
+          <i
+            className={cx(
+              'pointer-events-none absolute inset-y-0 left-1/2 block w-px -translate-x-1/2 transition-colors duration-150',
+              resizing ? 'bg-accent/60' : 'bg-transparent group-hover:bg-accent/50',
+            )}
+          />
+        </div>
+        <div
+          ref={rightHandle}
+          data-timeline-resize="right"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t('리액티브 매핑 영역 폭')}
+          aria-valuemin={TL_RIGHT_MIN}
+          aria-valuemax={TL_RIGHT_MAX}
+          aria-valuenow={Math.round(layout.right)}
+          title={t('드래그로 우측 폭 조절 · 더블클릭 기본값')}
+          tabIndex={0}
+          style={{ right: layout.right - 6 }}
+          onPointerDown={(e) => dragColumn('right', e)}
+          onKeyDown={(e) => keyResize('right', e)}
+          onDoubleClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            commit({ right: TL_RIGHT_DEFAULT });
+          }}
+          className="group absolute inset-y-0 z-10 w-3 cursor-col-resize touch-none @max-[700px]:hidden"
+        >
+          <i
+            className={cx(
+              'pointer-events-none absolute inset-y-0 left-1/2 block w-px -translate-x-1/2 transition-colors duration-150',
+              resizing ? 'bg-accent/60' : 'bg-transparent group-hover:bg-accent/50',
+            )}
+          />
         </div>
       </div>
     </section>
