@@ -471,6 +471,7 @@ const DICT: Record<string, string> = {
   '상태 JSON 복사': 'Copy state JSON',
   '연결되면 현재 문서·노드·모디파이어 상태가 여기에 나타납니다.': 'Once connected, the current document, nodes and modifiers show up here.',
   '로그 지우기': 'Clear the log',
+  'npm 배포 전에는 저장소에서 직접 실행하세요:': 'Before the npm release, run it from the repo:',
   '아직 호출이 없습니다. 에이전트가 도구를 부르면 시각·도구·인자·응답·소요 시간이 여기에 쌓입니다.':
     'No calls yet. When an agent calls a tool, the time, tool, arguments, response and duration collect here.',
   '연결은 사용자가 끈 동안에만 유지됩니다 (탭을 닫으면 즉시 종료)': 'The connection lasts only while you keep it on (closing the tab ends it)',
