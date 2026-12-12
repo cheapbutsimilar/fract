@@ -1,13 +1,81 @@
-import { Download, Power, Redo2, SquareSplitHorizontal, Undo2, ZoomIn, ZoomOut } from 'lucide-react';
-import { useCallback, useEffect, useRef } from 'react';
+import { Download, HelpCircle, MonitorPlay, Power, Redo2, SquareSplitHorizontal, Undo2, Workflow, ZoomIn, ZoomOut } from 'lucide-react';
+import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { onFrame, runtime } from '../state/runtime';
 import { useStore, useT, type View } from '../state/store';
 import { LibraryControls } from './LibraryControls';
 import { BrandLogo } from './Brand';
 import { cx, IconBtn } from './controls';
 import { ExportPopover } from './ExportPopover';
+import { ConsoleModeIcon, useMcpStatus } from './ConsoleView';
 
 const ZOOMS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
+
+interface ModeSpec {
+  id: View;
+  label: string;
+  icon: ReactNode;
+  title: string;
+  shortcut: string;
+}
+
+/** 상단 모드 탭 — 로고 옆에서 지금 어디에 있는지 한눈에 보이도록 아이콘·라벨·액티브 포인트를 함께 둔다 */
+function ModeTabs() {
+  const view = useStore((s) => s.view);
+  const ui = useStore((s) => s.ui);
+  const t = useT();
+  const mcp = useMcpStatus();
+  const modes: ModeSpec[] = [
+    { id: 'studio', label: 'Studio', icon: <MonitorPlay size={15} strokeWidth={1.8} />, title: `${t('Studio — 캔버스에서 직접 편집')} · 1`, shortcut: '1' },
+    { id: 'flow', label: 'Flow', icon: <Workflow size={15} strokeWidth={1.8} />, title: `${t('Flow — 노드 그래프로 조립')} · 2`, shortcut: '2' },
+    { id: 'console', label: 'Console', icon: <ConsoleModeIcon size={15} />, title: `${t('Console — 로컬 fract-mcp 연결과 호출 로그')} · 3`, shortcut: '3' },
+  ];
+  return (
+    <div className="flex items-center gap-1 rounded-xl border border-line bg-s1/80 p-1" role="tablist" aria-label="Workspace">
+      {modes.map((m) => {
+        const active = view === m.id;
+        return (
+          <button
+            key={m.id}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            data-mode={m.id}
+            title={m.title}
+            onClick={() => ui({ view: m.id, cellMenu: null, ...(m.id === 'console' ? { tool: 'select' as const } : {}) })}
+            className={cx(
+              'group relative inline-flex h-9 items-center gap-2 rounded-lg px-3.5 text-[12.5px] font-medium tracking-[-0.01em] transition-[background-color,color,box-shadow] duration-150',
+              active
+                ? 'bg-s3 text-fg shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_0_0_1px_rgba(215,255,62,0.3),0_10px_22px_-14px_rgba(215,255,62,0.6)]'
+                : 'text-fg3 hover:bg-s2 hover:text-fg2',
+            )}
+          >
+            <span className={cx('transition-colors', active ? 'text-accent' : 'text-fg3 group-hover:text-fg2')}>{m.icon}</span>
+            <span>{m.label}</span>
+            {m.id === 'console' && mcp === 'connected' && (
+              <i aria-hidden className="ml-0.5 block h-[5px] w-[5px] rounded-full bg-[#5ee08a] shadow-[0_0_6px_#5ee08a]" />
+            )}
+            <span
+              aria-hidden
+              className={cx(
+                'pointer-events-none absolute inset-x-2.5 -bottom-[3px] h-[2px] rounded-full bg-accent transition-opacity duration-150',
+                active ? 'opacity-90' : 'opacity-0',
+              )}
+            />
+            <span
+              aria-hidden
+              className={cx(
+                'pointer-events-none absolute -right-0.5 -top-0.5 font-mono text-[9px] tabular-nums text-fg3/70 transition-opacity',
+                active ? 'opacity-100' : 'opacity-0 group-hover:opacity-60',
+              )}
+            >
+              {m.shortcut}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 function Logo() {
   const showIntro = useStore((s) => s.showIntro);
@@ -81,6 +149,7 @@ export function TopBar() {
   const undo = useStore((s) => s.undo);
   const redo = useStore((s) => s.redo);
   const closeExport = useCallback(() => ui({ exportOpen: false }), [ui]);
+  const helpOpen = useStore((s) => s.helpOpen);
 
   const step = (dir: 1 | -1) => {
     const i = ZOOMS.findIndex((z) => z >= zoom - 1e-6);
@@ -92,23 +161,7 @@ export function TopBar() {
     <header className="relative z-40 flex h-12 shrink-0 items-center border-b border-line bg-app px-3.5">
       <div className="flex flex-1 items-center gap-5">
         <Logo />
-        <div className="flex rounded-lg border border-line p-0.5" role="tablist" aria-label="Workspace">
-          {(['studio', 'flow'] as View[]).map((v) => (
-            <button
-              key={v}
-              type="button"
-              role="tab"
-              aria-selected={view === v}
-              onClick={() => ui({ view: v, cellMenu: null })}
-              className={cx(
-                'h-[26px] rounded-md px-3 text-[12px] capitalize transition-colors',
-                view === v ? 'bg-s3 text-fg' : 'text-fg3 hover:text-fg2',
-              )}
-            >
-              {v}
-            </button>
-          ))}
-        </div>
+        <ModeTabs />
       </div>
 
       <div className="flex items-center gap-1">
@@ -155,6 +208,14 @@ export function TopBar() {
 
       <div className="flex flex-1 items-center justify-end gap-2">
         <Fps />
+        <IconBtn
+          title={t('단축키 안내 ( ? )')}
+          active={helpOpen}
+          onClick={() => ui({ helpOpen: !helpOpen })}
+          className="border border-line"
+        >
+          <HelpCircle size={15} strokeWidth={1.7} />
+        </IconBtn>
         <LangToggle />
         <LibraryControls />
         <button

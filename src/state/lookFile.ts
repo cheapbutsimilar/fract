@@ -72,6 +72,9 @@ const graph = z.object({
     bars: z.boolean(),
     barDensity: unit,
     barColor: color,
+    // 멀티 컬러 바 — 이전 룩 파일에는 없으므로 기본값으로 채운다
+    barColors: z.array(color).min(1).max(4).default(['#d7ff3e']),
+    barMulti: z.boolean().default(false),
     wordList: z.string(),
   }),
   hud: z.object({

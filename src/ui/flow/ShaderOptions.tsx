@@ -1,12 +1,13 @@
-// Flow 카드용 셰이더 Options — 메인·분기·떠 있는 노드 어디에 있든 이 노드 하나를 편집한다.
+// Flow 카드용 셰이더 Options — 메인·브랜치·떠 있는 노드 어디에 있든 이 노드 하나를 편집한다.
 import { EffectMask } from '../EffectMask';
-import { PenLine } from 'lucide-react';
+import { Brush, PenLine } from 'lucide-react';
 import { DEFAULT_MIX } from '../../fx/params';
 import { useStore, useT } from '../../state/store';
 import { SHADER_DEFS } from '../../state/shaderDefs';
 import type { PipeNode, ShaderKind } from '../../state/types';
 import { Btn, ColorRow, Section, Select, Slider, Toggle } from '../controls';
 import { catalog } from './nodeCatalog';
+import { openMaskStudio } from './MaskStudio';
 
 export function ShaderOptions({ node }: { node: PipeNode }) {
   const st = node.shader;
@@ -82,10 +83,23 @@ export function ShaderOptions({ node }: { node: PipeNode }) {
         <Section title="Pen Path">
           <Btn
             variant={tool === 'pen' ? 'accent' : 'solid'}
-            onClick={() => a.ui({ tool: tool === 'pen' ? 'select' : 'pen', view: 'studio', cellMenu: null })}
+            onClick={() =>
+              a.ui({
+                tool: tool === 'pen' ? 'select' : 'pen',
+                view: 'studio',
+                cellMenu: null,
+                // Studio 인스펙터가 이 노드를 그대로 보여 주지 않으면 마스크 모드가 Off 인 다른 셰이더가 보인다
+                shaderSel: node.id,
+                tab: 'shader',
+              })
+            }
           >
             <PenLine size={13} />
             {t('Studio 캔버스에 패스 그리기')}
+          </Btn>
+          <Btn onClick={() => openMaskStudio(node.id)}>
+            <Brush size={13} />
+            {t('Flow에서 바로 그리기')}
           </Btn>
         </Section>
       )}

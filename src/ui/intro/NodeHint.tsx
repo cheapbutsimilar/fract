@@ -1,4 +1,4 @@
-// Flow 2.0 미리보기 — 소스 분기 + 오디오 모듈레이션 와이어가 흐르는 작은 노드 그래프 (장식용 SVG)
+// Flow 2.0 미리보기 — 소스 브랜치 + 오디오 모듈레이션 와이어가 흐르는 작은 노드 그래프 (장식용 SVG)
 import type { Ref } from 'react';
 
 interface N {

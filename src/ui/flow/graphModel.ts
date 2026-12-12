@@ -9,11 +9,11 @@ export interface VNode {
   kind: VKind;
   /** pipe 카드의 노드 */
   node?: PipeNode;
-  /** branchOut 카드의 분기 */
+  /** branchOut 카드의 브랜치 */
   branch?: Branch;
   /** 'main' | branch id | 'loose' | '' (고정 노드) */
   chain: string;
-  /** 줄 번호(0 = 메인, 1.. = 분기) — 와이어 색 */
+  /** 줄 번호(0 = 메인, 1.. = 브랜치) — 와이어 색 */
   row: number;
   /** 체인 안 순서 */
   index: number;

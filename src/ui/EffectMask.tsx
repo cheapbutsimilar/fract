@@ -1,14 +1,14 @@
-import { useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
+import { useRef } from 'react';
+import { Pencil } from 'lucide-react';
 import { engine } from '../engine/engine';
-import { drawStrokes } from '../engine/masks';
 import { segmentSubject, useSubject } from '../engine/subject';
-import { MASK, MASK_LABELS, maskControls, maskValue } from '../fx/params';
+import { MASK, MASK_LABELS, maskControls } from '../fx/params';
 import { updateNode } from '../state/graph';
 import { saveEntry, useLibrary } from '../state/library';
 import { useStore, useT } from '../state/store';
 import type { PipeNode, ShaderState } from '../state/types';
 import { Btn, Section, Select, Slider, Toggle } from './controls';
+import { openMaskStudio } from './flow/MaskStudio';
 
 function patch(id: string, changes: Partial<ShaderState>) {
   useStore.getState().mutate((d) => updateNode(d, id, (n) =>
@@ -39,73 +39,6 @@ function MediaPicker({ id, mediaId }: { id: string; mediaId?: string }) {
       }} />
       <Btn onClick={() => input.current?.click()}>+ {t('라이브러리에 추가')}</Btn>
     </Section>
-  );
-}
-
-function Brush({ id, shader }: { id: string; shader: ShaderState }) {
-  const t = useT();
-  const dialog = useRef<HTMLDialogElement>(null);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const photo = useRef<HTMLCanvasElement | null>(null);
-  const stroke = useRef<number[] | null>(null);
-  const width = maskValue(shader.p, 'fxBrush');
-  const setWidth = (w: number) => useStore.getState().setShaderParam(id, 'fxBrush', w);
-  const clear = () => patch(id, { brush: [] });
-  const paint = () => {
-    const image = photo.current;
-    const ctx = canvas.current?.getContext('2d');
-    if (!ctx || !image) return;
-    ctx.clearRect(0, 0, image.width, image.height);
-    ctx.drawImage(image, 0, 0);
-    ctx.strokeStyle = 'rgba(215,255,62,0.55)';
-    drawStrokes(ctx, shader.brush ?? [], width);
-    if (stroke.current) drawStrokes(ctx, [stroke.current], width);
-  };
-  useEffect(paint, [shader.brush, width]);
-  const point = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    const unit = (v: number) => Math.max(0, Math.min(1, v));
-    return [unit((e.clientX - r.left) / r.width), unit((e.clientY - r.top) / r.height)];
-  };
-  return (
-    <>
-      <Btn onClick={() => {
-        const image = engine.snapshot(1440);
-        if (!image) return;
-        photo.current = image;
-        canvas.current!.width = image.width;
-        canvas.current!.height = image.height;
-        dialog.current?.showModal();
-        paint();
-      }}>{t('마스크 그리기')} · {shader.brush?.length ?? 0}</Btn>
-      {createPortal(
-        <dialog ref={dialog} className="m-auto rounded-xl border border-line bg-s1 p-4 text-fg backdrop:bg-black/75"
-          data-flow-ui="" aria-label="Brush mask" onClose={() => { photo.current = null; stroke.current = null; }}>
-          <canvas ref={canvas} className="mx-auto max-h-[70vh] max-w-[85vw] cursor-crosshair touch-none"
-            onPointerDown={(e) => {
-              if (e.button !== 0 || stroke.current) return;
-              e.currentTarget.setPointerCapture(e.pointerId);
-              stroke.current = point(e);
-              paint();
-            }}
-            onPointerMove={(e) => {
-              if (!stroke.current || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
-              stroke.current.push(...point(e));
-              paint();
-            }}
-            onPointerUp={(e) => {
-              if (!stroke.current || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
-              patch(id, { brush: [...(shader.brush ?? []), stroke.current] });
-              stroke.current = null;
-            }}
-            onPointerCancel={() => { stroke.current = null; paint(); }} />
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-4">
-            <Slider label="Brush Size" min={0.01} max={0.5} value={width} onChange={setWidth} />
-            <Btn onClick={clear}>{t('브러시 지우기')}</Btn>
-            <Btn variant="accent" onClick={() => dialog.current?.close()}>{t('완료')}</Btn>
-          </div>
-        </dialog>, document.body)}
-    </>
   );
 }
 
@@ -145,7 +78,13 @@ export function EffectMask({ node }: { node: PipeNode }) {
           return <Slider key={d.key} label={d.label} min={d.min} max={d.max} value={value}
             def={d.def} unit={d.unit} step={d.step} onChange={onChange} />;
         })}
-        {mode === MASK.shape && st.p.fxShape === 2 && <Brush id={node.id} shader={st} />}
+        {mode !== MASK.off && mode !== MASK.subject && (
+          <Btn onClick={() => openMaskStudio(node.id)} title={t('이 노드의 마스크를 캔버스 위에 직접 그립니다')}>
+            <Pencil size={12} />
+            {t('마스크 그리기')}
+            {mode === MASK.shape && st.p.fxShape === 2 ? ` · ${st.brush?.length ?? 0}` : ''}
+          </Btn>
+        )}
       </Section>
     </>
   );

@@ -89,7 +89,7 @@ export function ActionBar() {
       <Item icon={<Shuffle size={14} />} label="Shuffle" title={t('룩 · 시드 섞기 (S)')} disabled={!hasSource} onClick={shuffle} />
       {view === 'flow' && (
         <>
-          <Item icon={<Plus size={14} />} label="Insert on Main" compact="@max-[970px]:sr-only" onClick={() => window.dispatchEvent(new Event('fract:insert-main'))} />
+          <Item icon={<Plus size={14} />} label={t('노드')} title={t('메인 체인 끝에 노드 추가')} compact="@max-[970px]:sr-only" onClick={() => window.dispatchEvent(new Event('fract:insert-main'))} />
           <Item
             icon={<Maximize size={14} />}
             label="Fit"

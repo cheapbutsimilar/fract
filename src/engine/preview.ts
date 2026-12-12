@@ -19,12 +19,23 @@ export interface PreviewHub {
   setActive(on: boolean): void;
 }
 
-/** 타일(노드 1개) 긴 변(px) */
+/** 타일(노드 1개) 긴 변(px) — 기본 허브(Flow 카드) */
 const TILE_LONG = 224;
 /** 소스 축소본 긴 변(px) — 타일의 2배 정도면 밉맵 없이도 계단 현상이 없다 */
 const FEED_LONG = 480;
 /** 프리뷰 갱신 간격(ms) ≈ 14fps */
 const TICK_MS = 1000 / 14;
+
+interface HubOpts {
+  /** 타일 긴 변(px) */
+  tileLong: number;
+  /** 소스 축소본 긴 변(px) */
+  feedLong: number;
+  /** 갱신 간격(ms) */
+  tickMs: number;
+  /** 공용 통계·엔진 플래그를 이 허브가 소유하는가(주 허브만 true) */
+  primary: boolean;
+}
 /** 마지막 캔버스가 떨어지거나 비활성이 된 뒤 GPU 리소스를 내려놓기까지(ms) */
 const IDLE_DISPOSE_MS = 10000;
 /** 연속 실패가 이 횟수에 이르면 프리뷰를 끈다(같은 오류로 컨텍스트를 계속 다시 만들지 않는다) */
@@ -54,6 +65,11 @@ class Hub implements PreviewHub {
   private raf = 0;
   private lastTick = 0;
   private disposeTimer = 0;
+  private opts: HubOpts;
+
+  constructor(opts: HubOpts = { tileLong: TILE_LONG, feedLong: FEED_LONG, tickMs: TICK_MS, primary: true }) {
+    this.opts = opts;
+  }
 
   private r: Renderer | null = null;
   /** 생성 실패(WebGL2 불가) — 다시 시도하지 않는다 */
@@ -105,14 +121,14 @@ class Hub implements PreviewHub {
       }
     }
     previewStats.running = !!this.raf;
-    engine.previewActive = !!this.raf;
+    if (this.opts.primary) engine.previewActive = !!this.raf;
   }
 
   private loop = (now: number): void => {
     this.raf = requestAnimationFrame(this.loop);
     if (document.visibilityState !== 'visible') return;
     // 느린 GPU 에서는 틱 비용의 ~6배 간격으로 물러나 메인 루프 몫을 지킨다
-    if (now - this.lastTick < Math.max(TICK_MS, previewStats.ms * 6, this.backoff)) return;
+    if (now - this.lastTick < Math.max(this.opts.tickMs, previewStats.ms * 6, this.backoff)) return;
     this.lastTick = now;
     try {
       this.tick();
@@ -125,7 +141,7 @@ class Hub implements PreviewHub {
       this.release();
       this.fails++;
       // 지수 백오프(상한 MAX_BACKOFF_MS) — 영구히 끄지 않으므로 문제 노드를 지우거나 그래프가 바뀌면 다시 살아난다
-      this.backoff = Math.min(MAX_BACKOFF_MS, TICK_MS * 2 ** this.fails);
+      this.backoff = Math.min(MAX_BACKOFF_MS, this.opts.tickMs * 2 ** this.fails);
       if (this.fails === MAX_FAILS) console.warn('[FRACT] mini preview failing repeatedly — backing off');
     }
   };
@@ -172,7 +188,7 @@ class Hub implements PreviewHub {
     // 소스 동기화: 소스가 바뀔 때 축소본을 한 번 올리고, 비디오는 프레임이 진행했을 때만 다시 올린다
     const video = engine.video;
     if (meta.id !== this.srcId) {
-      const k = Math.min(1, FEED_LONG / Math.max(engine.srcW, engine.srcH));
+      const k = Math.min(1, this.opts.feedLong / Math.max(engine.srcW, engine.srcH));
       const fw = Math.max(2, Math.round(engine.srcW * k));
       const fh = Math.max(2, Math.round(engine.srcH * k));
       if (video && video.readyState < 2) return;
@@ -180,7 +196,7 @@ class Hub implements PreviewHub {
       this.feed.height = fh;
       this.feedCtx.clearRect(0, 0, fw, fh);
       this.feedCtx.drawImage(media, 0, 0, fw, fh);
-      const t = TILE_LONG / Math.max(fw, fh);
+      const t = this.opts.tileLong / Math.max(fw, fh);
       r.resize(fw * t, fh * t);
       r.setSource(this.feed, fw, fh, {
         video: !!video,
@@ -221,8 +237,10 @@ class Hub implements PreviewHub {
       tiles++;
     }
     previewStats.ticks++;
-    previewStats.tiles = tiles;
-    previewStats.ms += (performance.now() - t0 - previewStats.ms) * 0.2;
+    if (this.opts.primary) {
+      previewStats.tiles = tiles;
+      previewStats.ms += (performance.now() - t0 - previewStats.ms) * 0.2;
+    }
   }
 
   /** 등록된 키가 필요로 하는 곳까지만 체인을 잘라 패스 계획을 세운다 */
@@ -270,4 +288,17 @@ const hub = new Hub();
 
 export const previewHub: PreviewHub = hub;
 
-if (import.meta.hot) import.meta.hot.dispose(() => hub.destroy());
+/** 마스크 편집 모달용 고해상도 허브 — 요청한 노드 하나만 큰 타일로 그린다 */
+const focusHub = new Hub({ tileLong: 960, feedLong: 1280, tickMs: 1000 / 24, primary: false });
+
+/** 노드 결과를 고해상도(긴 변 960px, ~24fps)로 이 2D 캔버스에 계속 그린다. 반환 함수로 해제. */
+export function attachFocusPreview(key: string, canvas: HTMLCanvasElement): () => void {
+  const off = focusHub.attach(key, canvas);
+  focusHub.setActive(true);
+  return () => {
+    off();
+    focusHub.setActive(false);
+  };
+}
+
+if (import.meta.hot) import.meta.hot.dispose(() => { hub.destroy(); focusHub.destroy(); });

@@ -75,6 +75,23 @@ npm run dev        # http://localhost:5183
 
 `npm run test:sync`는 두 브라우저 세션에서 Supabase SDK를 실행하고 Auth, Postgres REST, Storage 응답을 모의 처리합니다. 운영 프로젝트의 공급자 로그인과 RLS 정책은 별도로 확인해야 합니다.
 
+## 게스트 모드
+
+로그인하지 않은 게스트는 **새로고침하면 편집 중이던 문서가 초기화**됩니다(노드·마스크·셰이더 옵션 등). 대신 `My Looks`, 미디어 라이브러리, 언어·분할 비율 같은 UI 설정은 그대로 남습니다. 로그인하면 계정 기준으로 문서가 자동 저장·복원되고 라이브러리가 동기화됩니다.
+
+## Console · MCP (AI 에이전트 연동)
+
+상단 **Console** 탭은 로컬 [`fract-mcp`](packages/fract-mcp) 브릿지에 붙어, 연결 상태·페어링 토큰·실시간 도구 호출 로그·현재 문서 상태 JSON 을 보여 줍니다.
+
+```bash
+npx fract-mcp     # ws://127.0.0.1:7317/bridge + stdio MCP, 페어링 URL 출력
+claude mcp add fract -- npx -y fract-mcp
+```
+
+- 브리지는 **옵트인**입니다. Console 에서 Connect 를 누르기 전에는 소켓·타이머가 전혀 없고, 브릿지 코드는 동적 import 되는 별도 청크입니다.
+- 토큰은 URL fragment(`#mcp=…&t=…`)로만 전달되고 앱이 즉시 주소창에서 지웁니다.
+- 1단계 도구 9종: `fract_get_state` · `fract_list_looks` · `fract_load_sample` · `fract_apply_look` · `fract_add_node` · `fract_set_param` · `fract_set_mask` · `fract_connect_signal` · `fract_auto_arrange`.
+
 ## 브라우저 지원
 
 WebGL2가 필요합니다. MP4 내보내기는 WebCodecs(`VideoEncoder`)를 쓰므로 Chrome / Edge 계열을 권장합니다. 개발 중 검증은 데스크톱 Chrome에서만 했습니다.
@@ -95,6 +112,7 @@ src/
   state/    zustand 스토어(문서 + undo/redo), 프리셋, 60Hz 런타임 값
   ui/       상단 바, 룩 탐색기, 인스펙터, 스테이지, 타임라인, Flow 뷰
 public/samples/   기본 샘플 이미지 34장 + 샘플 영상 4편
+packages/fract-mcp/  로컬 MCP 서버(stdio) + 127.0.0.1 WebSocket 브릿지
 ```
 
 렌더 루프는 `requestAnimationFrame` 과 ref 로 React 와 분리되어 돌고, 타임라인·FFT 같은 60Hz 값은 React 상태를 거치지 않습니다.

@@ -1,4 +1,4 @@
-// Flow 2.0 노드 캔버스: 자유 배치 · 팬/줌 · 미니맵 · 베지어 배선 · 병렬 분기 · 신호→파라미터 패칭 · 전용 우클릭 메뉴.
+// Flow 2.0 노드 캔버스: 자유 배치 · 팬/줌 · 미니맵 · 베지어 배선 · 병렬 브랜치 · 신호→파라미터 패칭 · 전용 우클릭 메뉴.
 //
 // 조작 규칙
 // - 좌클릭: 헤더 드래그 = 노드 이동, 포트 드래그 = 배선, 빈 곳 드래그 = 팬, 빈 곳 더블클릭 = 퀵 추가
@@ -168,7 +168,7 @@ export function FlowCanvas() {
     const insertMain = () => {
       const after = useStore.getState().doc.pipeline.at(-1)?.id ?? G.SOURCE_ID;
       const rect = r.getBoundingClientRect();
-      openQuick(rect.left + rect.width / 2 - 150, rect.top + rect.height / 3, { kind: 'wire', chain: G.MAIN, after }, 'Insert on Main');
+      openQuick(rect.left + rect.width / 2 - 150, rect.top + rect.height / 3, { kind: 'wire', chain: G.MAIN, after }, T('노드'));
     };
     window.addEventListener('fract:insert-main', insertMain);
     const add = (e: Event) => {
@@ -472,11 +472,11 @@ export function FlowCanvas() {
             return;
           }
           if (!inRoot || !isEmptyCanvas(t)) return;
-          // 빈 곳: 소스면 새 분기를 만들고, 그 자리에 넣을 노드를 고른다
+          // 빈 곳: 소스면 새 브랜치를 만들고, 그 자리에 넣을 노드를 고른다
           if (node === G.SOURCE_ID) {
             const w = ctl.vp.toWorld(ev.clientX, ev.clientY);
             const b = newBranchAt(w);
-            openQuick(ev.clientX, ev.clientY, { kind: 'branch', branch: b }, T('새 분기에 넣을 노드'));
+            openQuick(ev.clientX, ev.clientY, { kind: 'branch', branch: b }, T('새 브랜치에 넣을 노드'));
             return;
           }
           const chain = chainOf(s.doc, node);

@@ -1,5 +1,5 @@
 // 이펙트(파이프) 노드 카드: 미니 프리뷰 · (HUD) 신호 출력 · Modulation · Options(기본 펼침).
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Brush } from 'lucide-react';
 import { memo, useState } from 'react';
 import { MOD_SOURCES } from '../../engine/mods';
 import { SHADER_DEFS } from '../../state/shaderDefs';
@@ -9,6 +9,7 @@ import { cx, Switch } from '../controls';
 import { Badge, category } from './Category';
 import { HudPanel, NODE_LABEL, StretchPanel, TypoPanel } from '../panels';
 import { MiniPreview } from './MiniPreview';
+import { openMaskStudio } from './MaskStudio';
 import { ModSection } from './ModSection';
 import { NodeFrame } from './NodeFrame';
 import { ImagePort, SignalPort } from './Ports';
@@ -67,8 +68,23 @@ export const PipeCard = memo(function PipeCard({
         </>
       }
     >
-      <div className="relative cursor-grab active:cursor-grabbing">
+      <div className="relative cursor-grab active:cursor-grabbing" onDoubleClick={() => node.type === 'shader' && openMaskStudio(node.id)}>
         <MiniPreview dim={loose || !node.enabled} k={before ? `before:${node.id}` : node.id} />
+        {node.type === 'shader' && (
+          <button
+            type="button"
+            data-draw-mask={node.id}
+            title={t('마스크 그리기 — 이 노드에 Shape / Brush 패스를 바로 그립니다')}
+            onClick={(e) => {
+              e.stopPropagation();
+              openMaskStudio(node.id);
+            }}
+            className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-md bg-black/75 px-2 py-1 text-[10px] text-white transition-colors hover:bg-black hover:text-accent"
+          >
+            <Brush size={11} strokeWidth={2} />
+            {t('마스크')}
+          </button>
+        )}
         <button type="button" aria-pressed={before} title={t('이 노드 적용 전후 비교')}
           onClick={() => setBefore(!before)}
           className={cx('absolute bottom-2 right-2 rounded-md px-2 py-1 font-mono text-[10px]', before ? 'bg-accent text-app' : 'bg-black/75 text-white hover:bg-black')}>

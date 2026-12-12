@@ -4,8 +4,8 @@ import { DEFAULT_STILL_SECONDS } from './runtime';
 import { create } from 'zustand';
 import * as G from './graph';
 import { bindLang, readLang, tr, writeLang, type Lang } from './i18n';
-import { loadSavedDoc } from './persist';
-import { buildLook, DEFAULT_LOOK_ID, LOOKS, uid } from './presets';
+
+import { buildLook, LOOKS, uid } from './presets';
 import { defaultShader, SHADER_DEFS, SHADER_ORDER } from './shaderDefs';
 import type {
   AudioMeta,
@@ -21,7 +21,7 @@ import type {
   TypoParams,
 } from './types';
 
-export type View = 'studio' | 'flow';
+export type View = 'studio' | 'flow' | 'console';
 export type Tool = 'select' | 'pen';
 /** 우측 인스펙터 7개 탭 */
 export type TabId = 'stretch' | 'typo' | 'hud' | 'shader' | 'reactive' | 'layers' | 'output';
@@ -69,6 +69,10 @@ interface State {
   cellMenu: CellMenu | null;
   lookId: string | null;
   shaderSel: string | null;
+  /** 마스크 편집 모달이 열린 노드 id (Studio·Flow 공용) */
+  maskEdit: string | null;
+  /** 단축키 안내 팝업 */
+  helpOpen: boolean;
   source: SourceMeta | null;
   audio: AudioMeta | null;
   stillSeconds: number;
@@ -148,6 +152,8 @@ type UiPatch = Pick<
   | 'cellMenu'
   | 'lookId'
   | 'shaderSel'
+  | 'maskEdit'
+  | 'helpOpen'
   | 'source'
   | 'audio'
   | 'stillSeconds'
@@ -166,16 +172,12 @@ let toastTimer = 0;
 
 const toggle = (list: string[], v: string): string[] => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
-const BOOT_DOC = loadSavedDoc();
-/** 첫 로드에서 저장본이 있었는가 — 진입 시 시그니처 룩을 덮어써도 되는지 판단한다 */
-export const hadSavedDoc = BOOT_DOC !== null;
-
+// 게스트 새로고침은 항상 깨끗하게 시작한다. 로그인 세션이 확인되면 App 이 저장본을 한 번 복원한다.
 /** 첫 진입에 바로 보여 주는 대표 룩(가장 강한 시그니처) */
 export const ENTRY_LOOK_ID = 'luminous-ascii';
 
 /** 저장본이 없는 첫 실행의 기본 문서 — 대표 룩으로 시작해 첫 화면이 살아 있게 한다 */
-const bootDoc = (): Doc =>
-  BOOT_DOC ?? buildLook(LOOKS.find((l) => l.id === ENTRY_LOOK_ID) ?? LOOKS[0]);
+const bootDoc = (): Doc => buildLook(LOOKS.find((l) => l.id === ENTRY_LOOK_ID) ?? LOOKS[0]);
 
 const INTRO_KEY = 'fract.entered';
 const introSeen = (): boolean => {
@@ -223,8 +225,10 @@ export const useStore = create<State>()((set, get) => ({
   tool: 'select',
   exportOpen: false,
   cellMenu: null,
-  lookId: hadSavedDoc ? DEFAULT_LOOK_ID : ENTRY_LOOK_ID,
+  lookId: ENTRY_LOOK_ID,
   shaderSel: null,
+  maskEdit: null,
+  helpOpen: false,
   source: null,
   audio: null,
   stillSeconds: DEFAULT_STILL_SECONDS,

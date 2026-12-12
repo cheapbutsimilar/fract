@@ -1,0 +1,164 @@
+// fract-mcp 1단계 e2e — 진짜 WS 브라우저 대신 가짜 브리지를 붙여 도구 9종을 왕복시킨다.
+// 실행: node --test test/
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import WebSocket from 'ws';
+import { Bridge } from '../dist/bridge/ws.js';
+import { createMcpServer } from '../dist/server.js';
+
+const TOKEN = 'test-token-1234567890';
+let bridge;
+let client;
+
+/** 가짜 FRACT 탭 — 서버가 보낸 RPC 에 정해진 결과로 답한다 */
+function fakeTab({ token = TOKEN, origin, onCall } = {}) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(bridge.url, ['fract-bridge.v1'], origin ? { headers: { origin } } : undefined);
+    const calls = [];
+    ws.on('open', () => {
+      ws.send(JSON.stringify({ type: 'hello', token, app: '2.6.0', protocol: 1, lang: 'ko' }));
+    });
+    ws.on('message', (raw) => {
+      const msg = JSON.parse(String(raw));
+      if (msg.type === 'ready') {
+        resolve({ ws, ready: msg, calls, send: (m) => ws.send(JSON.stringify(m)) });
+        return;
+      }
+      if (typeof msg.id === 'number') {
+        calls.push({ method: msg.method, params: msg.params });
+        const result = onCall?.(msg.method, msg.params) ?? { ok: true, method: msg.method, echoed: msg.params };
+        ws.send(JSON.stringify({ id: msg.id, ok: true, result }));
+      }
+    });
+    ws.on('error', reject);
+    ws.on('unexpected-response', (_req, res) => reject(new Error(`HTTP ${res.statusCode}`)));
+  });
+}
+
+before(async () => {
+  bridge = new Bridge(TOKEN);
+  await bridge.listen({ port: 0 });
+  const server = createMcpServer(bridge);
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  client = new Client({ name: 'fract-mcp-test', version: '0.0.1' });
+  await Promise.all([server.connect(a), client.connect(b)]);
+});
+
+after(async () => {
+  await client?.close().catch(() => undefined);
+  await bridge?.close().catch(() => undefined);
+});
+
+test('tools/list — 1단계 도구 9종', async () => {
+  const { tools } = await client.listTools();
+  const names = tools.map((t) => t.name).sort();
+  assert.deepEqual(names, [
+    'fract_add_node',
+    'fract_apply_look',
+    'fract_auto_arrange',
+    'fract_connect_signal',
+    'fract_get_state',
+    'fract_list_looks',
+    'fract_load_sample',
+    'fract_set_mask',
+    'fract_set_param',
+  ]);
+  for (const t of tools) assert.ok(t.description.includes('FRACT'));
+});
+
+test('연결이 없으면 BRIDGE_DISCONNECTED 로 안내한다', async () => {
+  const res = await client.callTool({ name: 'fract_get_state', arguments: {} });
+  assert.equal(res.isError, true);
+  assert.match(res.content[0].text, /BRIDGE_DISCONNECTED/);
+});
+
+test('잘못된 토큰은 4401 로 닫힌다', async () => {
+  const ws = new WebSocket(bridge.url, ['fract-bridge.v1']);
+  const code = await new Promise((resolve) => {
+    ws.on('open', () => ws.send(JSON.stringify({ type: 'hello', token: 'wrong-token-xxxxxxxx', protocol: 1 })));
+    ws.on('close', (c) => resolve(c));
+  });
+  assert.equal(code, 4401);
+});
+
+test('허용되지 않은 Origin 은 업그레이드 전에 거절된다', async () => {
+  await assert.rejects(() => fakeTab({ origin: 'https://evil.example' }), /HTTP 403/);
+});
+
+test('기본 Origin(라이브 FRACT)은 통과하고, 재접속은 세션 토큰으로 된다', async () => {
+  const tab = await fakeTab({ origin: 'https://cheapbutsimilar.github.io' });
+  assert.equal(tab.ready.type, 'ready');
+  assert.ok(tab.ready.session);
+  // 두 번째 탭은 동시 1세션 규칙에 걸린다
+  const second = new WebSocket(bridge.url, ['fract-bridge.v1']);
+  const code = await new Promise((resolve) => {
+    second.on('open', () => second.send(JSON.stringify({ type: 'hello', token: TOKEN, protocol: 1 })));
+    second.on('close', (c) => resolve(c));
+  });
+  assert.equal(code, 4409);
+  // 같은 세션 토큰으로 재접속하면 교체된다
+  const again = await fakeTab({ token: tab.ready.session });
+  assert.equal(again.ready.type, 'ready');
+  tab.ws.terminate();
+  again.ws.terminate();
+  await new Promise((r) => setTimeout(r, 50));
+});
+
+test('도구 호출이 브릿지 메서드로 왕복한다', async () => {
+  const calls = [];
+  const tab = await fakeTab({
+    onCall: (method, params) => {
+      calls.push({ method, params });
+      if (method === 'state.get') return { ok: true, app: '2.6.0', docVersion: 42, chains: [{ id: 'main', nodes: [] }] };
+      if (method === 'looks.list') return { ok: true, total: 1, looks: [{ id: 'luminous-ascii' }] };
+      if (method === 'shader.setParam') return { ok: true, nodeId: params.nodeId, key: params.key, value: params.value };
+      if (method === 'flow.addNode') return { ok: true, nodeId: 'sh_new', chain: 'main' };
+      if (method === 'mask.set') return { ok: true, nodeId: params.nodeId, mask: params.mode };
+      if (method === 'signal.connect') return { ok: true, modId: 'mod_1' };
+      return { ok: true };
+    },
+  });
+
+  const state = await client.callTool({ name: 'fract_get_state', arguments: { verbose: false } });
+  assert.equal(state.isError, undefined);
+  assert.equal(JSON.parse(state.content[0].text).docVersion, 42);
+
+  const looks = await client.callTool({ name: 'fract_list_looks', arguments: { cat: 'signature' } });
+  assert.equal(JSON.parse(looks.content[0].text).total, 1);
+
+  const param = await client.callTool({
+    name: 'fract_set_param',
+    arguments: { nodeId: 'sh_1', key: 'cell', value: 12 },
+  });
+  assert.equal(param.isError, undefined);
+  assert.deepEqual(calls.find((c) => c.method === 'shader.setParam').params, { nodeId: 'sh_1', key: 'cell', value: 12 });
+
+  const added = await client.callTool({
+    name: 'fract_add_node',
+    arguments: { type: 'shader', kind: 'bloom', after: 'sh_1' },
+  });
+  assert.equal(JSON.parse(added.content[0].text).nodeId, 'sh_new');
+
+  const mask = await client.callTool({
+    name: 'fract_set_mask',
+    arguments: { nodeId: 'sh_1', mode: 'shape', params: { fxShape: 2 }, brush: [[0.1, 0.2, 0.3, 0.4]] },
+  });
+  assert.equal(JSON.parse(mask.content[0].text).mask, 'shape');
+
+  const sig = await client.callTool({
+    name: 'fract_connect_signal',
+    arguments: { source: 'lfo', nodeId: 'sh_1', key: 'mix', amount: 0.4 },
+  });
+  assert.equal(JSON.parse(sig.content[0].text).modId, 'mod_1');
+
+  // 잘못된 인자는 SDK 입력 스키마 단계에서 도구 오류로 막힌다(브릿지로 가지 않는다)
+  const before = calls.length;
+  const bad = await client.callTool({ name: 'fract_set_mask', arguments: { nodeId: 'sh_1', mode: 'nope' } });
+  assert.equal(bad.isError, true);
+  assert.match(bad.content[0].text, /mode|invalid/i);
+  assert.equal(calls.length, before, '잘못된 인자는 브릿지로 전달되지 않는다');
+
+  tab.ws.terminate();
+});

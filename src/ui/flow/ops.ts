@@ -17,7 +17,7 @@ export function chainOf(doc: Doc, id: string): string | null {
 
 const chainList = (doc: Doc, chain: string) => (chain === G.MAIN ? doc.pipeline : (doc.branches.find((b) => b.id === chain)?.pipeline ?? []));
 
-/** 새 분기 + (선택) 시작 노드. 분기 출력 카드 좌표를 함께 둔다. */
+/** 새 브랜치 + (선택) 시작 노드. 브랜치 출력 카드 좌표를 함께 둔다. */
 function withBranch(d: Doc, outPos?: NodePos): { doc: Doc; id: string } {
   const r = G.addBranch(d);
   return { doc: outPos ? G.setPos(r.doc, G.branchOutId(r.id), outPos) : r.doc, id: r.id };
@@ -26,8 +26,8 @@ function withBranch(d: Doc, outPos?: NodePos): { doc: Doc; id: string } {
 /**
  * 이미지 와이어 연결: from(출력 포트) → to(입력 포트).
  * - 체인 안의 X → T : T 를 X 의 체인에서 X 바로 뒤로 옮긴다
- * - Source → T : T 를 그 체인 맨 앞으로 (떠 있는 노드면 새 분기)
- * - 떠 있는 X → 체인 안의 T : X 를 T 바로 앞에 끼운다 / 떠 있는 X → 떠 있는 T : 새 분기 [X, T]
+ * - Source → T : T 를 그 체인 맨 앞으로 (떠 있는 노드면 새 브랜치)
+ * - 떠 있는 X → 체인 안의 T : X 를 T 바로 앞에 끼운다 / 떠 있는 X → 떠 있는 T : 새 브랜치 [X, T]
  * - X → Output / Branch Output : X 를 그 체인 끝으로
  * 반환: 변화가 있었는지
  */
@@ -83,9 +83,9 @@ export type AddTarget =
   | { kind: 'free' }
   | { kind: 'wire'; chain: string; after: string }
   | { kind: 'after'; chain: string; after: string }
-  /** 떠 있는 노드 뒤 → 새 분기 [X, 새 노드] */
+  /** 떠 있는 노드 뒤 → 새 브랜치 [X, 새 노드] */
   | { kind: 'looseAfter'; from: string }
-  /** 이미 만든 빈 분기의 맨 앞 */
+  /** 이미 만든 빈 브랜치의 맨 앞 */
   | { kind: 'branch'; branch: string };
 
 /** 노드 추가 (위치 + 대상). 새 노드 id 반환 */
@@ -121,7 +121,7 @@ export function addNodeAt(spec: G.NewNodeSpec, pos: NodePos, target: AddTarget =
       const r = G.addNode(d, spec, { pos, at: { chain, after } });
       id = r.id;
       let out = r.doc;
-      // 분기 출력 카드가 새 노드와 겹치지 않게 오른쪽으로 민다
+      // 브랜치 출력 카드가 새 노드와 겹치지 않게 오른쪽으로 민다
       if (chain !== G.MAIN && chain !== G.LOOSE) {
         const key = G.branchOutId(chain);
         // 저장 좌표가 없으면 편집 전 렌더 좌표 기준 (keepPlaced 가 그 자리에 고정하므로)
@@ -149,7 +149,7 @@ export function addNodeAt(spec: G.NewNodeSpec, pos: NodePos, target: AddTarget =
   return id;
 }
 
-/** 빈 분기를 만들고 분기 출력 카드를 pos 에 둔다 */
+/** 빈 브랜치를 만들고 브랜치 출력 카드를 pos 에 둔다 */
 export function newBranchAt(pos: NodePos): string {
   let id = '';
   st().mutate(
@@ -163,7 +163,7 @@ export function newBranchAt(pos: NodePos): string {
   return id;
 }
 
-/** 노드 위치에서 분기(비교): 그 노드까지의 체인을 복제한 새 분기 */
+/** 노드 위치에서 브랜치(비교): 그 노드까지의 체인을 복제한 새 브랜치 */
 export function branchFrom(nodeId: string): string | null {
   const loc = G.locate(st().doc, nodeId);
   if (!loc || loc.chain === G.LOOSE) return null;
