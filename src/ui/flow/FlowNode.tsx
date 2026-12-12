@@ -60,7 +60,7 @@ export const PipeCard = memo(function PipeCard({
         </>
       }
     >
-      <div className="relative">
+      <div className="relative cursor-grab active:cursor-grabbing">
         <MiniPreview k={node.id} dim={!node.enabled || loose} />
         <span className="pointer-events-none absolute left-2 top-1.5 font-mono text-[9px] tracking-wide text-white/60 [text-shadow:0_1px_2px_#000]">
           {loose ? 'NOT CONNECTED' : node.enabled ? 'LIVE' : 'BYPASS'}

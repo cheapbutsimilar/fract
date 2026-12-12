@@ -1,4 +1,5 @@
-// 카드 공통 프레임: 월드 좌표에 놓이는 래퍼 + 헤더(드래그 핸들). 좌표는 transform 으로만 바뀐다.
+// 카드 공통 프레임: 월드 좌표에 놓이는 래퍼 + 헤더. 카드는 어디를 잡아도 움직이고(FlowCanvas 가 판정),
+// 좌표는 transform 으로만 바뀐다.
 import { MoreHorizontal } from 'lucide-react';
 import { useCallback, type ReactNode } from 'react';
 import { cx } from '../controls';

@@ -1,6 +1,6 @@
 // UI 전역 액션 (파일 선택, Inspire 등)
 import { engine } from '../engine/engine';
-import { SAMPLES } from '../state/presets';
+import { LOOKS, SAMPLES } from '../state/presets';
 import { useStore } from '../state/store';
 
 export function pickFiles(accept: string): void {
@@ -25,7 +25,18 @@ export const AUDIO_ACCEPT = 'audio/mpeg,audio/wav,audio/*,.mp3,.wav';
 let lastSample = -1;
 let inspiring = false;
 
-/** Inspire: 퍼블릭 도메인 샘플 + 룩을 한 번에 바꾼다 */
+/** 시그니처 룩 — Inspire 가 샘플과 함께 우선 보여 준다 */
+const SIGNATURE = LOOKS.filter((l) => l.signature);
+
+async function loadSampleByFile(file: string | undefined, fallbackIndex: number): Promise<void> {
+  const idx = file ? SAMPLES.findIndex((s) => s.file === file) : -1;
+  const i = idx >= 0 ? idx : fallbackIndex;
+  lastSample = i;
+  const s = SAMPLES[i];
+  await engine.loadUrl(`./samples/${s.file}`, s.title);
+}
+
+/** Inspire: 퍼블릭 도메인 샘플 + 룩을 한 번에 바꾼다 (시그니처 룩 우선) */
 export async function inspire(): Promise<void> {
   if (inspiring) return;
   inspiring = true;
@@ -33,10 +44,17 @@ export async function inspire(): Promise<void> {
   try {
     let i = Math.floor(Math.random() * SAMPLES.length);
     if (i === lastSample) i = (i + 1) % SAMPLES.length;
-    lastSample = i;
-    const s = SAMPLES[i];
-    await engine.loadUrl(`./samples/${s.file}`, s.title);
-    st.shuffle();
+    if (SIGNATURE.length && Math.random() < 0.6) {
+      // 낮은 문턱, 높은 완성도: 시그니처 룩 + 어울리는 샘플을 바로 보여 준다
+      const spec = SIGNATURE[Math.floor(Math.random() * SIGNATURE.length)];
+      await loadSampleByFile(spec.sample, i);
+      st.applyLook(spec.id);
+      st.notify(`Signature · ${spec.name}`);
+    } else {
+      const s = SAMPLES[i];
+      await engine.loadUrl(`./samples/${s.file}`, s.title);
+      st.shuffle();
+    }
   } catch (e) {
     console.error(e);
     st.notify('샘플을 불러오지 못했습니다');

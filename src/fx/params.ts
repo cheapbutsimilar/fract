@@ -21,7 +21,7 @@ export interface CDef {
 }
 
 /** 노드 추가 메뉴·LOOKS 필터에서 쓰는 이펙트 카테고리 */
-export type FxCat = 'light' | 'color' | 'print' | 'distort' | 'time' | 'composite';
+export type FxCat = 'light' | 'color' | 'print' | 'distort' | 'time' | 'material' | 'composite';
 
 export const FX_CAT_LABEL: Record<FxCat, string> = {
   light: 'Light · Glow',
@@ -29,6 +29,7 @@ export const FX_CAT_LABEL: Record<FxCat, string> = {
   print: 'Print · Glyph',
   distort: 'Distort · Lens',
   time: 'Time · Feedback',
+  material: 'Material · Surface',
   composite: 'Composite',
 };
 

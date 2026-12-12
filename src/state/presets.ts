@@ -1,6 +1,6 @@
 import { defaultShader } from './shaderDefs';
 import { sanitizeGraph, uid } from './graph';
-import { LOOKS, type LookSpec } from './looks';
+import { DEFAULT_LOOK_ID, LOOKS, type LookSpec } from './looks';
 import type { Doc, HudParams, PipeNode, ReactiveParams, StretchParams, TypoParams } from './types';
 
 export const DEFAULT_WORDS = [
@@ -81,7 +81,7 @@ export const defaultReactive = (): ReactiveParams => ({
 });
 
 // LOOKS 카탈로그·타입은 looks.ts 로 분리했다(기존 import 경로 호환용 재노출)
-export { LOOKS, LOOK_CATS, LOOK_CAT_LABEL } from './looks';
+export { DEFAULT_LOOK_ID, LOOKS, LOOK_CATS, LOOK_CAT_LABEL } from './looks';
 export type { LookCat, LookSpec, NodeSpec, ShaderSpec } from './looks';
 
 // uid 는 graph.ts 로 옮겼다(순환 import 방지, 기존 import 경로 호환용 재노출)
@@ -154,7 +154,7 @@ export function buildLook(spec: LookSpec, prev?: Doc, opts?: { seed?: number }):
   };
 }
 
-export const defaultDoc = (): Doc => buildLook(LOOKS[0]);
+export const defaultDoc = (): Doc => buildLook(LOOKS.find((l) => l.id === DEFAULT_LOOK_ID) ?? LOOKS[0]);
 
 /** 저장본·구버전 Doc 을 현재 스키마로 맞춘다(없는 필드는 기본값) */
 export function normalizeDoc(d: Partial<Doc> | null | undefined): Doc {

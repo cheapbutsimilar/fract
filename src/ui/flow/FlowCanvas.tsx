@@ -415,7 +415,8 @@ export function FlowCanvas() {
     if (e.button === 2) return; // 우클릭은 메뉴 전용 (가드가 이미 막는다)
     const t = e.target as Element;
     if (t.closest('[data-flow-menu],[data-flow-ui]')) return;
-    if (e.button === 1) {
+    if (e.button === 1 || e.button === 3 || e.button === 4) {
+      // 휠 클릭·엄지(사이드) 버튼 = 캔버스 팬
       e.preventDefault();
       startPan(e);
       return;
@@ -436,7 +437,8 @@ export function FlowCanvas() {
     if (card) {
       const id = card.dataset.nodeId!;
       if (selRef.current !== id) setSelected(id);
-      if (t.closest('[data-drag-handle]') && !isInteractive(t)) {
+      // 카드 어디를 잡아도 드래그(헤더·프리뷰·본문·라벨). 컨트롤·포트·스크롤 영역 위에서는 양보한다.
+      if (!t.closest('[data-port]') && !isInteractive(t) && !t.closest('[data-flow-scroll]')) {
         e.preventDefault();
         startNodeDrag(e, id);
       }

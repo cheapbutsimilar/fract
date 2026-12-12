@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import * as G from './graph';
 import { loadSavedDoc } from './persist';
-import { buildLook, defaultDoc, LOOKS, uid } from './presets';
+import { buildLook, DEFAULT_LOOK_ID, defaultDoc, LOOKS, uid } from './presets';
 import { defaultShader, SHADER_DEFS, SHADER_ORDER } from './shaderDefs';
 import type {
   AudioMeta,
@@ -188,7 +188,7 @@ export const useStore = create<State>()((set, get) => ({
   tool: 'select',
   exportOpen: false,
   cellMenu: null,
-  lookId: LOOKS[0].id,
+  lookId: DEFAULT_LOOK_ID,
   shaderSel: null,
   source: null,
   audio: null,
@@ -313,18 +313,20 @@ export const useStore = create<State>()((set, get) => ({
     s.mutate(
       (d) => {
         const next = buildLook(spec, d, { seed });
-        // 일부 파라미터에 가벼운 변주를 준다(룩의 성격은 유지).
-        const jitter = (v: number, amt: number, lo: number, hi: number) =>
-          Math.max(lo, Math.min(hi, v + (Math.random() - 0.5) * amt));
-        next.stretch.balance = Math.round(jitter(next.stretch.balance, 40, 0, 100));
-        next.stretch.complexity = jitter(next.stretch.complexity, 0.25, 0.2, 0.95);
-        for (const n of next.pipeline) {
-          if (!n.shader) continue;
-          const def = SHADER_DEFS[n.shader.kind];
-          const angle = def.params.find((p) => p.key === 'angle');
-          // 이펙트마다 angle 범위가 다르다(0..360 / 0..180) — 자기 범위 안에서만 섞는다
-          if (angle) n.shader.p.angle = Math.round(angle.min + Math.random() * (angle.max - angle.min));
-          if (n.shader.kind === 'acid') n.shader.p.hue = Math.random();
+        // 일부 파라미터에 가벼운 변주를 준다(룩의 성격은 유지). 시그니처 룩은 그대로 보여 준다.
+        if (!spec.signature) {
+          const jitter = (v: number, amt: number, lo: number, hi: number) =>
+            Math.max(lo, Math.min(hi, v + (Math.random() - 0.5) * amt));
+          next.stretch.balance = Math.round(jitter(next.stretch.balance, 40, 0, 100));
+          next.stretch.complexity = jitter(next.stretch.complexity, 0.25, 0.2, 0.95);
+          for (const n of next.pipeline) {
+            if (!n.shader) continue;
+            const def = SHADER_DEFS[n.shader.kind];
+            const angle = def.params.find((p) => p.key === 'angle');
+            // 이펙트마다 angle 범위가 다르다(0..360 / 0..180) — 자기 범위 안에서만 섞는다
+            if (angle) n.shader.p.angle = Math.round(angle.min + Math.random() * (angle.max - angle.min));
+            if (n.shader.kind === 'acid') n.shader.p.hue = Math.random();
+          }
         }
         return next;
       },

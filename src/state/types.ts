@@ -17,7 +17,10 @@ export type ExtShaderKind =
   | 'glitch'
   | 'duotone'
   | 'kaleido'
-  | 'sketch';
+  | 'sketch'
+  | 'mosaic'
+  | 'lego'
+  | 'disco';
 
 export type ShaderKind = CoreShaderKind | ExtShaderKind;
 

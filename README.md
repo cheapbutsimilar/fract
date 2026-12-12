@@ -23,8 +23,9 @@ npm run dev        # http://localhost:5183
 ## 기능
 
 - **Grid Stretch & Swiss Typo** — Sobel 엣지와 명암/알파 분산 기반 쿼드트리로 화면을 나누고 셀 단위로 픽셀을 늘립니다. 시드 잠금, 셀 클릭(원본 고정 / 방향 반전 / 추가 분할), 와이어프레임·인덱스·단어 자동 배치(한/영/일 커스텀 단어장), 하이라이트 바.
+- **Signature Looks** — Inspire(I)가 시그니처 룩과 어울리는 샘플을 함께 골라 바로 보여 줍니다(Luminous ASCII · LEGO Brick · Disco Sparkle · Pixel Mosaic · Crosshatch Print · Diagonal Print).
 - **Tracking HUD** — 밝기 / 모션 / 엣지 임계값으로 블롭을 검출하고 EMA 스무딩과 지속 ID로 추적합니다. 사각·L-프레임·크로스헤어·타원·레티클 스타일, 직선·곡선·번개 연결선, 블룸.
-- **셰이더 8종** — Rim Light, Shadow + Reflection, Color Threshold, Dual Bitmap, Liquid Chrome, Thermal Heat Trace, Acid Negative, Night Vision & CRT 98.
+- **셰이더 24종** — 코어 8종(Rim Light, Shadow + Reflection, Color Threshold, Dual Bitmap, Liquid Chrome, Thermal Heat Trace, Acid Negative, Night Vision & CRT 98)에 더해 ASCII·하프톤·디더·픽셀소트·데이터모시·유리 굴절·색수차·블룸·블렌드·글리치·듀오톤·만화경·스케치, 그리고 **Pixel Art / Mosaic · LEGO · Disco** 머티리얼까지.
 - **오디오 / 모션** — MP3·WAV 또는 영상 자체 오디오의 FFT(24밴드)를 글로우·스트레치·HUD 펄스에 매핑합니다. 오디오가 없으면 사인/스텝 LFO로 4~8초 루프를 만듭니다.
 - **Flow 뷰** — Source → 레이어 → Output 노드 그래프에서 레이어 순서를 바꿉니다.
 - **내보내기** — PNG 1×/2×/4×, JPG, 편집 가능한 SVG(그리드선 + 타이포 + 슬라이스), 60fps MP4(오디오 포함).
