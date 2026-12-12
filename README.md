@@ -23,13 +23,14 @@ npm run dev        # http://localhost:5183
 ## 기능
 
 - **Grid Stretch & Swiss Typo** — Sobel 엣지와 명암/알파 분산 기반 쿼드트리로 화면을 나누고 셀 단위로 픽셀을 늘립니다. 시드 잠금, 셀 클릭(원본 고정 / 방향 반전 / 추가 분할), 와이어프레임·인덱스·단어 자동 배치(한/영/일 커스텀 단어장), 하이라이트 바.
-- **Signature Looks** — Inspire(I)가 시그니처 룩과 어울리는 샘플을 함께 골라 바로 보여 줍니다(Luminous ASCII · LEGO Brick · Disco Sparkle · Pixel Mosaic · Crosshatch Print · Diagonal Print).
+- **Signature Looks** — Inspire(I)가 38개 샘플 미디어(영상 4편 + 이미지 34장)에 그 색감·피사체에 맞춰 손으로 고른 룩을 1:1로 짝지어 함께 보여 줍니다(Luminous ASCII · LEGO Brick · Disco Sparkle · Pixel Mosaic · Crosshatch Print · Diagonal Print 등). 같은 순서로 돌면 같은 결과가 나오고, 매체마다 영상과 이미지가 번갈아 나옵니다.
 - **Tracking HUD** — 배경과의 명암 차이로 피사체를 추정하고, 움직임 에너지와 Shi–Tomasi 코너를 추적합니다. 밝기와 엣지 모드도 사용할 수 있습니다. EMA와 히스테리시스로 위치와 ID를 안정화합니다. 사각·L-프레임·크로스헤어·타원·레티클 스타일, 직선·곡선·번개·직각·45° 모따기 연결선, 블룸.
 - **셰이더 33종** — 코어 8종(Rim Light, Shadow + Reflection, Color Threshold, Dual Bitmap, Liquid Chrome, Thermal Heat Trace, Acid Negative, Night Vision & CRT 98)에 더해 ASCII·하프톤·디더·픽셀소트·데이터모시·유리 굴절·색수차·블룸·블렌드·글리치·듀오톤·만화경·스케치, 그리고 **Pixel Art / Mosaic · LEGO · Disco** 머티리얼을 지원합니다. 노출·대비, 레벨·커브, 색상·채도, 컬러 그레이딩, 미디어 합성, 변형·타일, 블러·그레인, 피드백, 노이즈 변위도 추가할 수 있습니다.
 - **오디오 / 모션** — MP3·WAV 또는 영상 자체 오디오의 FFT(24밴드)를 글로우·스트레치·HUD 펄스에 매핑합니다. 오디오가 없으면 사인/스텝 LFO로 4~8초 루프를 만듭니다(기본값 Sine Wave · 8.0s · 4스텝, Shader Glow=Level 100% · Stretch Strength=Treble 73%). 드로어 상단 경계선을 끌면 높이가, 재생 열과 매핑 열의 경계선을 끌면 좌우 폭이 바뀌고(더블클릭 또는 Home으로 기본값, 마지막 크기는 기기에 저장), 상단 가운데에 현재/끝 프레임을 Export FPS 기준으로 표시합니다.
 - **Flow 뷰** — Nodes 팔레트에서 클릭하거나 빈 곳에 드롭하면 미연결 카드가 생깁니다. 선 위에 드롭하거나 선의 `+`를 누르면 해당 위치에 삽입됩니다. 하단 Insert on Main은 메인 체인 끝에 삽입합니다. 오른쪽 위 버튼으로 그래프, 좌우 분할, 배경 미리보기를 순환합니다. Split View에서는 경계선을 드래그해 프리뷰와 캔버스 비율을 20~75% 안에서 조절하고(더블클릭 또는 Home으로 50%), 마지막 비율은 기기에 저장됩니다.
 - **LFO / Signal** — Audio 아래 카드에서 파형, 속도(Hz), 위상을 고릅니다. 신호 포트를 효과 카드에 끌어다 놓고 파라미터를 선택합니다. Random과 Noise는 같은 타임라인 시각에 같은 값을 만듭니다.
 - **Effect Mask** — Studio의 Signature Shaders 또는 Flow 카드의 Options에서 휘도, 색상·윤곽선, 트래킹 박스·모션, 도형·브러시, AI 피사체를 선택합니다. Invert Mask로 적용 영역을 뒤집고 Feather로 가장자리를 부드럽게 만듭니다. 브러시 경로는 노드별로 저장됩니다.
+- **기본 마스크** — 표면·텍스처 이펙트(Disco · ASCII · Halftone · Dither · Mosaic · LEGO · Glitch · Pixel Sort · Chroma · Bloom)는 새로 추가해도 **Luma Range 마스크**로 시작합니다. 어두운 실루엣은 원본 그대로 두고 밝은 하이라이트에만 이펙트가 얹혀 훨씬 정리된 화면이 나옵니다(Disco 기본값 `Luma Min 0.30 · Luma Max 1.00 · Feather 0.10`). 색보정·톤 대체(노출·레벨·색상·그레이딩·듀오톤·임계값·열화상)와 전체 프레임 질감(크롬·유리·만화경·CRT·블렌드·피드백)은 `Off (Full)`이 자연스러워 기본값을 그대로 둡니다. 한 장면만 다르게 보고 싶으면 Effect Mask에서 `Off (Full)`로 바꾸면 됩니다.
 - **피사체 누끼** — 정지 이미지에서만 [U²-NetP](https://github.com/xuebinqin/U-2-Net)와 ONNX Runtime Web을 불러옵니다. 브라우저 워커가 320×320 입력을 한 번 처리하고 프리뷰와 내보내기가 결과를 공유합니다. 다른 이미지로 바꾸면 새 마스크를 만들고, 영상에서는 AI 마스크가 설정된 효과를 건너뜁니다.
 - **Image / Video Overlay** — 라이브러리에서 보조 레이어를 선택하거나 새 파일을 추가합니다. 보조 영상은 음소거 상태로 타임라인에 맞춰 반복됩니다. 룩 JSON은 라이브러리 ID만 저장하므로 다른 라이브러리에서는 파일을 다시 연결하세요.
 - **내보내기** — PNG 1×/2×/4×, JPG, 편집 가능한 SVG(그리드선 + 타이포 + 슬라이스), 60fps MP4(오디오 포함).

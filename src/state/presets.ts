@@ -239,3 +239,59 @@ export const SAMPLES: Sample[] = [
 
 export const SAMPLE_IMAGES: Sample[] = SAMPLES.filter((s) => s.kind !== 'video');
 export const SAMPLE_VIDEOS: Sample[] = SAMPLES.filter((s) => s.kind === 'video');
+
+export interface InspirePair {
+  /** public/samples 의 샘플 파일 */
+  file: string;
+  /** 그 미디어의 색감·피사체에 실제로 어울리는 룩 id */
+  look: string;
+}
+
+/**
+ * Inspire 큐레이션 — 38개 샘플 미디어(영상 4 + 이미지 34)와 룩의 1:1 짝.
+ * 순서가 곧 순환 순서다(영상 → 이미지 → 영상 → 이미지 … 로 번갈아 돌아간다).
+ * 무작위가 아니라 손으로 고른 고정 표라서 같은 순서로 돌면 같은 결과가 나온다.
+ */
+export const INSPIRE_PAIRS: InspirePair[] = [
+  // 진입 영상(프리즘 버스트) — 시그니처 대표 룩
+  { file: 'v4-prism-burst.mp4', look: 'luminous-ascii' },
+  // 영상 3편 사이사이에 이미지를 끼워 영상 → 이미지 → 영상 … 흐름을 만든다
+  { file: '01-pink-field.jpg', look: 'dream-bloom' },
+  { file: 'v1-drift-tokyo.mp4', look: 'motion-trails' },
+  { file: '02-white-road.jpg', look: 'swiss-stretch' },
+  { file: 'v2-shrine-corridor.mp4', look: 'cold-steel' },
+  { file: '03-electric-state.jpg', look: 'duo-pop' },
+  { file: 'v3-cyber-visor.mp4', look: 'mirror-mix' },
+  // 나머지 이미지 — 인물·자연·추상·네온 각각의 결에 맞춘 짝
+  { file: '04-neon-errand.jpg', look: 'dither-crt' },
+  { file: '05-bokeh-bloom.jpg', look: 'disco-sparkle' },
+  { file: '06-monitor-garden.jpg', look: 'newsprint' },
+  { file: '07-field-rest.jpg', look: 'sunset-poster' },
+  { file: '08-latex-ribbon.jpg', look: 'chrome-flow' },
+  { file: '09-flower-glitch.jpg', look: 'mandala' },
+  { file: '10-fractured-face.jpg', look: 'cmyk-press' },
+  { file: '11-pale-study.jpg', look: 'bayer-1bit' },
+  { file: '12-inception-cave.jpg', look: 'night-ops' },
+  { file: '13-matrix-rain.jpg', look: 'matrix-rain' },
+  { file: '14-overthink.jpg', look: 'acid-mandala' },
+  { file: '15-voxel-head.jpg', look: 'lego-brick' },
+  { file: '16-pink-voxel.jpg', look: 'pixel-mosaic' },
+  { file: '17-surface-bloom.jpg', look: 'disco-sparkle' },
+  { file: '18-gold-spores.jpg', look: 'stage-bloom' },
+  { file: '19-memory-ice.jpg', look: 'glass-blocks' },
+  { file: '20-weightless.jpg', look: 'liquid-lens' },
+  { file: '21-seoul-ascent.jpg', look: 'signal-poster' },
+  { file: '22-color-burst.jpg', look: 'acid-bath' },
+  { file: '23-rainbow-tower.jpg', look: 'anamorphic' },
+  { file: '24-screen-play.jpg', look: 'led-wall' },
+  { file: '25-humanity.jpg', look: 'heat-seeker' },
+  { file: '26-dusk-ridge.jpg', look: 'anamorphic' },
+  { file: '27-pink-halo.jpg', look: 'reeded-glass' },
+  { file: '28-confetti-rain.jpg', look: 'pixel-melt' },
+  { file: '29-pink-dust.jpg', look: 'punk-tritone' },
+  { file: '30-floating-sheets.jpg', look: 'crt-98' },
+  { file: '31-wraith.jpg', look: 'chrome-bloom' },
+  { file: '32-fire-ridge.jpg', look: 'heat-smear' },
+  { file: '33-streetwear-ink.jpg', look: 'crosshatch-print' },
+  { file: '34-valorant-sky.jpg', look: 'ghost-protocol' },
+];

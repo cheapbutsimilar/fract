@@ -233,6 +233,7 @@ try {
     const { onFrame } = await import('/src/state/runtime.ts');
     const { renderMp4 } = await import('/src/engine/export.ts');
     const { buildLook, LOOKS, defaultHud } = await import('/src/state/presets.ts');
+    const { SAMPLES, INSPIRE_PAIRS } = await import('/src/state/presets.ts');
     const { lookFile } = await import('/src/state/lookFile.ts');
     const { SHADER_ORDER, defaultShader } = await import('/src/state/shaderDefs.ts');
     const { putMarker } = await import('/src/state/markers.ts');
@@ -245,6 +246,29 @@ try {
       const doc = buildLook(spec);
       lookFile.parse(serializeLook({ doc, name: spec.name, thumbnail: thumb, seconds: 6 }));
     }
+    // Inspire 큐레이션: 샘플 38개가 모두 짝지어지고, 룩 id 가 실제로 있고, 이웃한 단계가 같은 룩으로 반복되지 않는다
+    const lookIds = new Set(LOOKS.map((l) => l.id));
+    if (INSPIRE_PAIRS.length !== SAMPLES.length) throw Error('inspire pairs ' + INSPIRE_PAIRS.length);
+    if (new Set(INSPIRE_PAIRS.map((p) => p.file)).size !== SAMPLES.length) throw Error('inspire duplicate media');
+    for (const s of SAMPLES) if (!INSPIRE_PAIRS.some((p) => p.file === s.file)) throw Error('inspire unpaired ' + s.file);
+    for (const p of INSPIRE_PAIRS) if (!lookIds.has(p.look)) throw Error('inspire look ' + p.look);
+    for (let i = 1; i < INSPIRE_PAIRS.length; i++) {
+      if (INSPIRE_PAIRS[i].look === INSPIRE_PAIRS[i - 1].look) throw Error('inspire repeat ' + INSPIRE_PAIRS[i].look);
+    }
+    const entry = SAMPLES.find((s) => s.file === INSPIRE_PAIRS[0].file);
+    if (entry?.kind !== 'video') throw Error('inspire entry ' + INSPIRE_PAIRS[0].file);
+    // 기본 Effect Mask: 질감 계열은 Luma Range, 색보정·전체 프레임 계열은 Off
+    for (const k of ['disco', 'ascii', 'halftone', 'dither', 'mosaic', 'lego', 'glitch', 'pixelsort', 'chroma', 'bloom']) {
+      const p = defaultShader(k).p;
+      if (p.fxMask !== 1 || p.fxMax !== 1 || !(p.fxMin >= 0.1 && p.fxMin <= 0.4)) throw Error('mask ' + k + ' ' + p.fxMin);
+    }
+    for (const k of ['exposure', 'levels', 'hueSat', 'grade', 'duotone', 'threshold', 'thermal', 'acid', 'crt', 'transform', 'blurGrain', 'feedback', 'displace', 'blend', 'overlay', 'kaleido', 'sketch', 'chrome', 'mosh', 'rim', 'shadow', 'dualbit', 'glass']) {
+      if (defaultShader(k).p.fxMask) throw Error('mask should be off ' + k);
+    }
+    const disco = defaultShader('disco').p;
+    if (disco.fxMin !== 0.3 || disco.fxMax !== 1 || disco.fxFeather !== 0.1) throw Error('disco mask ' + disco.fxMin);
+    const reeded = buildLook(LOOKS.find((l) => l.id === 'reeded-glass')).pipeline.find((n) => n.shader).shader;
+    if (reeded.p.fxMask !== 1) throw Error('reeded mask');
     if (!SHADER_ORDER.every((k) => defaultShader(k).mix < 1)) throw Error('mix');
     const sampleFrame = engine.sample(160);
     const subjects = new Tracker().detect(toGray(sampleFrame), sampleFrame.width, sampleFrame.height, defaultHud());

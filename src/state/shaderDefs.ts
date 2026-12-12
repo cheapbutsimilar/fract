@@ -1,5 +1,5 @@
 import { EXT_FX, EXT_ORDER } from '../fx';
-import { DEFAULT_MIX, col, f, sel, type ShaderDef } from '../fx/params';
+import { DEFAULT_MIX, col, f, lumaMask, sel, type ShaderDef } from '../fx/params';
 import type { CoreShaderKind, ShaderKind, ShaderState } from './types';
 
 export type { CDef, FxCat, PDef, ShaderDef } from '../fx/params';
@@ -155,12 +155,33 @@ export const SHADER_DEFS: Record<ShaderKind, ShaderDef> = {
 
 export const SHADER_ORDER: ShaderKind[] = ['rim', 'shadow', 'threshold', 'dualbit', 'chrome', 'thermal', 'acid', 'crt', ...EXT_ORDER];
 
+/**
+ * 이펙트별 기본 Effect Mask.
+ * 화면 전체를 질감으로 덮는 표면·텍스처 계열은 휘도 하이라이트 구간에만 얹어 어두운 실루엣을 살린다.
+ * 색보정·톤 대체(듀오톤·임계값·열화상 등)와 전체 프레임이 자연스러운 변형·합성(변형·타일, 크롬, 유리,
+ * 만화경, CRT, 블렌드·오버레이, 피드백·모시)은 마스크 없이 원본 그대로 두는 게 맞아 넣지 않는다.
+ */
+export const DEFAULT_EFFECT_MASK: Partial<Record<ShaderKind, Record<string, number>>> = {
+  // 디스코는 성진이 직접 잡은 값(0.30 / 1.00 / 0.10)을 기본으로 쓴다
+  disco: lumaMask(0.3, 0.1),
+  ascii: lumaMask(0.22),
+  halftone: lumaMask(0.24),
+  dither: lumaMask(0.2),
+  mosaic: lumaMask(0.2),
+  lego: lumaMask(0.22),
+  glitch: lumaMask(0.15),
+  pixelsort: lumaMask(0.3),
+  chroma: lumaMask(0.25, 0.15),
+  bloom: lumaMask(0.3, 0.15),
+};
+
 export function defaultShader(kind: ShaderKind, over?: Partial<ShaderState>): ShaderState {
   const def = SHADER_DEFS[kind];
   const p: Record<string, number> = {};
   const c: Record<string, string> = {};
   for (const d of def.params) p[d.key] = d.def;
   for (const d of def.colors) c[d.key] = d.def;
+  Object.assign(p, DEFAULT_EFFECT_MASK[kind] ?? {});
   return {
     kind,
     ...(over?.mediaId ? { mediaId: over.mediaId } : {}),

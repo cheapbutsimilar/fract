@@ -2,7 +2,7 @@
 import { engine } from '../engine/engine';
 import { saveEntry, useLibrary } from '../state/library';
 import { tr } from '../state/i18n';
-import { LOOKS, SAMPLE_IMAGES, SAMPLE_VIDEOS, SAMPLES, type Sample } from '../state/presets';
+import { INSPIRE_PAIRS, LOOKS, SAMPLES, type Sample } from '../state/presets';
 import { ENTRY_LOOK_ID, useStore } from '../state/store';
 
 export function pickFiles(accept: string): void {
@@ -38,80 +38,22 @@ let inspiring = false;
 /** 진입 화면에 바로 까는 대표 샘플 — 프리즘 버스트 60fps 소스 영상 */
 export const ENTRY_SAMPLE_FILE = 'v4-prism-burst.mp4';
 
-/** 영상에 어울리는 룩 — 미디어 성격에 맞춰 직접 고른 짝(결정적) */
-const VIDEO_LOOK: Record<string, string> = {
-  'v1-drift-tokyo.mp4': 'motion-trails',
-  'v2-shrine-corridor.mp4': 'ink-sketch',
-  'v3-cyber-visor.mp4': 'neon-rim',
-  'v4-prism-burst.mp4': ENTRY_LOOK_ID,
-};
-
-/**
- * 이미지 34장에 순환 적용하는 룩 — 카테고리를 번갈아 놓아 연속된 두 장이 같은 결로 보이지 않게 한다.
- * (무작위가 아니라 고정 순서: 같은 순서로 돌면 같은 결과가 나온다)
- */
-const IMAGE_LOOKS = [
-  'swiss-stretch',
-  'pixel-mosaic',
-  'rain-columns',
-  'crosshatch-print',
-  'barcode-drift',
-  'recon-night',
-  'disco-sparkle',
-  'sorted-grid',
-  'diagonal-print',
-  'luminous-ascii',
-  'shift-mosaic',
-  'punk-tritone',
-  'glyph-mosaic',
-  'duo-pop',
-  'crt-98',
-  'chrome-bloom',
-  'lego-brick',
-  'prism-split',
-  'newsprint',
-  'chrome-flow',
-  'tracker-mono',
-  'bayer-1bit',
-  'dream-bloom',
-  'thermal-trace',
-  'riso-pink',
-  'glass-blocks',
-  'led-wall',
-  'liquid-lens',
-  'cmyk-press',
-  'anamorphic',
-  'mandala',
-  'vhs-tear',
-  'blueprint',
-  'stage-bloom',
-].filter((id) => LOOKS.some((l) => l.id === id));
-
 interface RotStep {
   file: string;
   look: string;
 }
 
 /**
- * Inspire 순환 — 영상 → 이미지 → 영상 → 이미지 ...
- * 진입 영상(v4) 다음에 이미지 한 장, 영상 한 편씩 번갈아 넣고, 영상 4편이 다 나오면
- * 남은 이미지로 끝까지 돈 뒤 처음(v4)으로 돌아간다.
+ * Inspire 순환 — presets.ts 의 INSPIRE_PAIRS(미디어 38개 ↔ 룩 1:1 큐레이션)가 그대로 순서가 된다.
+ * 진입 영상(v4) 다음에 이미지 한 장, 영상 한 편씩 번갈아 나오고, 남은 이미지로 끝까지 돈 뒤 처음으로 돌아간다.
+ * 없는 샘플·없는 룩은 건너뛰어 표가 조금 틀어져도 순환이 깨지지 않는다.
  */
 function buildRotation(): RotStep[] {
-  const entry = SAMPLE_VIDEOS.find((v) => v.file === ENTRY_SAMPLE_FILE) ?? SAMPLE_VIDEOS[0];
-  const videos = SAMPLE_VIDEOS.filter((v) => v !== entry);
-  const images = [...SAMPLE_IMAGES];
-  const out: RotStep[] = [];
-  const lookForImage = (i: number): string => IMAGE_LOOKS[i % IMAGE_LOOKS.length] ?? ENTRY_LOOK_ID;
-
-  if (entry) out.push({ file: entry.file, look: VIDEO_LOOK[entry.file] ?? ENTRY_LOOK_ID });
-  let i = 0;
-  for (const v of videos) {
-    if (i < images.length) out.push({ file: images[i].file, look: lookForImage(i++) });
-    out.push({ file: v.file, look: VIDEO_LOOK[v.file] ?? ENTRY_LOOK_ID });
-  }
-  for (; i < images.length; i++) out.push({ file: images[i].file, look: lookForImage(i) });
-  return out;
+  const known = new Set(SAMPLES.map((s) => s.file));
+  const looks = new Set(LOOKS.map((l) => l.id));
+  const out = INSPIRE_PAIRS.filter((p) => known.has(p.file) && looks.has(p.look))
+    .map((p) => ({ file: p.file, look: p.look }));
+  return out.length ? out : [{ file: ENTRY_SAMPLE_FILE, look: ENTRY_LOOK_ID }];
 }
 
 const ROTATION = buildRotation();

@@ -1,5 +1,6 @@
 // Studio LOOKS 프리셋 카탈로그. buildLook(presets.ts) 이 nodes 순서대로 메인 파이프라인을 만든다.
 // 문자열 노드(stretch/typo/hud)는 싱글턴이고, 셰이더 노드는 p/c 로 기본값을 덮어쓴다(키는 src/fx/<kind>.ts·shaderDefs 참고).
+// Effect Mask 기본값은 shaderDefs.ts 의 DEFAULT_EFFECT_MASK 가 셰이더별로 준다 — 룩에서 p.fxMask/fxMin/fxMax/fxFeather 로 덮으면 그 룩만 다르게 쓸 수 있다.
 import type { HudParams, ReactiveParams, ShaderKind, StretchParams, TypoParams } from './types';
 
 export type ShaderSpec = { shader: ShaderKind; p?: Record<string, number>; c?: Record<string, string>; mix?: number };
@@ -77,8 +78,9 @@ export const LOOKS: LookSpec[] = [
     signature: true,
     sample: '05-bokeh-bloom.jpg',
     tags: ['disco', 'mirror ball', 'sequin', 'sparkle', 'glint', '디스코', '미러볼', '반짝', '시그니처'],
+    // 디스코 타일은 휘도 0.30 이상에만 얹는다(shaderDefs 기본값과 같은 값) — 어두운 실루엣은 원본으로 살아난다
     nodes: [
-      { shader: 'disco', p: { tile: 18, jitter: 0.6, sparkle: 0.55, gloss: 0.85, shine: 0.8, chroma: 0.35, speed: 0.7, zoom: 1.2, pulse: 0.55 } },
+      { shader: 'disco', p: { tile: 18, jitter: 0.6, sparkle: 0.55, gloss: 0.85, shine: 0.8, chroma: 0.35, speed: 0.7, zoom: 1.2, pulse: 0.55, fxMask: 1, fxMin: 0.3, fxMax: 1, fxFeather: 0.1 } },
       { shader: 'bloom', p: { mode: 1, threshold: 0.72, radius: 10, intensity: 0.75, halo: 0.45, streak: 0.4, streakLen: 0.65, saturation: 1.35 }, c: { tint: '#ffe6f4', streakCol: '#9fd0ff' } },
     ],
   },
@@ -486,7 +488,8 @@ export const LOOKS: LookSpec[] = [
     name: 'Reeded Glass',
     cat: 'optic',
     tags: ['glass', 'ribbed', 'refraction', 'reeded', '유리', '굴절'],
-    nodes: [{ shader: 'glass', p: { mode: 0, strength: 0.95, scale: 34, angle: 0, frost: 0.1, disp: 0.45, spec: 0.5, flow: 0.15 } }],
+    // 유리 굴절은 휘도 하이라이트에만 — 어두운 실루엣은 깨끗하게 남기고 빛이 지나는 곳에만 세로 줄을 준다
+    nodes: [{ shader: 'glass', p: { mode: 0, strength: 0.95, scale: 34, angle: 0, frost: 0.1, disp: 0.45, spec: 0.5, flow: 0.15, fxMask: 1, fxMin: 0.3, fxMax: 1, fxFeather: 0.12 } }],
   },
   {
     id: 'glass-blocks',
