@@ -2,6 +2,7 @@
 // 좌표는 transform 으로만 바뀐다.
 import { MoreHorizontal } from 'lucide-react';
 import { useCallback, type ReactNode } from 'react';
+import { T } from '../../state/i18n';
 import { cx } from '../controls';
 import { CARD_W, type VKind } from './constants';
 import { useFlow } from './controller';
@@ -74,8 +75,8 @@ export function NodeFrame({
           {headerRight}
           <button
             type="button"
-            title="노드 메뉴"
-            aria-label="노드 메뉴"
+            title={T('노드 메뉴')}
+            aria-label={T('노드 메뉴')}
             onClick={(e) => {
               const r = e.currentTarget.getBoundingClientRect();
               ctl.openNodeMenu(id, r.left, r.bottom + 4);

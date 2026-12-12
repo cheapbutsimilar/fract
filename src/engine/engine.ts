@@ -1,6 +1,7 @@
 // 엔진 싱글턴: 소스(이미지/비디오)·클럭·오디오·트래커·쿼드트리를 묶어 requestAnimationFrame 루프로 돌린다.
 // React 는 이 루프에 관여하지 않는다. 엔진은 스토어의 Doc 을 getState() 로 읽고, 60Hz 값은 runtime 에만 쓴다.
 import { emitFrame, runtime } from '../state/runtime';
+import { tr } from '../state/i18n';
 import { useStore } from '../state/store';
 import type { Doc, ReactiveParams, SourceMeta } from '../state/types';
 import { AudioEngine, mapReact, Spectrum } from './audio';
@@ -96,10 +97,10 @@ class Engine {
       this.renderer.resize(16, 16);
       this.renderer.onEvent = (kind) => {
         const st = useStore.getState();
-        if (kind === 'lost') st.notify('GPU 컨텍스트 손실 — 복구 중…');
-        else if (kind === 'failed') st.notify('GPU 컨텍스트를 복구하지 못했습니다 — 페이지를 새로고침해 주세요');
+        if (kind === 'lost') st.notify(tr('GPU 컨텍스트 손실 — 복구 중…', st.lang));
+        else if (kind === 'failed') st.notify(tr('GPU 컨텍스트를 복구하지 못했습니다 — 페이지를 새로고침해 주세요', st.lang));
         else {
-          st.notify('GPU 컨텍스트가 복구되었습니다');
+          st.notify(tr('GPU 컨텍스트가 복구되었습니다', st.lang));
           this.newVideoFrame = true;
           this.onGlRestored?.();
         }
@@ -160,10 +161,10 @@ class Engine {
       if (file.type.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(file.name)) await this.loadVideo(file);
       else if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|avif|gif)$/i.test(file.name)) await this.loadImage(file, file.name);
       else if (file.type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|flac)$/i.test(file.name)) await this.loadAudio(file);
-      else ui.notify('지원하지 않는 파일 형식입니다 (PNG · JPG · MP4 · WebM · MP3 · WAV)');
+      else ui.notify(tr('지원하지 않는 파일 형식입니다 (PNG · JPG · MP4 · WebM · MP3 · WAV)', ui.lang));
     } catch (e) {
       console.error(e);
-      ui.notify(`파일을 열 수 없습니다: ${file.name}`);
+      ui.notify(tr('파일을 열 수 없습니다: {name}', ui.lang).replace('{name}', file.name));
     }
   }
 
@@ -201,7 +202,14 @@ class Engine {
     this.srcH = bmp.height;
     this.refreshAnalysis();
     const hasAlpha = this.analysis?.hasAlpha ?? false;
-    this.renderer?.setSource(bmp, bmp.width, bmp.height, { video: false, hasAlpha, bgLuma: this.analysis?.bgLuma, fgLuma: this.analysis?.fgLuma });
+    this.renderer?.setSource(bmp, bmp.width, bmp.height, {
+      video: false,
+      hasAlpha,
+      bgLuma: this.analysis?.bgLuma,
+      fgLuma: this.analysis?.fgLuma,
+      loLuma: this.analysis?.loLuma,
+      hiLuma: this.analysis?.hiLuma,
+    });
     this.afterSource({ id: ++sourceSeq, kind: 'image', name, w: bmp.width, h: bmp.height, duration: 0, hasAlpha });
   }
 
@@ -256,7 +264,14 @@ class Engine {
       this.lastPresented = -1;
     });
     this.refreshAnalysis();
-    this.renderer?.setSource(v, v.videoWidth, v.videoHeight, { video: true, hasAlpha: false, bgLuma: this.analysis?.bgLuma, fgLuma: this.analysis?.fgLuma });
+    this.renderer?.setSource(v, v.videoWidth, v.videoHeight, {
+      video: true,
+      hasAlpha: false,
+      bgLuma: this.analysis?.bgLuma,
+      fgLuma: this.analysis?.fgLuma,
+      loLuma: this.analysis?.loLuma,
+      hiLuma: this.analysis?.hiLuma,
+    });
     this.audio.attachVideo(v);
     void this.audio.decodeVideoTrack(file, v).then(() => {
       if (this.video === v) useStore.getState().ui({ videoAudio: !!this.audio.videoBuffer });
@@ -556,6 +571,7 @@ class Engine {
       cellsVersion: this.cellsVersion,
       tracks,
       split: st.compare ? runtime.split : -1,
+      bypass: st.bypass,
       liveStroke: runtime.liveStroke,
       signals: this.signals,
     };
@@ -606,6 +622,7 @@ class Engine {
         cellsVersion: this.cellsVersion,
         tracks,
         split: -1,
+        bypass: st.bypass,
         liveStroke: null,
         signals: this.signals,
       });

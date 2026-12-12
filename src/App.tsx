@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import { engine } from './engine/engine';
 import { generateThumbs } from './engine/thumbs';
 import { startPersistence } from './state/persist';
-import { useStore } from './state/store';
+import { useStore, useT } from './state/store';
 import { ActionBar } from './ui/ActionBar';
-import { inspire, openFiles } from './ui/actions';
+import { ensureEntryMedia, inspire, openFiles } from './ui/actions';
 import { requestEnter } from './ui/intro/enter';
 import { Intro } from './ui/intro/Intro';
 import { BusyOverlay } from './ui/ExportPopover';
@@ -27,6 +27,7 @@ function Toast() {
 
 function DropOverlay() {
   const [over, setOver] = useState(false);
+  const t = useT();
   useEffect(() => {
     let depth = 0;
     const hasFiles = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files');
@@ -68,7 +69,7 @@ function DropOverlay() {
     <div className="pointer-events-none fixed inset-0 z-[110] grid place-items-center bg-black/60">
       <div className="rounded-2xl border border-dashed border-accent px-10 py-8 text-center">
         <div className="kx-label !text-accent">Drop to load</div>
-        <div className="mt-2 text-[15px] font-medium">이미지 · 영상 · 오디오를 놓으세요</div>
+        <div className="mt-2 text-[15px] font-medium">{t('이미지 · 영상 · 오디오를 놓으세요')}</div>
       </div>
     </div>
   );
@@ -83,6 +84,8 @@ export default function App() {
     engine.start();
     // 컨텍스트 손실 중 만들어진 썸네일은 비어 있을 수 있으므로 복구 시 다시 만든다
     engine.onGlRestored = () => void generateThumbs();
+    // 첫 화면부터 캔버스가 살아 있게: 소스가 없으면 대표 샘플 + 시그니처 룩
+    void ensureEntryMedia();
     // 노드 그래프·설정 자동 저장 + 이탈 경고 (브라우저 제스처로 인한 작업 손실 방지)
     return startPersistence(useStore.subscribe, useStore.getState);
   }, []);
@@ -131,6 +134,10 @@ export default function App() {
         case 's':
         case 'S':
           if (st.source) st.shuffle();
+          break;
+        case 'b':
+        case 'B':
+          st.ui({ bypass: !st.bypass });
           break;
         case '\\':
           st.ui({ compare: !st.compare });

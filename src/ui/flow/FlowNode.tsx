@@ -3,7 +3,7 @@ import { ChevronDown } from 'lucide-react';
 import { memo, useState } from 'react';
 import { MOD_SOURCES } from '../../engine/mods';
 import { SHADER_DEFS } from '../../state/shaderDefs';
-import { useStore } from '../../state/store';
+import { useStore, useT } from '../../state/store';
 import type { PipeNode } from '../../state/types';
 import { cx, Switch } from '../controls';
 import { HudPanel, NODE_LABEL, StretchPanel, TypoPanel } from '../panels';
@@ -39,6 +39,7 @@ export const PipeCard = memo(function PipeCard({
   // Flow 에 들어오면 모든 노드의 Options 가 펼쳐진 상태로 시작한다(노드별로 접을 수 있음)
   const [open, setOpen] = useState(true);
   const setNode = useStore((s) => s.setNode);
+  const t = useT();
   const title = nodeTitle(node);
   return (
     <NodeFrame
@@ -52,7 +53,13 @@ export const PipeCard = memo(function PipeCard({
       title={title}
       chip={chip}
       chipColor={chipColor}
-      headerRight={<Switch value={node.enabled} label={node.enabled ? `${title} 바이패스` : `${title} 활성화`} onChange={(v) => setNode(node.id, { enabled: v })} />}
+      headerRight={
+        <Switch
+          value={node.enabled}
+          label={node.enabled ? t('{a} 바이패스').replace('{a}', title) : t('{a} 활성화').replace('{a}', title)}
+          onChange={(v) => setNode(node.id, { enabled: v })}
+        />
+      }
       ports={
         <>
           <ImagePort node={node.id} side="in" />

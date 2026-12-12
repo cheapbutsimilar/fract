@@ -1,5 +1,6 @@
 // 노드 추가 메뉴·퀵 추가 팝업이 함께 쓰는 노드 카탈로그 (레이어 3종 + 모든 셰이더, 카테고리별)
 import type { NewNodeSpec } from '../../state/graph';
+import { T, getLang } from '../../state/i18n';
 import { FX_CAT_LABEL, SHADER_DEFS, SHADER_ORDER, type FxCat } from '../../state/shaderDefs';
 import { NODE_LABEL } from '../panels';
 
@@ -39,7 +40,7 @@ function build(): CatalogGroup[] {
     entries: (['stretch', 'typo', 'hud'] as const).map((t) => ({
       key: t,
       label: NODE_LABEL[t],
-      blurb: LAYER_BLURB[t],
+      blurb: T(LAYER_BLURB[t]),
       spec: { type: t },
       haystack: `${NODE_LABEL[t]} ${LAYER_KEYS[t]} layers`.toLowerCase(),
     })),
@@ -52,7 +53,7 @@ function build(): CatalogGroup[] {
     list.push({
       key: `sh:${k}`,
       label: def.label,
-      blurb: def.blurb,
+      blurb: T(def.blurb),
       spec: { type: 'shader', kind: k },
       haystack: `${def.label} ${k} ${def.blurb} ${FX_CAT_LABEL[cat]}`.toLowerCase(),
     });
@@ -63,8 +64,13 @@ function build(): CatalogGroup[] {
 }
 
 let cache: CatalogGroup[] | null = null;
+let cacheLang: string | null = null;
 export function catalog(): CatalogGroup[] {
-  if (!cache) cache = build();
+  // 언어가 바뀌면 설명문을 다시 만든다(검색용 haystack 은 한국어 원문을 그대로 둔다)
+  if (!cache || cacheLang !== getLang()) {
+    cache = build();
+    cacheLang = getLang();
+  }
   return cache;
 }
 
@@ -72,6 +78,7 @@ export function catalog(): CatalogGroup[] {
 export function searchCatalog(q: string): CatalogGroup[] {
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return catalog();
+  // haystack 에는 한국어 원문 설명도 들어 있어 한국어로 검색해도 걸린다
   return catalog()
     .map((g) => ({ ...g, entries: g.entries.filter((e) => words.every((w) => e.haystack.includes(w) || g.label.toLowerCase().includes(w))) }))
     .filter((g) => g.entries.length > 0);

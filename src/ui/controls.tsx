@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { T } from '../state/i18n';
 
 export const cx = (...a: (string | false | null | undefined)[]): string => a.filter(Boolean).join(' ');
 
@@ -53,7 +54,7 @@ export function Slider({
       <span className="flex items-baseline justify-between">
         <span
           className="text-[12px] text-fg2"
-          title={def !== undefined ? '더블클릭: 기본값으로' : undefined}
+          title={def !== undefined ? T('더블클릭: 기본값으로') : undefined}
           onDoubleClick={() => def !== undefined && onChange(def)}
         >
           {label}

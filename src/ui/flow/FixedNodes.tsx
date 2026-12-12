@@ -3,6 +3,7 @@ import { ArrowUpToLine, Trash2 } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
 import { MOD_SOURCES } from '../../engine/mods';
 import { AUDIO_ID, OUTPUT_ID, SOURCE_ID, branchOutId } from '../../state/graph';
+import { T } from '../../state/i18n';
 import { useStore } from '../../state/store';
 import type { Branch } from '../../state/types';
 import { AUDIO_ACCEPT, MEDIA_ACCEPT, pickFiles } from '../actions';
@@ -28,8 +29,8 @@ export const SourceCard = memo(function SourceCard({ x, y, selected }: At) {
       y={y}
       selected={selected}
       tag="SOURCE"
-      title={source ? source.name : '비어 있음'}
-      ports={<ImagePort node={SOURCE_ID} side="out" title="소스 출력 — 빈 곳에 놓으면 새 분기(병렬 비교)" />}
+      title={source ? source.name : T('비어 있음')}
+      ports={<ImagePort node={SOURCE_ID} side="out" title={T('소스 출력 — 빈 곳에 놓으면 새 분기(병렬 비교)')} />}
     >
       <MiniPreview k="source" />
       <div className="flex items-center justify-between px-3 py-2.5">
@@ -37,7 +38,7 @@ export const SourceCard = memo(function SourceCard({ x, y, selected }: At) {
           {source ? `${source.kind.toUpperCase()} · ${source.w}×${source.h}` : 'PNG · JPG · MP4 · WEBM'}
         </span>
         <Btn className="h-6 px-2 text-[11px]" onClick={() => pickFiles(MEDIA_ACCEPT)}>
-          {source ? '교체' : '업로드'}
+          {source ? T('교체') : T('업로드')}
         </Btn>
       </div>
     </NodeFrame>
@@ -49,7 +50,7 @@ const AUDIO_SIGS = MOD_SOURCES.filter((m) => m.from === 'audio');
 export const AudioCard = memo(function AudioCard({ x, y, selected }: At) {
   const audio = useStore((s) => s.audio);
   return (
-    <NodeFrame id={AUDIO_ID} kind="audio" x={x} y={y} selected={selected} tag="AUDIO" title={audio ? audio.name : 'LFO 합성'}>
+    <NodeFrame id={AUDIO_ID} kind="audio" x={x} y={y} selected={selected} tag="AUDIO" title={audio ? audio.name : T('LFO 합성')}>
       <div className="py-1.5">
         <div className="kx-label px-3 pb-1">Signal Out</div>
         {AUDIO_SIGS.map((s) => (
@@ -59,7 +60,7 @@ export const AudioCard = memo(function AudioCard({ x, y, selected }: At) {
       <div className="flex items-center justify-between border-t border-line px-3 py-2.5">
         <span className="font-mono text-[10px] text-fg3">{audio ? (audio.fromVideo ? 'VIDEO TRACK' : 'FFT LIVE') : 'NO AUDIO · LFO'}</span>
         <Btn className="h-6 px-2 text-[11px]" onClick={() => pickFiles(AUDIO_ACCEPT)}>
-          오디오
+          {T('오디오')}
         </Btn>
       </div>
     </NodeFrame>
@@ -81,9 +82,9 @@ export const OutputCard = memo(function OutputCard({ x, y, selected }: At) {
       ports={<ImagePort node={OUTPUT_ID} side="in" />}
     >
       <div className="grid min-h-[200px] place-items-center bg-black [&_canvas]:!h-auto [&_canvas]:!w-full">
-        {source ? <CanvasHost className="w-full" /> : <span className="text-[11.5px] text-fg3">소스를 불러오면 여기에 결과가 보입니다</span>}
+        {source ? <CanvasHost className="w-full" /> : <span className="text-[11.5px] text-fg3">{T('이미지나 영상을 불러오면 여기에 결과가 보입니다')}</span>}
       </div>
-      <div className="px-3 py-2.5 font-mono text-[10px] text-fg3">60 FPS · WEBGL2 · Studio · Export 결과</div>
+      <div className="px-3 py-2.5 font-mono text-[10px] text-fg3">60 FPS · WEBGL2 · Studio · {T('Export 결과')}</div>
     </NodeFrame>
   );
 });
@@ -106,7 +107,7 @@ function BranchName({ branch }: { branch: Branch }) {
   return (
     <input
       value={v}
-      aria-label="분기 이름"
+      aria-label={T('분기 이름')}
       spellCheck={false}
       onChange={(e) => setV(e.target.value)}
       onBlur={commit}
@@ -146,13 +147,13 @@ export const BranchOutCard = memo(function BranchOutCard({
     >
       <MiniPreview k={id} />
       <div className="flex items-center gap-1.5 px-3 py-2.5">
-        <Btn variant="solid" className="h-7 flex-1 text-[11.5px]" title="이 분기를 메인 체인과 맞바꿉니다" onClick={() => a.flowPromote(branch.id)}>
+        <Btn variant="solid" className="h-7 flex-1 text-[11.5px]" title={T('이 분기를 메인 체인과 맞바꿉니다')} onClick={() => a.flowPromote(branch.id)}>
           <ArrowUpToLine size={12} />
-          메인으로 승격
+          {T('메인으로 승격')}
         </Btn>
-        <Btn className="h-7 px-2 text-[11.5px]" title="분기 삭제" onClick={() => a.flowRemoveBranch(branch.id)}>
+        <Btn className="h-7 px-2 text-[11.5px]" title={T('분기 삭제')} onClick={() => a.flowRemoveBranch(branch.id)}>
           <Trash2 size={12} />
-          분기 삭제
+          {T('분기 삭제')}
         </Btn>
       </div>
     </NodeFrame>

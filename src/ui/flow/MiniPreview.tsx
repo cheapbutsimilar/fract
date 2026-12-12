@@ -2,6 +2,7 @@
 // key = 파이프 노드 id(그 노드까지의 결과) | 'source' | 'out:<branchId>'
 import { useEffect, useRef } from 'react';
 import { previewHub } from '../../engine/preview';
+import { T } from '../../state/i18n';
 import { useStore } from '../../state/store';
 import { cx } from '../controls';
 
@@ -32,7 +33,7 @@ export function MiniPreview({ k, className, dim }: { k: string; className?: stri
         data-preview={k}
         className={cx('absolute inset-0 h-full w-full object-contain transition-opacity', dim && 'opacity-40')}
       />
-      {!hasSource && <span className="absolute inset-0 grid place-items-center text-[11px] text-fg3">소스 없음</span>}
+      {!hasSource && <span className="absolute inset-0 grid place-items-center text-[11px] text-fg3">{T('소스 없음')}</span>}
     </div>
   );
 }

@@ -2,6 +2,7 @@
 import { Search } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { NewNodeSpec } from '../../state/graph';
+import { useT } from '../../state/store';
 import { cx } from '../controls';
 import { searchCatalog, type CatalogEntry } from './nodeCatalog';
 
@@ -19,6 +20,7 @@ export function QuickAdd({
   onClose: () => void;
 }) {
   const [q, setQ] = useState('');
+  const t = useT();
   const [active, setActive] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -74,7 +76,7 @@ export function QuickAdd({
       ref={box}
       data-flow-menu=""
       role="dialog"
-      aria-label="노드 빠르게 추가"
+      aria-label={t('노드 빠르게 추가')}
       className="kx-glass kx-pop fixed z-[85] flex w-[300px] flex-col rounded-xl p-1.5"
       style={{ left: pos.left, top: pos.top, visibility: pos.ready ? 'visible' : 'hidden' }}
     >
@@ -83,8 +85,8 @@ export function QuickAdd({
         <input
           ref={input}
           value={q}
-          placeholder={title ?? '노드 검색 (ascii, glow, dither…)'}
-          aria-label="노드 검색"
+          placeholder={title ?? t('노드 검색 (ascii, glow, dither…)')}
+          aria-label={t('노드 검색')}
           spellCheck={false}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
@@ -106,8 +108,8 @@ export function QuickAdd({
           className="h-full min-w-0 flex-1 bg-transparent text-[12.5px] text-fg outline-none placeholder:text-fg3"
         />
       </div>
-      <div ref={list} className="kx-scroll mt-1 max-h-[340px]" role="listbox" aria-label="노드 목록">
-        {!flat.length && <div className="px-3 py-4 text-center text-[12px] text-fg3">일치하는 노드가 없습니다</div>}
+      <div ref={list} className="kx-scroll mt-1 max-h-[340px]" role="listbox" aria-label={t('노드 목록')}>
+        {!flat.length && <div className="px-3 py-4 text-center text-[12px] text-fg3">{t('일치하는 노드가 없습니다')}</div>}
         {groups.map((g) => (
           <div key={g.id} className="pb-1">
             <div className="kx-label px-2.5 pb-1 pt-2">{g.label}</div>
@@ -135,7 +137,7 @@ export function QuickAdd({
         ))}
       </div>
       <div className="flex items-center justify-between px-2 pb-0.5 pt-1.5 font-mono text-[9.5px] text-fg3">
-        <span>↑↓ 이동 · ENTER 추가 · ESC 닫기</span>
+        <span>{t('↑↓ 이동 · ENTER 추가 · ESC 닫기')}</span>
         <span>{flat.length}</span>
       </div>
     </div>

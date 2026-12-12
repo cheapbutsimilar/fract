@@ -9,6 +9,7 @@ import { engine, reactValues } from './engine';
 import { hudToSvg } from './hud';
 import type { Cell } from './quadtree';
 import { initTrackSig, trackSignals } from './mods';
+import { T, tf } from '../state/i18n';
 import { Renderer, type FrameInput } from './renderer';
 import { toGray, Tracker, type Track } from './tracker';
 import { layoutTypo, typoToSvg } from './typo';
@@ -34,21 +35,21 @@ const even = (v: number): number => Math.max(2, Math.round(v / 2) * 2);
 
 function sourceEl(): ImageBitmap | HTMLVideoElement {
   const s = engine.video ?? engine.image;
-  if (!s) throw new Error('내보낼 소스가 없습니다');
+  if (!s) throw new Error(T('내보낼 소스가 없습니다'));
   return s;
 }
 
-const GL_LOST_MSG = 'GPU 컨텍스트가 손실되어 내보내기를 중단했습니다 — 복구된 뒤 다시 시도해 주세요';
+const glLostMsg = (): string => T('GPU 컨텍스트가 손실되어 내보내기를 중단했습니다 — 복구된 뒤 다시 시도해 주세요');
 
 function makeRenderer(w: number, h: number): Renderer {
   // 메인 컨텍스트가 손실 중이면 GPU 리셋 중이다 — 새 컨텍스트도 대개 실패하므로 원인을 바로 알린다
-  if (engine.renderer?.contextLost()) throw new Error(GL_LOST_MSG);
+  if (engine.renderer?.contextLost()) throw new Error(glLostMsg());
   const canvas = document.createElement('canvas');
   let r: Renderer;
   try {
     r = new Renderer(canvas, { preserve: true });
   } catch (e) {
-    throw new Error(`내보내기용 WebGL 컨텍스트를 만들 수 없습니다 (${e instanceof Error ? e.message : String(e)})`);
+    throw new Error(tf('내보내기용 WebGL 컨텍스트를 만들 수 없습니다 ({e})', { e: e instanceof Error ? e.message : String(e) }));
   }
   try {
     r.setSource(sourceEl(), engine.srcW, engine.srcH, {
@@ -56,6 +57,8 @@ function makeRenderer(w: number, h: number): Renderer {
       hasAlpha: useStore.getState().source?.hasAlpha ?? false,
       bgLuma: engine.analysis?.bgLuma,
       fgLuma: engine.analysis?.fgLuma,
+      loLuma: engine.analysis?.loLuma,
+      hiLuma: engine.analysis?.hiLuma,
     });
     r.resize(w, h);
   } catch (e) {
@@ -67,7 +70,7 @@ function makeRenderer(w: number, h: number): Renderer {
 
 /** 렌더 직후 호출 — 손실된 컨텍스트의 빈 캔버스를 결과로 저장하지 않는다 */
 function assertAlive(r: Renderer): void {
-  if (r.contextLost()) throw new Error(GL_LOST_MSG);
+  if (r.contextLost()) throw new Error(glLostMsg());
 }
 
 function stillFrame(doc: Doc, tracks: Track[]): FrameInput {
@@ -126,9 +129,9 @@ export async function exportImage(format: 'png' | 'jpg', scale: number): Promise
     const blob = await new Promise<Blob | null>((res) =>
       r.canvas.toBlob(res, format === 'png' ? 'image/png' : 'image/jpeg', 0.94),
     );
-    if (!blob) throw new Error('이미지 인코딩 실패');
+    if (!blob) throw new Error(T('이미지 인코딩 실패'));
     download(blob, `${baseName()}_${w}x${h}.${format}`);
-    st.notify(`${format.toUpperCase()} 저장 완료 · ${w}×${h}`);
+    st.notify(tf('{fmt} 저장 완료 · {w}×{h}', { fmt: format.toUpperCase(), w, h }));
   } finally {
     r.dispose();
   }
@@ -185,7 +188,7 @@ export async function exportSvg(): Promise<void> {
   const W = engine.srcW;
   const H = engine.srcH;
   const snap = engine.snapshot(2048);
-  if (!snap) throw new Error('내보낼 소스가 없습니다');
+  if (!snap) throw new Error(T('내보낼 소스가 없습니다'));
   const on = (t: string): boolean => doc.pipeline.some((n) => n.type === t && n.enabled);
   const cells = engine.cells;
 
@@ -220,7 +223,7 @@ export async function exportSvg(): Promise<void> {
   out += '</svg>\n';
 
   download(new Blob([out], { type: 'image/svg+xml' }), `${baseName()}.svg`);
-  st.notify(`SVG 저장 완료 · 슬라이스 ${cells.length}개`);
+  st.notify(tf('SVG 저장 완료 · 슬라이스 {n}개', { n: cells.length }));
 }
 
 // ── MP4 ──────────────────────────────────────────────────────────────
@@ -287,7 +290,7 @@ function seekVideo(v: HTMLVideoElement, t: number, signal: AbortSignal): Promise
     };
     const fail = (): void => {
       cleanup();
-      reject(new Error('비디오 디코딩 오류로 내보내기를 중단했습니다'));
+      reject(new Error(T('비디오 디코딩 오류로 내보내기를 중단했습니다')));
     };
     const onAbort = (): void => {
       cleanup();
@@ -295,7 +298,7 @@ function seekVideo(v: HTMLVideoElement, t: number, signal: AbortSignal): Promise
     };
     timer = window.setTimeout(() => {
       cleanup();
-      reject(new Error(`비디오 프레임을 불러오지 못했습니다 (${t.toFixed(2)}s 시크 응답 없음)`));
+      reject(new Error(tf('비디오 프레임을 불러오지 못했습니다 ({t}s 시크 응답 없음)', { t: t.toFixed(2) })));
     }, SEEK_TIMEOUT_MS);
     v.addEventListener('seeked', done);
     v.addEventListener('error', fail);
@@ -317,7 +320,7 @@ async function drainQueue(
     if (signal.aborted) throw abortError();
     const err = failure();
     if (err) throw err;
-    if (performance.now() - t0 > ENCODER_STALL_MS) throw new Error(`${label} 인코더가 응답하지 않습니다`);
+    if (performance.now() - t0 > ENCODER_STALL_MS) throw new Error(tf('{label} 인코더가 응답하지 않습니다', { label }));
     await nextTask();
   }
 }
@@ -339,8 +342,8 @@ const AUDIO_BITRATE = 192000;
 const PROBE_SAMPLES = 4096;
 
 /** Opus-in-MP4 는 QuickTime·Final Cut·Premiere 등에서 오디오가 인식되지 않을 수 있다 */
-export const OPUS_COMPAT_WARNING =
-  'Opus 오디오는 QuickTime·Final Cut·Premiere 등에서 인식되지 않을 수 있습니다 (Chrome·Firefox·VLC 에서는 재생됨)';
+export const opusCompatWarning = (): string =>
+  T('Opus 오디오는 QuickTime·Final Cut·Premiere 등에서 인식되지 않을 수 있습니다 (Chrome·Firefox·VLC 에서는 재생됨)');
 
 const AAC_RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
 
@@ -524,7 +527,7 @@ async function encodeAudio(
       ad.close();
       if (aenc.encodeQueueSize > 16) {
         const enc = aenc;
-        await drainQueue(() => enc.encodeQueueSize, 4, signal, () => (failed ? new Error('audio') : null), '오디오');
+        await drainQueue(() => enc.encodeQueueSize, 4, signal, () => (failed ? new Error('audio') : null), T('오디오'));
       }
       if ((off / CHUNK) % 32 === 0) {
         onProgress(off / totalSamples);
@@ -542,7 +545,7 @@ async function encodeAudio(
 }
 
 export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
-  if (!mp4Supported()) throw new Error('이 브라우저는 WebCodecs(VideoEncoder)를 지원하지 않습니다');
+  if (!mp4Supported()) throw new Error(T('이 브라우저는 WebCodecs(VideoEncoder)를 지원하지 않습니다'));
   const { signal } = opts;
   const st = useStore.getState();
   const doc = st.doc;
@@ -560,7 +563,7 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
       break;
     }
   }
-  if (!chosen) throw new Error('지원되는 비디오 인코더(H.264/VP9/AV1)를 찾지 못했습니다');
+  if (!chosen) throw new Error(T('지원되는 비디오 인코더(H.264/VP9/AV1)를 찾지 못했습니다'));
   const videoCodec = chosen;
 
   // 업로드한 오디오가 우선, 없으면 영상 자체의 오디오 트랙을 쓴다
@@ -583,8 +586,8 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
     let audioChunks: AudioChunk[] = [];
     if (audioPlan && buffer) {
       const plan = audioPlan;
-      opts.onProgress(0, '오디오 인코딩');
-      const res = await encodeAudio(buffer, plan, opts.seconds, signal, (f) => opts.onProgress(f * 0.05, '오디오 인코딩'));
+      opts.onProgress(0, T('오디오 인코딩'));
+      const res = await encodeAudio(buffer, plan, opts.seconds, signal, (f) => opts.onProgress(f * 0.05, T('오디오 인코딩')));
       if (res) audioChunks = res;
       else audioPlan = null;
     }
@@ -709,9 +712,9 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
         frame.close();
       }
 
-      await drainQueue(() => enc.encodeQueueSize, 8, signal, () => encError, '비디오');
+      await drainQueue(() => enc.encodeQueueSize, 8, signal, () => encError, T('비디오'));
       if (i % 3 === 0) {
-        opts.onProgress(vStart + (i / total) * (0.94 - vStart), `프레임 ${i + 1} / ${total}`);
+        opts.onProgress(vStart + (i / total) * (0.94 - vStart), tf('프레임 {i} / {n}', { i: i + 1, n: total }));
         await nextTask();
       }
     }
@@ -719,11 +722,11 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
     if (encError) throw encError;
 
     // 비디오보다 뒤에 남은 오디오(마지막 프레임 이후 꼬리)를 붙인다
-    opts.onProgress(0.96, '마무리');
+    opts.onProgress(0.96, T('마무리'));
     pushAudioUntil(Number.POSITIVE_INFINITY);
 
     muxer.finalize();
-    opts.onProgress(1, '완료');
+    opts.onProgress(1, T('완료'));
     const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
     const hasAudio = !!audioPlan && audioChunks.length > 0;
     const audioCodec = hasAudio ? audioPlan!.codec : null;
@@ -736,7 +739,7 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
       codec: videoCodec.codec,
       hasAudio,
       audioCodec,
-      compatWarning: audioCodec === 'opus' ? OPUS_COMPAT_WARNING : null,
+      compatWarning: audioCodec === 'opus' ? opusCompatWarning() : null,
       encodeSeconds: (performance.now() - t0) / 1000,
     };
   } finally {

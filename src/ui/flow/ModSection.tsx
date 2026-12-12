@@ -5,6 +5,7 @@ import { engine } from '../../engine/engine';
 import { MOD_SOURCES, modTargets, modValue, type ModTarget } from '../../engine/mods';
 import { locate } from '../../state/graph';
 import { onFrame } from '../../state/runtime';
+import { T } from '../../state/i18n';
 import { useStore } from '../../state/store';
 import type { Doc, ModWire, PipeNode } from '../../state/types';
 import { Slider } from '../controls';
@@ -40,7 +41,7 @@ function LiveValue({ wire, target }: { wire: ModWire; target: ModTarget }) {
     });
   }, [wire.node, target]);
   return (
-    <div className="flex items-center gap-2" title="실시간 변조값">
+    <div className="flex items-center gap-2" title={T('실시간 변조값')}>
       <div className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/10">
         <i ref={bar} className="block h-full w-full origin-left" style={{ background: SIG_COLOR[wire.src], transform: 'scaleX(0)' }} />
       </div>
@@ -62,7 +63,7 @@ export function ModSection({ node }: { node: PipeNode }) {
         <span className="kx-label">Modulation</span>
         <span className="font-mono text-[9.5px] text-fg3">{mods.length ? `${mods.length} WIRE` : ''}</span>
       </div>
-      {!mods.length && <p className="text-[11px] leading-snug text-fg3">Audio · TrackingHUD 신호 포트를 이 카드로 끌어 파라미터에 연결</p>}
+      {!mods.length && <p className="text-[11px] leading-snug text-fg3">{T('Audio · TrackingHUD 신호 포트를 이 카드로 끌어 파라미터에 연결')}</p>}
       <div className="flex flex-col gap-2.5">
         {mods.map((m) => {
           const t = targets.find((x) => x.key === m.key);
@@ -76,8 +77,8 @@ export function ModSection({ node }: { node: PipeNode }) {
                 </span>
                 <button
                   type="button"
-                  title="와이어 해제"
-                  aria-label="와이어 해제"
+                  title={T('와이어 해제')}
+                  aria-label={T('와이어 해제')}
                   onClick={() => a.modRemove(m.id)}
                   className="grid h-5 w-5 place-items-center rounded text-fg3 hover:bg-s3 hover:text-fg"
                 >
