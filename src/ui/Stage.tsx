@@ -60,7 +60,7 @@ function DropZone() {
             </button>
           ))}
         </div>
-        <p className="mt-3 font-mono text-[10px] tracking-wide text-fg3">PUBLIC DOMAIN · NASA / THE MET OPEN ACCESS</p>
+        <p className="mt-3 font-mono text-[10px] tracking-wide text-fg3">34 FRACT ORIGINALS · AI-GENERATED</p>
       </div>
     </div>
   );

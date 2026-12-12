@@ -16,7 +16,7 @@ let fallback: HTMLCanvasElement | null = null;
 async function fallbackSource(): Promise<HTMLCanvasElement | null> {
   if (fallback) return fallback;
   try {
-    const res = await fetch('./samples/thumbs/eva.jpg');
+    const res = await fetch('./samples/thumbs/21-seoul-ascent.jpg');
     const bmp = await createImageBitmap(await res.blob());
     const c = document.createElement('canvas');
     c.width = bmp.width;
