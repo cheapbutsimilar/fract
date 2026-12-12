@@ -106,6 +106,14 @@ export const MASK_PARAMS = {
 export type MaskKey = keyof typeof MASK_PARAMS;
 export const maskValue = (params: Record<string, number>, key: MaskKey) => params[key] ?? MASK_PARAMS[key].def;
 
+/** 이펙트 기본값으로 쓰는 휘도 마스크 프리셋 — 어두운 실루엣은 원본으로 두고 하이라이트에만 얹는다 */
+export const lumaMask = (min: number, feather = 0.12, max = 1): Record<string, number> => ({
+  fxMask: MASK.luma,
+  fxMin: min,
+  fxMax: max,
+  fxFeather: feather,
+});
+
 // 렌더 루프의 각 패스에서 새 배열을 할당하지 않는다.
 const m = MASK_PARAMS;
 const controls = (...fields: PDef[]) => [...fields, m.fxFeather, m.fxInvert];
