@@ -38,6 +38,7 @@ npm run dev        # http://localhost:5183
 | `I` / `S` | Inspire / Shuffle |
 | `\` | Before / After |
 | `A` | Audio / Motion 드로어 |
+| `B` | 전체 효과 ON / OFF (원본 보기) |
 | `1` / `2` | Studio / Flow |
 | `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / Redo |
 
@@ -67,3 +68,9 @@ public/samples/   기본 샘플 이미지
 ## 샘플 이미지
 
 기본 샘플 34종은 FRACT 용으로 생성한 오리지널 이미지입니다. 파일 목록은 [public/samples/CREDITS.md](public/samples/CREDITS.md) 를 참고하세요.
+
+## 라이선스
+
+GNU Affero General Public License v3.0 (**AGPL-3.0**). 전문은 [LICENSE](LICENSE) 에 있습니다.
+
+Copyright (C) 2026 임성진 / cheapbutsimilar
