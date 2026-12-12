@@ -16,6 +16,17 @@ export function lookAt(doc: Doc, time: number): Doc {
   return doc.markersEnabled ? (markerAt(doc.markers, time)?.look ?? doc) : doc;
 }
 
+/** 마커를 같은 이름·룩 그대로 새 시각으로 옮긴다(정렬 유지, 같은 시각의 다른 마커는 대체). */
+export function moveMarker(doc: Doc, from: number, to: number, max = Number.POSITIVE_INFINITY): Doc {
+  const idx = doc.markers.findIndex((m) => m.at === from);
+  if (idx < 0) return doc;
+  const at = Math.max(0, Math.min(max, Math.round(to * 1000) / 1000));
+  if (at === from) return doc;
+  const moved = { ...doc.markers[idx], at };
+  const rest = doc.markers.filter((m, i) => i !== idx && m.at !== at);
+  return { ...doc, markers: [...rest, moved].sort((a, b) => a.at - b.at) };
+}
+
 export function putMarker(doc: Doc, time: number, name: string, look: Doc): Doc {
   const at = Math.round(time * 1000) / 1000;
   if (!Number.isFinite(at) || at < 0) return doc;

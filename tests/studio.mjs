@@ -47,6 +47,133 @@ try {
   await page.getByText('01-pink-field.jpg', { exact: true }).first().waitFor();
   await page.getByRole('dialog').getByText('01-pink-field.jpg').click();
   await page.getByRole('navigation', { name: 'Primary actions' }).getByText('Audio / Motion').click();
+
+  // ── 오디오 패널: 기본값 · 프레임 표시 · 휠 룩 전환 · 마커 트랙 · 리사이즈 · 방향키 ──
+  const reactive = await page.evaluate(async () => (await import('/src/state/store.ts')).useStore.getState().doc.reactive);
+  assert.deepEqual(
+    { lfoShape: reactive.lfoShape, loopSec: reactive.loopSec, steps: reactive.steps, glow: reactive.glow, stretch: reactive.stretch },
+    { lfoShape: 'sine', loopSec: 8, steps: 4, glow: { src: 'level', amount: 1 }, stretch: { src: 'treble', amount: 0.73 } },
+  );
+  assert.equal(await page.getByRole('radio', { name: 'Sine Wave' }).getAttribute('aria-checked'), 'true');
+  assert.equal(await page.getByRole('radio', { name: '4', exact: true }).getAttribute('aria-checked'), 'true');
+  assert.equal(await page.getByText('8.0s', { exact: true }).count(), 1);
+  assert.equal(await page.getByText('73%', { exact: true }).count(), 1);
+
+  // 상단 가운데 현재 / 끝 프레임 (Export FPS 기준)
+  const frames = await page.evaluate(async () => {
+    const { engine } = await import('/src/engine/engine.ts');
+    const { runtime } = await import('/src/state/runtime.ts');
+    const { useStore } = await import('/src/state/store.ts');
+    engine.seek(2);
+    const fps = useStore.getState().exp.fps;
+    const want = `${Math.round(runtime.time * fps)} / ${Math.round(runtime.duration * fps)}`;
+    const read = () => document.querySelector('[data-fract-frames]')?.textContent?.trim();
+    for (let i = 0; i < 90; i++) {
+      await new Promise((r) => requestAnimationFrame(r));
+      if (read() === want) break;
+    }
+    return { got: read(), want, fps };
+  });
+  assert.equal(frames.fps, 60);
+  assert.equal(frames.got, frames.want);
+  assert.equal(frames.got.split(' / ')[0], '120');
+
+  // 룩 드롭다운: 열지 않고 휠 업/다운으로 이전·다음 룩
+  const lookSelect = page.getByLabel('Marker look');
+  assert.equal(await lookSelect.inputValue(), '');
+  await lookSelect.hover();
+  await page.mouse.wheel(0, 120);
+  await page.waitForTimeout(80);
+  assert.equal(await lookSelect.inputValue(), 'luminous-ascii');
+  await page.mouse.wheel(0, -120);
+  await page.waitForTimeout(80);
+  assert.equal(await lookSelect.inputValue(), '');
+
+  // 마커 전용 트랙: 스크러버 밖에 그려지고, 끌어서 위치를 옮긴다
+  await page.getByLabel('Marker time (seconds)').fill('4');
+  await button('+ Marker').click();
+  const lane = page.locator('[data-marker-track]');
+  const laneBox = await lane.boundingBox();
+  const duration = await page.evaluate(async () => (await import('/src/state/runtime.ts')).runtime.duration);
+  const tick = page.locator('[data-marker-at="4"]');
+  const tickBox = await tick.boundingBox();
+  await page.mouse.move(tickBox.x + tickBox.width / 2, tickBox.y + tickBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(laneBox.x + (5.2 / duration) * laneBox.width, tickBox.y + tickBox.height / 2, { steps: 12 });
+  await page.mouse.up();
+  await page.waitForTimeout(120);
+  const moved = await page.evaluate(async () => (await import('/src/state/store.ts')).useStore.getState().doc.markers.map((m) => m.at));
+  assert.equal(moved.length, 1);
+  assert.ok(Math.abs(moved[0] - 5.2) < 0.1, `드래그한 마커 ${moved[0]}`);
+  assert.equal(await page.getByLabel('Timeline scrub').locator('[data-marker-at]').count(), 0);
+  assert.equal(await page.locator('[data-marker-track] [data-marker-at]').count(), 1);
+  // 이어지는 검사(마커 JSON)를 위해 임시 마커를 지운다
+  await page.evaluate(async () => {
+    const { useStore } = await import('/src/state/store.ts');
+    useStore.getState().mutate((d) => ({ ...d, markers: d.markers.filter((m) => m.at < 3) }), { fresh: true });
+  });
+
+  // 패널 높이 · 좌우 폭 드래그(+저장, 더블클릭 기본값)
+  const panel = page.locator('section[aria-label="Audio / Motion"]');
+  const panelSize = () =>
+    panel.evaluate((el) => ({
+      panel: Math.round(el.getBoundingClientRect().height),
+      body: el.querySelector('[data-timeline-body]').clientHeight,
+      left: Math.round(el.querySelector('[data-timeline-col="left"]').getBoundingClientRect().width),
+      right: Math.round(el.querySelector('[data-timeline-col="right"]').getBoundingClientRect().width),
+    }));
+  const before = await panelSize();
+  assert.deepEqual(before, { panel: 375, body: 306, left: 210, right: 240 });
+  const dragHandle = async (name, dx, dy) => {
+    const box = await page.locator(`[data-timeline-resize="${name}"]`).boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + dx, box.y + box.height / 2 + dy, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(150);
+  };
+  await dragHandle('height', 0, -70);
+  const tall = await panelSize();
+  assert.ok(Math.abs(tall.body - (before.body + 70)) <= 1, `높이 ${tall.body}`);
+  assert.equal(await page.evaluate(() => Number(localStorage.getItem('fract.timeline.height'))), tall.body);
+  await dragHandle('left', 60, 0);
+  const wideLeft = await panelSize();
+  assert.ok(Math.abs(wideLeft.left - (before.left + 60)) <= 1, `좌 ${wideLeft.left}`);
+  assert.equal(await page.evaluate(() => Number(localStorage.getItem('fract.timeline.left'))), wideLeft.left);
+  await dragHandle('right', -30, 0);
+  const wideRight = await panelSize();
+  assert.ok(Math.abs(wideRight.right - (before.right + 30)) <= 1, `우 ${wideRight.right}`);
+  assert.equal(await page.evaluate(() => Number(localStorage.getItem('fract.timeline.right'))), wideRight.right);
+  for (const name of ['height', 'left', 'right']) await page.locator(`[data-timeline-resize="${name}"]`).dblclick();
+  await page.waitForTimeout(200);
+  assert.deepEqual(await panelSize(), before);
+  assert.deepEqual(
+    await page.evaluate(() => [
+      Number(localStorage.getItem('fract.timeline.height')),
+      Number(localStorage.getItem('fract.timeline.left')),
+      Number(localStorage.getItem('fract.timeline.right')),
+    ]),
+    [306, 210, 240],
+  );
+
+  // 방향키 1프레임 · Shift 5프레임 (입력칸에 포커스가 있으면 그쪽 키 동작 유지)
+  await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
+  const time = () => page.evaluate(async () => (await import('/src/state/runtime.ts')).runtime.time);
+  await page.evaluate(async () => (await import('/src/engine/engine.ts')).engine.seek(1));
+  const base = await time();
+  await page.keyboard.press('ArrowRight');
+  assert.ok(Math.abs((await time()) - (base + 1 / 60)) < 1e-6, '→ 1프레임');
+  await page.keyboard.press('Shift+ArrowRight');
+  assert.ok(Math.abs((await time()) - (base + 6 / 60)) < 1e-6, 'Shift+→ 5프레임');
+  await page.keyboard.press('ArrowLeft');
+  assert.ok(Math.abs((await time()) - (base + 5 / 60)) < 1e-6, '← 1프레임');
+  await page.getByLabel('Marker time (seconds)').focus();
+  const guarded = await time();
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await time(), guarded);
+  await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
+  console.log('오디오 기본값 · 프레임 표시 · 휠 룩 · 마커 트랙 드래그 · 패널 리사이즈 · 방향키 통과');
+
   const marker = async (time, id) => {
     await page.getByLabel('Marker look').selectOption(id);
     await page.getByLabel('Marker time (seconds)').fill(String(time));
