@@ -8,11 +8,13 @@ import type { Track } from './tracker';
 /** 프레임마다 갱신되는 0..1 신호 */
 export type Signals = Record<ModSource, number>;
 
-export const ZERO_SIGNALS: Signals = { lfo: 0, bass: 0, treble: 0, level: 0, motion: 0, trackX: 0.5, trackY: 0.5 };
+export const ZERO_SIGNALS: Signals = { lfo: 0, bass: 0, mid: 0, rms: 0, treble: 0, level: 0, motion: 0, trackX: 0.5, trackY: 0.5 };
 
 export const MOD_SOURCES: { src: ModSource; label: string; from: 'audio' | 'track' | 'lfo' }[] = [
   { src: 'lfo', label: 'LFO', from: 'lfo' },
   { src: 'bass', label: 'Bass', from: 'audio' },
+  { src: 'mid', label: 'Mid', from: 'audio' },
+  { src: 'rms', label: 'RMS', from: 'audio' },
   { src: 'treble', label: 'Treble', from: 'audio' },
   { src: 'level', label: 'Level', from: 'audio' },
   { src: 'motion', label: 'Motion', from: 'track' },

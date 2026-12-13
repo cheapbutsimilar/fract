@@ -19,8 +19,6 @@ function Tb({ title, onClick, children }: { title: string; onClick: () => void; 
 
 export const PREVIEW_MODES = ['Graph Only', 'Split View', 'Backdrop'] as const;
 export type PreviewMode = typeof PREVIEW_MODES[number];
-/** Flow 탭에 처음 들어올 때의 프리뷰 모드 */
-export const DEFAULT_PREVIEW_MODE: PreviewMode = 'Backdrop';
 
 export function Toolbar({
   mode, onCycle, opacity, onOpacity,

@@ -49,6 +49,9 @@ try {
   assert.ok(!page.url().includes('t='), '주소창에서 토큰이 지워져야 한다');
   assert.equal(await page.getByRole('tab', { name: 'MCP', exact: true }).getAttribute('aria-selected'), 'true');
 
+  // Keep the background preview light on CPU-only WebGL runners. Capture scale still uses source dimensions.
+  await page.evaluate(() => window.__fract.engine.setViewport(300, 240));
+
   // ② 사용자가 [Connect] 를 눌러야 소켓이 열린다
   const connectBtn = page.getByRole('button', { name: 'Connect', exact: true });
   await connectBtn.click();
@@ -129,6 +132,184 @@ try {
   assert.ok(sig.modId);
   const arranged = await call('fract_auto_arrange');
   assert.equal(arranged.ok, true);
+
+  const tool = (name, args) => call('fract_' + name, args);
+  const reject = async (name, args) => {
+    const res = await client.callTool({ name: 'fract_' + name, arguments: args });
+    assert.equal(res.isError, true, name);
+  };
+  const snapshot = () => page.evaluate(() => {
+    const { doc, lookId, past, future, shaderSel, stillSeconds } = window.__fract.store.getState();
+    return { doc, lookId, past: past.length, future: future.length, shaderSel, stillSeconds };
+  });
+  const render = async (name, args) => {
+    const res = await client.callTool({ name: 'fract_' + name, arguments: args });
+    assert.ok(!res.isError, res.content[0].text);
+    assert.equal(res.content.length, 1);
+    const content = res.content[0];
+    assert.equal(content.type, 'image');
+    assert.equal(content.mimeType, 'image/' + args.format);
+    return page.evaluate(async ({ mimeType, data }) => {
+      const img = new Image();
+      img.src = 'data:' + mimeType + ';base64,' + data;
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      const { width, height } = img;
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const pixels = (x, y, w, h) => ctx.getImageData(x, y, w, h).data;
+      const sum = (x, y) => pixels(x, y, width / 2, height / 3).reduce((a, b) => a + b, 0);
+      return {
+        width, height, sums: [sum(0, 0), sum(width / 2, 0), sum(0, height / 2), sum(width / 2, height / 2)],
+        label: pixels(0, height - 24, width, 24).some((v, i) => i % 4 === 1 && v > 180),
+      };
+    }, content);
+  };
+
+  // Browser revalidates even a direct call from the WebSocket server.
+  await assert.rejects(bridge.session.call('constructor'), { code: 'METHOD_NOT_FOUND' });
+  await assert.rejects(bridge.session.call('flow.setNodeMix', { nodeId: added.nodeId, mix: 7 }), { code: 'BAD_PARAMS' });
+  const resource = async (key) => JSON.parse((await client.readResource({ uri: 'fract://' + key })).contents[0].text);
+  const catalog = await tool('list_shader_catalog');
+  const { inputs, blendModes } = await import('../packages/fract-mcp/dist/schemas.js');
+  assert.deepEqual(catalog.shaders.map((s) => s.kind).sort(), [...inputs['flow.addNode'].shape.kind.unwrap().options].sort());
+  assert.deepEqual(blendModes, await page.evaluate(async () => (await import('/src/state/types.ts')).BLEND_MODES));
+  const signal = await page.evaluate(async () => {
+    const { Spectrum, FFT_SIZE } = await import('/src/engine/audio.ts');
+    const spectrum = new Spectrum();
+    const samples = Float32Array.from({ length: FFT_SIZE }, (_, i) => 0.5 * Math.sin(2 * Math.PI * 750 * i / 48000));
+    spectrum.process(samples, 48000, window.__fract.store.getState().doc.reactive, 1 / 30);
+    return { rms: spectrum.rms, mid: spectrum.mid, bass: spectrum.bass, treble: spectrum.treble };
+  });
+  assert.ok(Math.abs(signal.rms - Math.sqrt(0.125)) < 1e-5);
+  assert.ok(signal.mid > signal.bass && signal.mid > signal.treble);
+  assert.deepEqual(await resource('catalog'), catalog);
+  assert.equal(catalog.total, 33);
+  assert.deepEqual(catalog.engines.map((e) => e.kind), ['stretch', 'hud', 'typo']);
+  assert.equal(catalog.engines[1].params.find((p) => p.key === 'maxBlobs').max, 16);
+  for (const { params } of [...catalog.shaders, ...catalog.engines, catalog.mask]) {
+    for (const p of params) for (const key of ['key', 'min', 'max', 'default', 'step', 'description']) assert.ok(key in p);
+  }
+  assert.equal((await resource('state')).chains.length, 2);
+  assert.ok((await resource('looks')).looks.length > 0);
+  const { nodeId } = added;
+  const before = await snapshot();
+  await reject('set_shader_params', { nodeId, params: { intensity: 0.1, nonexistent: 5 } });
+  await reject('set_shader_params', { nodeId, params: { threshold: 9 } });
+  assert.deepEqual(await snapshot(), before);
+  await tool('set_shader_params', { nodeId, params: { threshold: 0.65, intensity: 0.8, tint: '#abcdef' } });
+  assert.equal((await snapshot()).past, before.past + 1);
+  assert.equal((await tool('get_state', { verbose: true, nodeId })).node.colors.tint, '#abcdef');
+  await tool('undo');
+  assert.deepEqual((await snapshot()).doc, before.doc);
+  await tool('redo');
+  await tool('set_mask_params', { nodeId, params: { fxX: 0.33 } });
+  assert.equal((await tool('invert_mask', { nodeId })).params.fxInvert, 1);
+  const copy = await tool('duplicate_node', { nodeId });
+  await tool('reorder_node', { nodeId: copy.nodeId, index: 0 });
+  assert.equal((await snapshot()).doc.pipeline[0].id, copy.nodeId);
+  assert.equal((await tool('toggle_node', { nodeId: copy.nodeId })).enabled, false);
+  await tool('set_node_mix', { nodeId: copy.nodeId, mix: 0.6 });
+  assert.equal((await snapshot()).doc.pipeline[0].shader.mix, 0.6);
+  await tool('remove_node', { nodeId: copy.nodeId });
+  assert.equal((await snapshot()).doc.mods.some((m) => m.node === copy.nodeId), false);
+  await tool('auto_arrange_flow');
+  await tool('set_flow_preview_mode', { mode: 'split' });
+  assert.equal((await tool('get_state')).ui.flowPreviewMode, 'split');
+  await tool('set_grid_stretch', { enabled: true, params: { density: 0.2, split: ['0.1/2'] } });
+  const past = (await snapshot()).past;
+  assert.equal((await tool('set_grid_stretch')).params.density, 0.2);
+  assert.equal((await snapshot()).past, past);
+  await tool('set_tracking_hud', { params: { shape: 'cross', link: 'curve', showConf: false } });
+  await tool('set_typography', { params: { words: true, wordList: 'FRACT', barColors: ['#aabbcc', '#ff00ff'] } });
+  assert.equal((await tool('set_typography')).params.wordList, 'FRACT');
+  await tool('set_lfo', { wave: 'Triangle', speed: 3, phase: 0.5 });
+  const mid = await tool('add_modulator', { source: 'mid', nodeId, key: 'intensity', amount: 0.5 });
+  await tool('add_modulator', { source: 'rms', nodeId, key: 'mix', amount: -0.1 });
+  assert.ok((await tool('list_modulators')).modulators.some((m) => m.modId === mid.modId));
+  await tool('remove_modulator', { modId: mid.modId });
+  await reject('add_modulator', { source: 'bass', nodeId, key: 'tint' });
+  await tool('play_pause', { playing: false });
+  await tool('seek', { seconds: 0.5 });
+  assert.equal(await page.evaluate(() => window.__fract.engine.video.seeking), false);
+  const { source } = await tool('load_sample', { index: 0 });
+  assert.equal((await tool('play_pause', { playing: false })).playing, false);
+  await tool('set_still_duration', { seconds: 7 });
+  await reject('set_still_duration', { seconds: 'match_audio' });
+  await page.evaluate(() => window.__fract.store.getState().ui({ audio: { name: 'test', duration: 9, fromVideo: false } }));
+  assert.equal((await tool('set_still_duration', { seconds: 'match_audio' })).seconds, 9);
+  assert.equal((await tool('seek', { seconds: 2 })).seconds, 2);
+  await tool('add_look_marker', { name: 'Pop', lookId: 'duo-pop' });
+  await tool('add_look_marker', { name: 'First', at: 0 });
+  assert.deepEqual((await tool('list_look_markers')).markers.map((m) => m.at), [0, 2]);
+  await tool('remove_look_marker', { at: 0 });
+  await tool('remove_look_marker', { at: 2 });
+  assert.equal((await tool('add_pen_stroke', { points: [0.2, 0.1, 0.8, 0.9], width: 4 })).strokes, 1);
+  await tool('clear_pen_strokes');
+
+  const recipe = {
+    nodes: [
+      { kind: 'duotone', id: 'grade', params: { shadow: '#112244' } },
+      { kind: 'bloom', id: 'light', mix: 0.6, params: { intensity: 0.9 }, mask: { mode: 'luma', params: { fxMin: 0.55 } } },
+    ],
+    lfo: { wave: 'Pulse', speed: 2 }, modulators: [{ nodeId: 'light', key: 'mix', source: 'bass', amount: 0.3 }],
+    hud: { shape: 'reticle', link: 'chamfer', showId: true },
+  };
+  const original = await snapshot();
+  await reject('apply_look_recipe', { ...recipe, modulators: [{ ...recipe.modulators[0], nodeId: 'unknown' }] });
+  await reject('apply_look_recipe', { ...recipe, nodes: [...recipe.nodes, { kind: 'crt', params: { bogus: 1 } }] });
+  assert.deepEqual(await snapshot(), original);
+  const applied = await tool('apply_look_recipe', recipe);
+  const built = await snapshot();
+  assert.equal(built.past, original.past + 1);
+  assert.equal(built.doc.mods[0].node, applied.nodeIds.light);
+  assert.equal(built.doc.pipeline[1].shader.p.fxMin, 0.55);
+  assert.equal(built.doc.pipeline.find((n) => n.type === 'hud').enabled, true);
+  assert.equal(built.doc.hud.shape, 'reticle');
+  await tool('undo');
+  assert.deepEqual((await snapshot()).doc, original.doc);
+  await tool('redo');
+  assert.deepEqual(await snapshot(), built);
+
+  const options = { scale: 0.2, format: 'png' };
+  const frame = await render('render_still', options);
+  assert.equal(frame.width, Math.round(source.w * options.scale));
+  assert.equal(frame.height, Math.round(source.h * options.scale));
+  await tool('set_branch_blend', { branchId: branch, mode: 'difference', opacity: 1 });
+  assert.notDeepEqual((await render('render_still', options)).sums, frame.sums);
+  await tool('undo');
+  const preCompare = await snapshot();
+  const sheet = await render('render_look_comparison', {
+    ...options, looks: ['duo-pop', { lookId: 'sunset-poster', label: 'Sunset' }, 'acid-bath', { label: 'HUD', recipe }],
+  });
+  assert.equal(sheet.width, frame.width * 2);
+  assert.ok(sheet.height > frame.height * 2 && sheet.label);
+  assert.equal(new Set(sheet.sums).size, 4);
+  await reject('render_look_comparison', { looks: ['duo-pop', 'does-not-exist'] });
+  assert.deepEqual(await snapshot(), preCompare);
+  await tool('redo');
+  await render('render_still', { scale: 0.1, format: 'jpeg' });
+  await tool('add_look_marker', { at: 3, name: 'Saved' });
+  const saved = await tool('save_my_look', { name: 'MCP test' });
+  assert.ok(await page.evaluate(async (id) => (await import('/src/state/library.ts')).useLibrary.getState().items.some((x) => x.id === id && x.thumbnail.startsWith('data:image/jpeg')), saved.lookId));
+  const { json } = await tool('export_document_json');
+  const exported = await snapshot();
+  await tool('apply_look', { lookId: 'acid-bath' });
+  await tool('set_still_duration', { seconds: 4 });
+  const edited = await snapshot();
+  await reject('import_document_json', { json: '{"doc":null}' });
+  const badDoc = JSON.parse(json);
+  badDoc.doc.markers[0].look.pipeline[1].shader.p.intensity = -100;
+  await reject('import_document_json', { json: JSON.stringify(badDoc) });
+  assert.deepEqual(await snapshot(), edited);
+  await tool('import_document_json', { json });
+  assert.deepEqual((await snapshot()).doc, exported.doc);
+  assert.equal((await snapshot()).stillSeconds, 9);
+  await tool('undo');
+  assert.deepEqual((await snapshot()).doc, edited.doc);
+  assert.equal((await snapshot()).stillSeconds, 4);
 
   // ⑦ 콘솔 로그에 호출이 쌓이고, 상태 인스펙터에 문서가 보인다
   const logRows = await page.locator('[data-console-root] >> text=/fract|state.get|shader.setParam|mask.set/i').count();

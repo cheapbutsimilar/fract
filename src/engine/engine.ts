@@ -133,6 +133,7 @@ class Engine {
         void segmentSubject(this.image).catch(() => s.notify(tr('피사체를 분리할 수 없습니다. 다시 시도하세요.', s.lang)));
       }
       if (s.zoom !== prev.zoom || s.view !== prev.view) this.layout(true);
+      if (s.stillSeconds !== prev.stillSeconds && s.source?.kind === 'image') runtime.duration = s.stillSeconds;
       if (s.playing !== prev.playing) this.applyPlaying(s.playing);
     });
     const redraw = () => this.renderer?.invalidateOverlays();
@@ -626,6 +627,8 @@ class Engine {
       lfo: lfoValue(runtime.time, doc.lfo),
       bass: spec.bass,
       treble: spec.treble,
+      mid: spec.mid,
+      rms: spec.rms,
       level: spec.level,
       motion: this.trackSig.motion,
       trackX: this.trackSig.x,

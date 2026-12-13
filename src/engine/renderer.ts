@@ -3,7 +3,7 @@
 import { SHADER_DEFS, type ShaderDef } from '../state/shaderDefs';
 import { tr } from '../state/i18n';
 import { useStore } from '../state/store';
-import type { Doc, PipeNode, ShaderKind, ShaderState } from '../state/types';
+import { BLEND_MODES, type Branch, type Doc, type PipeNode, type ShaderKind, type ShaderState } from '../state/types';
 import { compile, freeTarget, hexToRgb, makeTarget, makeTexture, type GL, type Program, type Target } from './gl';
 import type { Balance } from './balance';
 import { Masks, withMask } from './masks';
@@ -43,6 +43,7 @@ export interface FrameInput {
 
 /** Flow 미니 프리뷰 패스의 체인 하나 (renderTaps 입력) */
 export interface TapChain {
+  blend?: Branch['blend'];
   /** 실행할 노드 — 호출자가 필요한 곳까지 잘라서 넘긴다 */
   pipeline: PipeNode[];
   /** 체인 최종 결과 키('output' | 'out:<branchId>'). 필요 없으면 null */
@@ -103,6 +104,8 @@ export class Renderer {
   private cellCount = 0;
   private cellsVersion = -1;
 
+  private pBranch?: Program;
+  private composite: Target | null = null;
   private pCopy!: Program;
   private pPrep!: Program;
   private pPresent!: Program;
@@ -209,6 +212,8 @@ export class Renderer {
   private initGL(): void {
     const gl = this.gl;
     this.fx.clear();
+    this.pBranch = undefined;
+    this.composite = null;
     this.masks = new Masks(gl);
     this.layers = new LayerTextures(gl);
     this.history.clear();
@@ -352,6 +357,8 @@ export class Renderer {
     this.canvas.width = w;
     this.canvas.height = h;
     freeTarget(gl, this.base);
+    freeTarget(gl, this.composite);
+    this.composite = null;
     for (const t of [...this.pp, ...this.half, ...this.quarter]) freeTarget(gl, t);
     this.base = makeTarget(gl, w, h);
     this.pp = [makeTarget(gl, w, h), makeTarget(gl, w, h)];
@@ -684,6 +691,38 @@ export class Renderer {
   }
 
   // ── 프레임 ──────────────────────────────────────────────────────────
+  // A separate target keeps the accumulated main image safe while a branch reuses both ping-pong buffers.
+  private saveComposite(cur: WebGLTexture): void {
+    this.composite ??= makeTarget(this.gl, this.w, this.h);
+    this.begin(this.pCopy, this.composite);
+    this.gl.uniform1i(this.pCopy.u('u_tex'), 0);
+    this.tex(0, cur);
+    this.draw();
+  }
+
+  private blendBranch(cur: WebGLTexture, blend: NonNullable<Branch['blend']>): WebGLTexture {
+    const gl = this.gl;
+    const target = this.dst(cur);
+    const program = this.pBranch ??= compile(gl, S.VS_FULL, S.FS_BRANCH, 'branch');
+    this.begin(program, target);
+    gl.uniform1i(program.u('u_tex'), 0);
+    gl.uniform1i(program.u('u_src'), 1);
+    gl.uniform1f(program.u('u_mode'), BLEND_MODES.indexOf(blend.mode));
+    gl.uniform1f(program.u('u_opacity'), blend.opacity);
+    this.tex(0, this.composite!.tex);
+    this.tex(1, cur);
+    this.draw();
+    return target.tex;
+  }
+
+  private runNode(cur: WebGLTexture, node: PipeNode, f: FrameInput, seen: Set<string>): WebGLTexture {
+    this.curNode = node.id;
+    if (node.type === 'stretch') return this.runStretch(cur, f);
+    if (node.type === 'typo') return this.runTypo(cur, f);
+    if (node.type === 'hud') return this.runHud(cur, f);
+    return this.runShader(cur, node, f, seen);
+  }
+
   render(f: FrameInput): void {
     // 손실된 컨텍스트에 그려 봐야 빈 프레임이다 — 호출자는 contextLost() 로 판단한다
     if (this.contextLost()) return;
@@ -721,13 +760,13 @@ export class Renderer {
 
     let cur = this.base.tex;
     const seen = new Set<string>();
-    for (const node of f.doc.pipeline) {
-      if (!node.enabled) continue;
-      this.curNode = node.id;
-      if (node.type === 'stretch') cur = this.runStretch(cur, f);
-      else if (node.type === 'typo') cur = this.runTypo(cur, f);
-      else if (node.type === 'hud') cur = this.runHud(cur, f);
-      else cur = this.runShader(cur, node, f, seen);
+    for (const node of f.doc.pipeline) if (node.enabled) cur = this.runNode(cur, node, f, seen);
+    for (const branch of f.doc.branches) {
+      if (!branch.blend?.opacity) continue;
+      this.saveComposite(cur);
+      let layer = this.base.tex;
+      for (const node of branch.pipeline) if (node.enabled) layer = this.runNode(layer, node, f, seen);
+      cur = this.blendBranch(layer, branch.blend);
     }
     this.masks.finish();
     this.layers.finish();
@@ -789,7 +828,8 @@ export class Renderer {
     const out = new Map<string, TapRect>();
     if (this.contextLost() || !this.hasSource || !this.base) return out;
     const gl = this.gl;
-    const slots = 1 + list.reduce((a, c) => a + c.pipeline.length, 0);
+    const composite = list.some((ch) => ch.out === 'output' && f.doc.branches.some((b) => b.blend?.opacity));
+    const slots = 1 + Number(composite) + list.reduce((a, c) => a + c.pipeline.length, 0);
     const cols = Math.max(1, Math.min(maxCols, slots));
     const rows = Math.ceil(slots / cols);
     // 아틀라스 크기는 늘리기만 한다(매 틱 재할당 방지)
@@ -818,17 +858,16 @@ export class Renderer {
       for (const node of ch.pipeline) {
         out.set(`before:${node.id}`, rect);
         if (node.enabled) {
-          this.curNode = node.id;
-          if (node.type === 'stretch') cur = this.runStretch(cur, f);
-          else if (node.type === 'typo') cur = this.runTypo(cur, f);
-          else if (node.type === 'hud') cur = this.runHud(cur, f);
-          else cur = this.runShader(cur, node, f, seen);
+          cur = this.runNode(cur, node, f, seen);
           rect = this.copyTile(cur, slot++, cols, f.doc.autoBalance);
         }
         out.set(node.id, rect);
       }
       if (ch.out) out.set(ch.out, rect);
+      if (composite && ch.out === 'output') this.saveComposite(cur);
+      if (composite && ch.blend) this.saveComposite(this.blendBranch(cur, ch.blend));
     }
+    if (composite) out.set('output', this.copyTile(this.composite!.tex, slot++, cols, f.doc.autoBalance));
     this.curNode = null;
     this.masks.finish();
     this.layers.finish();

@@ -54,6 +54,8 @@ class FFT {
 
 export class Spectrum {
   bands = new Float32Array(BANDS);
+  mid = 0;
+  rms = 0;
   bass = 0;
   treble = 0;
   level = 0;
@@ -67,11 +69,14 @@ export class Spectrum {
 
   reset(): void {
     this.bands.fill(0);
-    this.bass = this.treble = this.level = 0;
+    this.bass = this.mid = this.treble = this.level = this.rms = 0;
   }
 
   /** samples: FFT_SIZE 길이의 모노 PCM */
   process(samples: Float32Array, sampleRate: number, r: ReactiveParams, dt: number): void {
+    let energy = 0;
+    for (const v of samples) energy += v * v;
+    this.rms = Math.min(1, Math.sqrt(energy / samples.length));
     this.fft.forward(samples, this.window);
     const { re, im } = this.fft;
     const binHz = sampleRate / FFT_SIZE;
@@ -125,6 +130,7 @@ export class Spectrum {
       this.raw[b] = Math.min(1, bass * lowShape * 0.95 + treble * highShape * 0.85 + mid) * (r.bandGains[b] ?? 1) * r.gain;
     }
     this.smooth(dt, true);
+    this.rms = Math.min(1, Math.sqrt(this.bands.reduce((sum, v) => sum + v * v, 0) / BANDS));
   }
 
   private smooth(dt: number, snappy = false): void {
@@ -142,6 +148,7 @@ export class Spectrum {
       if (b >= 16) hi += this.bands[b];
     }
     this.bass = Math.min(1, lo / 6);
+    this.mid = Math.max(0, Math.min(1, (all - lo - hi) / 10));
     this.treble = Math.min(1, hi / 8);
     this.level = Math.min(1, all / BANDS);
   }

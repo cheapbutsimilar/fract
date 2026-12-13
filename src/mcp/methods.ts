@@ -1,38 +1,27 @@
-// 브리지 메서드 구현 — 전부 기존 스토어 액션과 엔진 API 를 부른다(새 상태 저장 없음).
-// DOM 클릭·eval·임의 스크립트 경로는 없다. 서버는 화이트리스트된 메서드만 요청할 수 있다.
+// The paired tab owns the document. Validate every RPC again, including requests sent outside the SDK.
+import { z } from 'zod';
+import { capabilities, engines, inputs, type Args } from '../../packages/fract-mcp/src/schemas';
 import { engine } from '../engine/engine';
-import { modTargets } from '../engine/mods';
-import { MASK, MASK_LABELS, MASK_PARAMS, maskControls } from '../fx/params';
-import { runtime } from '../state/runtime';
-import { graph } from '../state/lookFile';
+import { MASK, MASK_LABELS, maskControls } from '../fx/params';
+import * as G from '../state/graph';
+import { documentSchema } from '../state/lookFile';
 import { LOOKS } from '../state/looks';
-import { SAMPLES } from '../state/presets';
+import { putMarker } from '../state/markers';
+import { buildLook, SAMPLES } from '../state/presets';
+import { runtime } from '../state/runtime';
 import { SHADER_DEFS, SHADER_ORDER } from '../state/shaderDefs';
 import { useStore } from '../state/store';
-import type { ModSource, NodeType, PipeNode, ShaderKind } from '../state/types';
-import * as G from '../state/graph';
+import { DEFAULT_LFO, type Doc, type PipeNode, type ShaderKind } from '../state/types';
 import { APP_VERSION } from '../version';
+import { catalog } from './catalog';
+import { bind, buildRecipe, editShader, invalid, locate, patchMask, patchShader, RpcError } from './edits';
+import { compareLooks, findLook, renderStill, saveLook } from './render';
 
-export class RpcError extends Error {
-  constructor(public code: string, message: string) {
-    super(message);
-  }
-}
+export { RpcError, capabilities as BRIDGE_CAPABILITIES };
 
-type Params = Record<string, unknown>;
-
-const str = (p: Params, k: string): string => {
-  const v = p[k];
-  if (typeof v !== 'string' || !v) throw new RpcError('BAD_PARAMS', `'${k}' 문자열이 필요합니다`);
-  return v;
-};
-const numArgs = (p: Params, k: string, def?: number): number => {
-  const v = p[k];
-  if (v === undefined && def !== undefined) return def;
-  if (typeof v !== 'number' || !Number.isFinite(v)) throw new RpcError('BAD_PARAMS', `'${k}' 숫자가 필요합니다`);
-  return v;
-};
-const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const state = useStore.getState;
+const current = () => state().doc;
+const image = () => state().source?.kind === 'image';
 
 function stateVersion(): number {
   const d = useStore.getState().doc;
@@ -66,10 +55,10 @@ function sourceSummary() {
 }
 
 /** fract_get_state — 기본은 compact. verbose 면 파라미터까지 포함한다 */
-function getState(p: Params): unknown {
+function getState(p: Args<'state.get'>): unknown {
   const st = useStore.getState();
   const d = st.doc;
-  const nodeId = typeof p.nodeId === 'string' ? p.nodeId : undefined;
+  const { nodeId } = p;
   const verbose = p.verbose === true;
   const find = (id: string) => G.locate(d, id)?.node ?? null;
   const detail = (n: PipeNode) => {
@@ -78,7 +67,7 @@ function getState(p: Params): unknown {
     if (n.type === 'shader' && n.shader) {
       return { ...base, params: n.shader.p, colors: n.shader.c };
     }
-    return base;
+    return n.type === 'shader' ? base : { ...base, params: d[n.type] };
   };
   const out: Record<string, unknown> = {
     ok: true,
@@ -86,8 +75,12 @@ function getState(p: Params): unknown {
     protocol: 1,
     docVersion: stateVersion(),
     source: sourceSummary(),
+    audio: st.audio,
+    stillSeconds: st.stillSeconds,
+    markers: markerList().markers,
     ui: {
       view: st.view,
+      flowPreviewMode: st.flowPreviewMode,
       tab: st.tab,
       lookId: st.lookId,
       shaderSel: st.shaderSel,
@@ -97,24 +90,24 @@ function getState(p: Params): unknown {
     runtime: { time: round(runtime.time, 3), duration: round(runtime.duration, 3), fps: Math.round(runtime.fps) },
     chains: [
       { id: 'main', nodes: d.pipeline.map(detail) },
-      ...d.branches.map((b) => ({ id: b.id, name: b.name, nodes: b.pipeline.map(detail) })),
+      ...d.branches.map((b) => ({ id: b.id, name: b.name, blend: b.blend ?? null, nodes: b.pipeline.map(detail) })),
     ],
     loose: d.loose.map(detail),
     mods: d.mods.slice(0, 32).map((m) => ({ id: m.id, src: m.src, node: m.node, key: m.key, amount: round(m.amount) })),
-    lfo: d.lfo ? { wave: d.lfo.wave, speed: d.lfo.speed, phase: d.lfo.phase } : null,
+    lfo: d.lfo ?? DEFAULT_LFO,
     pen: { strokes: d.pen.strokes.length, width: d.pen.width },
   };
   if (nodeId) {
     const n = find(nodeId);
     if (!n) throw new RpcError('NODE_NOT_FOUND', `노드 ${nodeId} 를 찾을 수 없습니다. fract_get_state 로 다시 확인하세요.`);
-    out.node = { ...nodeSummary(n), params: n.type === 'shader' ? n.shader?.p : undefined };
+    out.node = { ...detail(n), params: n.type === 'shader' ? n.shader?.p : d[n.type] };
   }
   return out;
 }
 
-function listLooks(p: Params): unknown {
-  const q = typeof p.query === 'string' ? p.query.toLowerCase() : '';
-  const cat = typeof p.cat === 'string' ? p.cat : '';
+function listLooks(p: Args<'looks.list'>): unknown {
+  const q = p.query?.toLowerCase() ?? '';
+  const { cat } = p;
   const looks = LOOKS.filter(
     (l) => (!cat || l.cat === cat) && (!q || `${l.id} ${l.name} ${l.tags.join(' ')}`.toLowerCase().includes(q)),
   ).map((l) => ({
@@ -128,217 +121,320 @@ function listLooks(p: Params): unknown {
   return { ok: true, total: looks.length, looks };
 }
 
-async function loadSample(p: Params): Promise<unknown> {
+async function loadSample(p: Args<'source.loadSample'>): Promise<unknown> {
   const st = useStore.getState();
   let file = typeof p.file === 'string' ? p.file : '';
   if (!file && typeof p.index === 'number') file = SAMPLES[p.index]?.file ?? '';
   const sample = SAMPLES.find((s) => s.file === file || s.file.replace(/\.[^.]+$/, '') === file);
   if (!sample) throw new RpcError('SAMPLE_NOT_FOUND', `샘플을 찾을 수 없습니다: ${file || p.index}`);
-  if (typeof p.lookId === 'string' && !LOOKS.some((l) => l.id === p.lookId)) {
-    throw new RpcError('LOOK_NOT_FOUND', `룩 ${p.lookId} 가 없습니다.`);
-  }
+  if (p.lookId) findLook(p.lookId);
   const loaded = await engine.loadUrl(`./samples/${sample.file}`, sample.file, { muted: sample.kind === 'video' });
   if (!loaded) throw new RpcError('CANCELLED', '다른 소스가 선택되었습니다');
-  if (typeof p.lookId === 'string') st.applyLook(p.lookId);
+  if (p.lookId) st.applyLook(p.lookId);
   return { ok: true, source: sourceSummary(), lookId: useStore.getState().lookId };
 }
 
-function applyLook(p: Params): unknown {
-  const id = str(p, 'lookId');
+function applyLook({ lookId: id }: Args<'look.apply'>): unknown {
   const st = useStore.getState();
-  if (!LOOKS.some((l) => l.id === id)) {
-    throw new RpcError('LOOK_NOT_FOUND', `룩 ${id} 가 없습니다. fract_list_looks 로 목록을 확인하세요.`);
-  }
+  findLook(id);
   st.applyLook(id);
   const d = useStore.getState().doc;
   return { ok: true, lookId: id, nodeCount: d.pipeline.length, docVersion: stateVersion() };
 }
 
-function addNode(p: Params): unknown {
-  const type = str(p, 'type') as NodeType;
-  if (!['stretch', 'typo', 'hud', 'shader'].includes(type)) {
-    throw new RpcError('BAD_PARAMS', `type 은 stretch | typo | hud | shader 입니다`);
-  }
-  let kind: ShaderKind | undefined;
-  if (type === 'shader') {
-    kind = typeof p.kind === 'string' ? (p.kind as ShaderKind) : 'rim';
-    if (!SHADER_ORDER.includes(kind)) {
-      throw new RpcError('BAD_PARAMS', `알 수 없는 이펙트 kind: ${String(kind)} (SHADER_ORDER ${SHADER_ORDER.length}종)`);
-    }
-  }
-  const st = useStore.getState();
-  const chain = typeof p.chain === 'string' ? p.chain : G.MAIN;
-  const target = G.chains(st.doc).find((c) => c.id === chain);
-  if (!target) throw new RpcError('BAD_PARAMS', `체인 ${chain} 을 찾을 수 없습니다`);
-  const after = typeof p.after === 'string' ? p.after : target.pipeline.at(-1)?.id ?? G.SOURCE_ID;
-  if (after !== G.SOURCE_ID && !target.pipeline.some((n) => n.id === after)) {
-    throw new RpcError('NODE_NOT_FOUND', `체인 ${chain} 에 노드 ${after} 가 없습니다`);
-  }
-  const pos = p.pos && typeof p.pos === 'object' ? { x: numArgs(p.pos as Params, 'x'), y: numArgs(p.pos as Params, 'y') } : undefined;
+function commit(doc: Doc, opts?: { resetLook?: boolean; stillSeconds?: number }) {
+  state().mutate(() => doc, { fresh: true, ...opts });
+}
+
+function addNode({ type, kind, chain = G.MAIN, after, pos, enabled = true }: Args<'flow.addNode'>) {
+  const doc = current();
+  const target = G.chains(doc).find((c) => c.id === chain);
+  if (!target) invalid('Unknown chain: ' + chain);
+  after ??= target.pipeline.at(-1)?.id ?? G.SOURCE_ID;
+  if (after !== G.SOURCE_ID && !target.pipeline.some((n) => n.id === after)) invalid('Unknown predecessor: ' + after);
   const existing = type !== 'shader' && target.pipeline.find((n) => n.type === type);
-  if (existing) {
-    st.setNode(existing.id, { enabled: p.enabled !== false });
-    return { ok: true, nodeId: existing.id, chain, reused: true };
-  }
-  const id = st.flowAdd({ type, kind }, { at: { chain, after }, pos });
-  if (p.enabled === false) st.setNode(id, { enabled: false });
-  return { ok: true, nodeId: id, chain: G.locate(useStore.getState().doc, id)?.chain ?? chain, kind: kind ?? null };
+  const added = existing ? { id: existing.id, doc } : G.addNode(doc, { type, kind }, { at: { chain, after }, pos });
+  commit(G.updateNode(added.doc, added.id, (n) => ({ ...n, enabled })));
+  return { ok: true, nodeId: added.id, chain, reused: !!existing, kind: kind ?? null };
 }
 
-function setParam(p: Params): unknown {
-  const nodeId = str(p, 'nodeId');
-  const key = str(p, 'key');
-  const st = useStore.getState();
-  const node = G.locate(st.doc, nodeId)?.node;
-  if (!node) throw new RpcError('NODE_NOT_FOUND', `노드 ${nodeId} 를 찾을 수 없습니다`);
-  const raw = p.value;
-  const value = typeof raw === 'boolean' ? (raw ? 1 : 0) : raw;
+function toggleNode({ nodeId, enabled }: Args<'flow.toggleNode'>) {
+  const doc = current();
+  const { node } = locate(doc, nodeId);
+  const next = enabled ?? !node.enabled;
+  commit(G.updateNode(doc, nodeId, (n) => ({ ...n, enabled: next })));
+  return { ok: true, nodeId, enabled: next };
+}
 
+function setParam({ nodeId, key, value }: Args<'shader.setParam'>) {
+  const doc = current();
+  const { node } = locate(doc, nodeId);
   if (key === 'enabled') {
-    if (value !== 0 && value !== 1) throw new RpcError('BAD_PARAMS', 'enabled 값은 true 또는 false 입니다');
-    st.setNode(nodeId, { enabled: !!value });
-    return { ok: true, nodeId, key, value: !!value };
-  }
-
-  if (node.type !== 'shader') {
+    if (typeof value !== 'boolean' && value !== 0 && value !== 1) invalid('Expected a boolean');
+    toggleNode({ nodeId, enabled: !!value });
+    value = !!value;
+  } else if (node.type !== 'shader') {
     const type = node.type;
-    const bag = st.doc[type];
-    if (!Object.hasOwn(bag, key) || Array.isArray(Reflect.get(bag, key))) {
-      throw new RpcError('BAD_PARAMS', `${type} 에 '${key}' 파라미터가 없습니다`);
-    }
-    const checked = graph.shape[type].safeParse({ ...bag, [key]: raw });
-    if (!checked.success) throw new RpcError('BAD_PARAMS', `${type}의 '${key}' 값이 잘못되었습니다`);
-    st.mutate((d) => ({ ...d, [type]: checked.data }), { fresh: true });
-    return { ok: true, nodeId, key, value: raw };
+    if (!Object.hasOwn(engines[type].shape, key)) invalid('Unknown parameter: ' + key);
+    const patch = engines[type].partial().safeParse({ [key]: value });
+    if (!patch.success) invalid('Invalid value for ' + key);
+    commit({ ...doc, [type]: { ...doc[type], ...patch.data } });
+  } else if (key === 'kind') {
+    if (!SHADER_ORDER.includes(value as ShaderKind)) invalid('Unknown shader kind');
+    state().setShaderKind(nodeId, value as ShaderKind);
+  } else {
+    const next = editShader(doc, nodeId, (s) => patchShader(s, { [key]: value }, true));
+    const shader = locate(next, nodeId).node.shader!;
+    value = key === 'mix' ? shader.mix : shader.p[key] ?? shader.c[key];
+    commit(next);
   }
-
-  if (!node.shader) throw new RpcError('BAD_PARAMS', `${nodeId} 는 셰이더 노드가 아닙니다`);
-  const kind = node.shader.kind;
-  const def = SHADER_DEFS[kind];
-  if (key === 'kind') {
-    const next = String(value) as ShaderKind;
-    if (!SHADER_ORDER.includes(next)) throw new RpcError('BAD_PARAMS', `알 수 없는 이펙트 kind: ${next}`);
-    st.setShaderKind(nodeId, next);
-    return { ok: true, nodeId, key, value: next };
-  }
-  const numeric = () => {
-    if (typeof value !== 'number' || !Number.isFinite(value)) throw new RpcError('BAD_PARAMS', `'${key}' 숫자가 필요합니다`);
-    return value;
-  };
-  if (key === 'mix') {
-    const v = clamp(numeric(), 0, 1);
-    st.setShaderMix(nodeId, v);
-    return { ok: true, nodeId, key, value: v };
-  }
-  const color = def.colors.find((c) => c.key === key);
-  if (color) {
-    const v = String(value);
-    if (!/^#[0-9a-f]{6}$/i.test(v)) throw new RpcError('BAD_PARAMS', `색상은 #rrggbb 형식입니다: ${v}`);
-    st.setShaderColor(nodeId, key, v.toLowerCase());
-    return { ok: true, nodeId, key, value: v.toLowerCase() };
-  }
-  const pdef = def.params.find((d) => d.key === key) ?? Object.values(MASK_PARAMS).find((d) => d.key === key);
-  if (!pdef) throw new RpcError('BAD_PARAMS', `${kind} 에 '${key}' 파라미터가 없습니다`);
-  let v = clamp(numeric(), pdef.min, pdef.max);
-  if (pdef.options || pdef.toggle) v = Math.round(v);
-  st.setShaderParam(nodeId, key, v);
-  return { ok: true, nodeId, key, value: v };
+  return { ok: true, nodeId, key, value };
 }
 
-const MASK_BY_NAME: Record<string, number> = {
-  off: MASK.off,
-  luma: MASK.luma,
-  color: MASK.color,
-  track: MASK.track,
-  shape: MASK.shape,
-  subject: MASK.subject,
-};
+function layer(type: typeof G.CORE_TYPES[number], { params, enabled }: Args<'hud.set'> | Args<'stretch.set'> | Args<'typo.set'>) {
+  let doc = current();
+  if (params) doc = { ...doc, [type]: { ...doc[type], ...params } };
+  if (enabled !== undefined) doc = G.updateNode(doc, type, (n) => ({ ...n, enabled }));
+  commit(doc);
+  return { ok: true, nodeId: type, enabled: locate(doc, type).node.enabled, params: doc[type] };
+}
 
-function setMask(p: Params): unknown {
-  const nodeId = str(p, 'nodeId');
-  const st = useStore.getState();
-  const node = G.locate(st.doc, nodeId)?.node;
-  if (!node?.shader) throw new RpcError('NODE_NOT_FOUND', `셰이더 노드 ${nodeId} 를 찾을 수 없습니다`);
-  const modeName = typeof p.mode === 'string' ? p.mode.toLowerCase() : '';
-  const mode = MASK_BY_NAME[modeName];
-  if (!Object.hasOwn(MASK_BY_NAME, modeName)) throw new RpcError('BAD_PARAMS', `mode 는 off | luma | color | track | shape | subject 입니다`);
-  if (mode === MASK.subject && useStore.getState().source?.kind !== 'image') {
-    throw new RpcError('BAD_PARAMS', 'AI Subject 마스크는 정지 이미지에서만 쓸 수 있습니다');
-  }
-  const params: Record<string, number> = { ...node.shader.p, fxMask: mode };
-  if (p.params && typeof p.params === 'object') {
-    for (const [k, v] of Object.entries(p.params)) {
-      const def = Object.values(MASK_PARAMS).find((d) => d.key === k);
-      if (!def || !Number.isFinite(v)) throw new RpcError('BAD_PARAMS', `잘못된 마스크 파라미터: ${k}`);
-      params[k] = clamp(def.options || def.toggle ? Math.round(v) : v, def.min, def.max);
-    }
-  }
-  if (typeof p.invert === 'boolean') params.fxInvert = +p.invert;
-  if (p.feather !== undefined) params.fxFeather = clamp(numArgs(p, 'feather'), 0, 1);
-  let brush = node.shader.brush;
-  if (p.brush !== undefined) {
-    if (mode !== MASK.shape) throw new RpcError('BAD_PARAMS', 'brush 경로는 mode:"shape" 일 때만 씁니다');
-    if (!Array.isArray(p.brush) || !p.brush.every((path) =>
-      Array.isArray(path) && path.length >= 2 && path.length <= 4096 && path.length % 2 === 0 &&
-      path.every((v) => Number.isFinite(v) && v >= 0 && v <= 1))) {
-      throw new RpcError('BAD_PARAMS', 'brush 경로는 0~1 범위의 x, y 좌표 쌍이어야 합니다');
-    }
-    brush = p.brush;
-    params.fxShape = 2;
-  }
-  // 검증이 끝난 뒤 한 번만 반영해 잘못된 요청은 문서를 바꾸지 않고 Undo도 한 단계로 끝낸다.
-  const shader = { ...node.shader, p: params, brush };
-  st.mutate((d) => G.updateNode(d, nodeId, (n) => ({ ...n, shader })), { fresh: true });
+function mask({ nodeId, ...patch }: Args<'mask.set'> | Args<'mask.setParams'> | Args<'mask.invert'>) {
+  const next = editShader(current(), nodeId, (s) => patchMask(s, patch, image()));
+  const { p, brush } = locate(next, nodeId).node.shader!;
+  commit(next);
   return {
-    ok: true,
-    nodeId,
-    mask: MASK_LABELS[mode],
-    params,
-    brushStrokes: brush?.length ?? 0,
-    controls: maskControls(params).map((d) => d.key),
+    ok: true, nodeId, params: p, mask: MASK_LABELS[p.fxMask ?? MASK.off], brushStrokes: brush?.length ?? 0,
+    controls: maskControls(p).map((d) => d.key),
   };
 }
 
-const SIGNAL_SOURCES: ModSource[] = ['lfo', 'bass', 'treble', 'level', 'motion', 'trackX', 'trackY'];
+function addMod(p: Args<'mod.add'>) {
+  const { doc, ...result } = bind(current(), p);
+  commit(doc);
+  return { ok: true, ...result };
+}
 
-function connectSignal(p: Params): unknown {
-  const source = str(p, 'source') as ModSource;
-  if (!SIGNAL_SOURCES.includes(source)) throw new RpcError('BAD_PARAMS', `source 는 ${SIGNAL_SOURCES.join(' | ')} 입니다`);
-  const nodeId = str(p, 'nodeId');
-  const key = str(p, 'key');
-  const amount = clamp(numArgs(p, 'amount', 0.5), -1, 1);
-  const st = useStore.getState();
-  const node = G.locate(st.doc, nodeId)?.node;
-  if (!node) throw new RpcError('NODE_NOT_FOUND', `노드 ${nodeId} 를 찾을 수 없습니다`);
-  const target = modTargets(node).find((t) => t.key === key);
-  if (!target) {
-    throw new RpcError('BAD_PARAMS', `${key} 는 이 노드의 신호 대상이 아닙니다: ${modTargets(node).map((t) => t.key).join(', ')}`);
+async function seek({ seconds }: Args<'timeline.seek'>) {
+  engine.seek(seconds);
+  const time = runtime.time;
+  const video = engine.video;
+  // Wait for the decoded video frame before acknowledging a seek followed by render_still.
+  if (video?.seeking) {
+    await new Promise<void>((resolve, reject) => {
+      const stop = new AbortController();
+      const timer = window.setTimeout(() => finish(false), 8000);
+      const finish = (ready: boolean) => {
+        window.clearTimeout(timer);
+        stop.abort();
+        if (ready && engine.video === video) resolve();
+        else reject(new RpcError('SEEK_FAILED', 'Video frame unavailable'));
+      };
+      video.addEventListener('seeked', () => finish(true), { signal: stop.signal });
+      video.addEventListener('error', () => finish(false), { signal: stop.signal });
+    });
   }
-  const id = st.modAdd(source, nodeId, key, amount);
-  return { ok: true, modId: id, target: { nodeId, key, min: target.min, max: target.max } };
+  return { ok: true, seconds: time };
 }
 
-function autoArrange(): unknown {
-  const st = useStore.getState();
-  const before = Object.keys(st.doc.layout).length;
-  st.mutate((d) => ({ ...d, layout: {} }), { fresh: true });
-  return { ok: true, cleared: before, note: '캔버스 줌·패닝과 카메라(Fit)는 건드리지 않습니다' };
+function markerList() {
+  const doc = current();
+  return { ok: true, enabled: doc.markersEnabled, markers: doc.markers.map(({ at, name }) => ({ at, name })) };
 }
 
-export const METHODS: Record<string, (params: Params) => unknown | Promise<unknown>> = {
+const file = z.strictObject({
+  format: z.literal('fract-document'), version: z.literal(1), doc: documentSchema, seconds: z.number().min(0.5).max(180),
+});
+
+function importDocument({ json }: Args<'document.import'>) {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    invalid('Expected valid JSON');
+  }
+  const result = file.safeParse(raw);
+  if (!result.success) invalid(result.error.message.slice(0, 500));
+  const { doc, seconds } = result.data;
+  for (const d of [doc, ...doc.markers.map((m) => m.look)]) {
+    for (const kind of G.CORE_TYPES) {
+      const layer = engines[kind].safeParse(d[kind]);
+      if (!layer.success) invalid(kind + ': ' + layer.error.message.slice(0, 400));
+    }
+    for (const path of d.pen.strokes) {
+      if (path.length % 2 || path.some((v) => v < 0 || v > 1)) invalid('Invalid pen path');
+    }
+    for (const n of G.allNodes(d)) {
+      if (!n.shader) continue;
+      const { kind, p, c, brush } = n.shader;
+      if (brush?.some((path) => path.length % 2)) invalid('Invalid brush path');
+      const { fxMask, ...sliders } = p;
+      if (fxMask !== undefined && !Object.hasOwn(MASK_LABELS, fxMask)) invalid('Invalid mask mode');
+      if (Object.keys(c).some((key) => !SHADER_DEFS[kind].colors.some((field) => field.key === key))) {
+        invalid('Unknown color in ' + kind);
+      }
+      patchShader(n.shader, sliders);
+    }
+    for (const mod of d.mods) locate(d, mod.node);
+  }
+  commit(doc, { resetLook: true, stillSeconds: seconds });
+  return { ok: true, docVersion: stateVersion() };
+}
+
+type Method = keyof typeof inputs;
+const handlers: { [K in Method]: (p: Args<K>) => unknown } = {
   'state.get': getState,
   'looks.list': listLooks,
   'source.loadSample': loadSample,
   'look.apply': applyLook,
   'flow.addNode': addNode,
+  'flow.removeNode': ({ nodeId }) => {
+    const { node } = locate(current(), nodeId);
+    state().flowDelete(nodeId);
+    return { ok: true, nodeId, disabled: G.isCoreSingleton(node) };
+  },
+  'flow.reorderNode': ({ nodeId, index }) => {
+    const doc = current();
+    const loc = locate(doc, nodeId);
+    const chain = loc.chain === G.LOOSE ? doc.loose : G.chains(doc).find((c) => c.id === loc.chain)!.pipeline;
+    if (index >= chain.length) invalid('Index outside chain');
+    if (loc.index !== index) {
+      const list = chain.slice();
+      list.splice(loc.index, 1);
+      list.splice(index, 0, loc.node);
+      commit(G.withChain(doc, loc.chain, list));
+    }
+    return { ok: true, nodeId, index, chain: loc.chain };
+  },
+  'flow.toggleNode': toggleNode,
+  'flow.duplicateNode': ({ nodeId }) => {
+    locate(current(), nodeId);
+    return { ok: true, nodeId: state().flowDuplicate(nodeId) };
+  },
+  'flow.setNodeMix': ({ nodeId, mix }) => {
+    commit(editShader(current(), nodeId, (shader) => ({ ...shader, mix })));
+    return { ok: true, nodeId, mix };
+  },
+  'flow.setBranchBlend': ({ branchId, mode, opacity }) => {
+    const doc = current();
+    if (!doc.branches.some((b) => b.id === branchId)) invalid('Unknown branch: ' + branchId);
+    const blend = { mode, opacity };
+    commit({ ...doc, branches: doc.branches.map((b) => b.id === branchId ? { ...b, blend } : b) });
+    return { ok: true, branchId, blend };
+  },
+  'flow.autoArrange': () => {
+    const doc = current();
+    const cleared = Object.keys(doc.layout).length;
+    if (cleared) commit({ ...doc, layout: {} });
+    return { ok: true, cleared };
+  },
+  'flow.setPreviewMode': ({ mode }) => {
+    state().ui({ flowPreviewMode: mode });
+    return { ok: true, mode };
+  },
+  'shader.catalog': catalog,
   'shader.setParam': setParam,
-  'mask.set': setMask,
-  'signal.connect': connectSignal,
-  'flow.autoArrange': autoArrange,
-  'ping': () => ({ ok: true, app: APP_VERSION, protocol: 1 }),
+  'shader.setParams': ({ nodeId, params }) => {
+    commit(editShader(current(), nodeId, (shader) => patchShader(shader, params)));
+    return { ok: true, nodeId, params };
+  },
+  'stretch.set': (p) => layer('stretch', p),
+  'hud.set': (p) => layer('hud', p),
+  'typo.set': (p) => layer('typo', p),
+  'signal.connect': addMod,
+  'lfo.set': (p) => {
+    const doc = current();
+    const lfo = { ...DEFAULT_LFO, ...doc.lfo, ...p };
+    if (Object.keys(p).length) commit({ ...doc, lfo });
+    return { ok: true, lfo };
+  },
+  'mod.list': () => ({
+    ok: true, modulators: current().mods.map(({ id, node, src, key, amount }) => ({ modId: id, source: src, nodeId: node, key, amount })),
+  }),
+  'mod.add': addMod,
+  'mod.remove': ({ modId }) => {
+    if (!current().mods.some((m) => m.id === modId)) invalid('Unknown modulator: ' + modId);
+    state().modRemove(modId);
+    return { ok: true, modId };
+  },
+  'timeline.seek': seek,
+  'timeline.playPause': ({ playing = !state().playing }) => {
+    state().ui({ playing });
+    return { ok: true, playing };
+  },
+  'timeline.setStillDuration': ({ seconds }) => {
+    const duration = seconds === 'match_audio' ? state().audio?.duration : seconds;
+    if (duration === undefined) invalid('No audio loaded');
+    if (duration < 0.5 || duration > 180) invalid('Still duration must be 0.5–180 seconds');
+    commit(current(), { stillSeconds: duration });
+    return { ok: true, seconds: duration };
+  },
+  'marker.list': markerList,
+  'marker.add': ({ name, at = runtime.time, lookId }) => {
+    const doc = current();
+    if (at > runtime.duration) invalid('Marker outside timeline');
+    commit(putMarker(doc, at, name, lookId ? buildLook(findLook(lookId), doc) : doc));
+    return markerList();
+  },
+  'marker.remove': ({ at }) => {
+    const doc = current();
+    const markers = doc.markers.filter((m) => m.at !== at);
+    if (markers.length === doc.markers.length) invalid('Unknown marker time');
+    commit({ ...doc, markers });
+    return markerList();
+  },
+  'mask.set': mask,
+  'mask.setParams': mask,
+  'mask.invert': ({ nodeId, invert }) => mask({ nodeId, invert: invert ?? !locate(current(), nodeId).node.shader?.p.fxInvert }),
+  'pen.addStroke': ({ points, width }) => {
+    const doc = current();
+    const pen = { width: width ?? doc.pen.width, strokes: [...doc.pen.strokes, points] };
+    commit({ ...doc, pen });
+    return { ok: true, strokes: pen.strokes.length, width: pen.width };
+  },
+  'pen.clear': () => {
+    if (current().pen.strokes.length) state().clearStrokes();
+    return { ok: true, strokes: 0 };
+  },
+  'render.still': renderStill,
+  'render.lookComparison': compareLooks,
+  'look.applyRecipe': (recipe) => {
+    const { doc, nodeIds } = buildRecipe(current(), recipe, image());
+    commit(doc, { resetLook: true });
+    return { ok: true, nodeIds, nodes: doc.pipeline.map(nodeSummary), docVersion: stateVersion() };
+  },
+  'look.save': saveLook,
+  'document.export': () => {
+    const json = JSON.stringify({ format: 'fract-document', version: 1, doc: current(), seconds: state().stillSeconds });
+    if (json.length > 6_000_000 || new Blob([JSON.stringify({ json })]).size > 8 * 1024 * 1024 - 1024) {
+      throw new RpcError('DOCUMENT_TOO_LARGE', 'Document exceeds the bridge message limit');
+    }
+    return { ok: true, json };
+  },
+  'document.import': importDocument,
+  'history.undo': () => {
+    const changed = state().past.length > 0;
+    state().undo();
+    return { ok: true, changed };
+  },
+  'history.redo': () => {
+    const changed = state().future.length > 0;
+    state().redo();
+    return { ok: true, changed };
+  },
 };
 
-/** 브리지가 문서로 보내는 compact 스냅샷(콘솔 인스펙터·fract_get_state 공용) */
-export const reflectState = (): unknown => getState({});
+export const METHODS: Record<string, (params: unknown) => unknown> = {
+  ping: () => ({ ok: true, app: APP_VERSION, protocol: 1 }),
+};
+for (const method of Object.keys(handlers) as Method[]) {
+  METHODS[method] = (params) => {
+    const result = inputs[method].safeParse(params);
+    if (!result.success) invalid(result.error.message.slice(0, 500));
+    // Both entries are indexed by the same allowlisted key.
+    const run = handlers[method] as (p: Args<Method>) => unknown;
+    return run(result.data);
+  };
+}
 
-export const BRIDGE_CAPABILITIES = ['state', 'looks', 'flow', 'mask', 'signal', 'sample'];
+export const reflectState = (): unknown => getState({});

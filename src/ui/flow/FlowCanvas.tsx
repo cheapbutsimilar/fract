@@ -28,7 +28,7 @@ import { canvasMenu, nodeMenu, paramMenu, type MenuEnv } from './menus';
 import { Minimap } from './Minimap';
 import { addNodeAt, autoArrange, chainOf, connectImage, newBranchAt, type AddTarget } from './ops';
 import { QuickAdd } from './QuickAdd';
-import { DEFAULT_PREVIEW_MODE, PREVIEW_MODES, Toolbar } from './Toolbar';
+import { PREVIEW_MODES, Toolbar } from './Toolbar';
 import { Wires } from './Wires';
 
 interface MenuState {
@@ -56,9 +56,12 @@ let menuSeq = 0;
 export function FlowCanvas() {
   const [ctl] = useState(() => new FlowController());
   const doc = useStore((s) => s.doc);
-  const [modeIndex, setModeIndex] = useState(() => PREVIEW_MODES.indexOf(DEFAULT_PREVIEW_MODE));
-  const mode = PREVIEW_MODES[modeIndex];
-  const cycle = useCallback(() => setModeIndex((i) => (i + 1) % PREVIEW_MODES.length), []);
+  const preview = useStore((s) => s.flowPreviewMode);
+  const mode = PREVIEW_MODES[preview === 'graph' ? 0 : preview === 'split' ? 1 : 2];
+  const cycle = useCallback(() => {
+    const s = useStore.getState();
+    s.ui({ flowPreviewMode: s.flowPreviewMode === 'graph' ? 'split' : s.flowPreviewMode === 'split' ? 'backdrop' : 'graph' });
+  }, []);
   const [opacity, setOpacity] = useState(0.4);
   const output = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -646,7 +649,7 @@ export function FlowCanvas() {
       case 'audio':
         return <AudioCard key={v.id} x={p.x} y={p.y} selected={sel} />;
       case 'output':
-        return <OutputCard docked={modeIndex !== 0} key={v.id} x={p.x} y={p.y} selected={sel} />;
+        return <OutputCard docked={preview !== 'graph'} key={v.id} x={p.x} y={p.y} selected={sel} />;
       case 'branchOut':
         return <BranchOutCard key={v.id} branch={v.branch!} x={p.x} y={p.y} selected={sel} color={chainColor(v.row)} />;
       default: {

@@ -82,16 +82,11 @@ npm run dev        # http://localhost:5183
 
 ## MCP (AI 에이전트 연동)
 
-상단 **MCP** 탭은 로컬 [`fract-mcp`](packages/fract-mcp) 브릿지에 붙어, 연결 상태·페어링 토큰·실시간 도구 호출 로그·현재 문서 상태 JSON 을 보여 줍니다.
+상단 **MCP** 탭에서 Claude Code, Codex, Claude Desktop을 선택하면 명령어 또는 설정 JSON을 복사합니다. Cursor, Windsurf 등은 **Other**에서 설정 예시를 확인하세요. 클라이언트가 출력한 페어링 URL을 열거나 Endpoint에 붙여 넣고 **Connect**를 누르면 이 탭에 연결됩니다.
 
-```bash
-npx fract-mcp     # ws://127.0.0.1:7317/bridge + stdio MCP, 페어링 URL 출력
-claude mcp add fract -- npx -y fract-mcp
-```
-
-- 브리지는 **옵트인**입니다. MCP 에서 Connect 를 누르기 전에는 소켓·타이머가 전혀 없고, 브릿지 코드는 동적 import 되는 별도 청크입니다.
-- 토큰은 URL fragment(`#mcp=…&t=…`)로만 전달되고 앱이 즉시 주소창에서 지웁니다.
-- 1단계 도구 9종: `fract_get_state` · `fract_list_looks` · `fract_load_sample` · `fract_apply_look` · `fract_add_node` · `fract_set_param` · `fract_set_mask` · `fract_connect_signal` · `fract_auto_arrange`.
+- [fract-mcp](packages/fract-mcp)는 로컬 WebSocket(`127.0.0.1:7317`)과 stdio를 사용합니다. 브라우저는 Connect를 누를 때만 브리지 코드를 불러옵니다. 페어링 토큰은 URL fragment(`#mcp=…&t=…`)로 전달되며 앱이 즉시 주소창에서 지웁니다.
+- 도구 44개로 그래프, 셰이더, 마스크, 오디오 신호, 룩 마커, 문서 기록을 편집합니다. `fract_render_look_comparison`으로 최대 네 가지 룩을 비교하고 `fract_apply_look_recipe`로 선택한 구성을 한 번에 적용할 수 있습니다.
+- [설정 방법과 레시피 예시](packages/fract-mcp/README.md)에서 전체 도구와 리소스, 프롬프트를 확인하세요.
 
 ## 브라우저 지원
 

@@ -147,7 +147,10 @@ export interface PenState {
 }
 
 /** Flow 2.0: 같은 소스에서 갈라지는 비교용 병렬 체인 */
+export const BLEND_MODES = ['normal', 'multiply', 'screen', 'overlay', 'soft-light', 'difference', 'add', 'subtract', 'hue', 'color'] as const;
 export interface Branch {
+  /** Unset preserves comparison-only branches in existing projects. */
+  blend?: { mode: typeof BLEND_MODES[number]; opacity: number };
   id: string;
   name: string;
   pipeline: PipeNode[];
@@ -162,7 +165,7 @@ export interface Oscillator {
 }
 export const DEFAULT_LFO: Oscillator = { wave: 'Sine', speed: 1, phase: 0 };
 
-export type ModSource = 'lfo' | 'bass' | 'treble' | 'level' | 'motion' | 'trackX' | 'trackY';
+export type ModSource = 'lfo' | 'mid' | 'rms' | 'bass' | 'treble' | 'level' | 'motion' | 'trackX' | 'trackY';
 
 /** 신호 → 파라미터 와이어. value = base + amount × (max − min) × signal (범위로 클램프) */
 export interface ModWire {

@@ -1,17 +1,41 @@
-// stdio MCP 서버 — stdout 은 MCP 전용이고, 모든 로그는 stderr 로 보낸다.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { Bridge } from './bridge/ws.js';
 import { SERVER_VERSION } from './protocol.js';
-import { registerFractTools } from './tools/index.js';
+import { invoke, registerFractTools } from './tools/index.js';
+
+const resources = {
+  state: ['state.get', 'Current document, playback and modulation'],
+  looks: ['looks.list', 'Built-in looks and their node chains'],
+  catalog: ['shader.catalog', 'Shader, mask and core layer parameter definitions'],
+} as const;
+
+const prompts = {
+  'fract/cinematic-grade': 'Design two restrained cinematic grades using exposure and grade. Compare the labeled recipes with fract_render_look_comparison. Preserve highlights and explain which grade suits the source.',
+  'fract/audio-reactive': 'Design a rhythmic look with a named bloom node. Check for audio, then bind bass to mix and mid to a numeric bloom control with modest amounts. If audio is absent, use a slow Triangle LFO. Check bindings with fract_list_modulators.',
+  'fract/cyberpunk-hud': 'Compose a cyberpunk look with a cool duotone, subtle bloom and a TrackingHUD layer with reticles, chamfer links and ID labels. Keep the subject legible and verify label placement.',
+};
 
 export function createMcpServer(bridge: Bridge): McpServer {
   const server = new McpServer(
     { name: 'fract', version: SERVER_VERSION },
-    {
-      instructions:
-        'FRACT 스튜디오를 조작하는 도구입니다. 먼저 fract_get_state 로 현재 문서를 읽고, fract_list_looks 로 룩 id 를 확인한 뒤 변경하세요. 모든 도구는 사용자가 열어 둔 로컬 브라우저 탭의 실제 상태를 바꿉니다. 연결이 없으면(BRIDGE_DISCONNECTED) 사용자에게 FRACT MCP 탭에서 Connect 를 눌러 달라고 안내하세요.',
-    },
+    { instructions: 'Tools operate on the paired FRACT tab. Read fract://state and fract://catalog first. Use fract_apply_look_recipe for one undo step. On BRIDGE_DISCONNECTED ask the user to open the pairing URL and click Connect.' },
   );
   registerFractTools(server, bridge);
+  for (const [name, [method, description]] of Object.entries(resources)) {
+    const uri = 'fract://' + name;
+    const mimeType = 'application/json';
+    server.registerResource(name, uri, { description, mimeType }, async () => ({
+      contents: [{ uri, mimeType, text: JSON.stringify(await invoke(bridge, method, {})) }],
+    }));
+  }
+  for (const [name, description] of Object.entries(prompts)) {
+    server.registerPrompt(name, { description }, () => ({
+      messages: [{ role: 'user', content: {
+        type: 'text',
+        text: 'Inspect fract://state and fract://catalog. ' + description +
+          ' Apply the selected recipe in one fract_apply_look_recipe call, inspect fract_render_still and describe the result.',
+      } }],
+    }));
+  }
   return server;
 }

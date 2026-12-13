@@ -36,6 +36,8 @@ export const ZOOM_MAX = 2;
 export const SIG_COLOR: Record<ModSource, string> = {
   lfo: '#ffd166',
   bass: '#ff8a3d',
+  mid: '#bc99ff',
+  rms: '#ffdc78',
   treble: '#3dd6ff',
   level: '#d7ff3e',
   motion: '#ff5fd8',

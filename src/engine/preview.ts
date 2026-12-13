@@ -248,18 +248,18 @@ class Hub implements PreviewHub {
     const want = new Set<string>();
     for (const s of this.slots.values()) want.add(s.key);
     const list: TapChain[] = [];
-    const add = (pipeline: Doc['pipeline'], outKey: string | null) => {
-      const outWanted = outKey !== null && want.has(outKey);
+    const add = (pipeline: Doc['pipeline'], outKey: string | null, blend?: TapChain['blend']) => {
+      const outWanted = outKey !== null && (want.has(outKey) || !!blend);
       let last = outWanted ? pipeline.length - 1 : -1;
       if (!outWanted) for (let i = pipeline.length - 1; i >= 0; i--) if (want.has(pipeline[i].id) || want.has(`before:${pipeline[i].id}`)) {
         last = i;
         break;
       }
       if (last < 0 && !outWanted) return;
-      list.push({ pipeline: pipeline.slice(0, last + 1), out: outWanted ? outKey : null });
+      list.push({ blend, pipeline: pipeline.slice(0, last + 1), out: outWanted ? outKey : null });
     };
     add(doc.pipeline, 'output');
-    for (const b of doc.branches) add(b.pipeline, branchOutId(b.id));
+    for (const b of doc.branches) add(b.pipeline, branchOutId(b.id), want.has('output') && b.blend?.opacity ? b.blend : undefined);
     // 떠 있는 노드: 소스에 그 노드 하나만 적용한 결과
     for (const n of doc.loose) add([n], null);
     return list;

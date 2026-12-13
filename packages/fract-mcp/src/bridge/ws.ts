@@ -1,3 +1,4 @@
+import { capabilities } from '../schemas.js';
 // 로컬 WebSocket 브릿지 서버 — 127.0.0.1 에만 열고, Origin·1회용 토큰·동시 1세션으로 보호한다.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
@@ -192,7 +193,7 @@ export class Bridge {
         type: 'ready',
         session: sessionToken,
         server: SERVER_VERSION,
-        capabilities: ['state', 'looks', 'flow', 'mask', 'signal', 'sample'],
+        capabilities,
         rotated: isPairing,
       });
       for (const w of this.waiters.splice(0)) w(session);

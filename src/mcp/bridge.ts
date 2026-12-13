@@ -20,6 +20,9 @@ const MAX_RETRIES = 5;
 
 const brief = (v: unknown, max = 140): string => {
   if (v === undefined) return '';
+  if (v && typeof v === 'object' && 'type' in v && v.type === 'image' && 'mimeType' in v) {
+    return `Image · ${v.mimeType}`;
+  }
   let text: string;
   try {
     text = typeof v === 'string' ? v : JSON.stringify(v);
@@ -173,7 +176,7 @@ class Bridge implements BridgeApi {
     const started = performance.now();
     const log = useConsole.getState().log;
     const fn = Object.hasOwn(METHODS, req.method) ? METHODS[req.method] : undefined;
-    const params = (req.params ?? {}) as Record<string, unknown>;
+    const params = req.params === undefined ? {} : req.params;
     const reply = (res: RpcResponse) => {
       if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(res));
     };

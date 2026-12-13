@@ -49,12 +49,15 @@ export const DEFAULT_EXPORT: ExportOpts = { format: 'png', scale: 2, side: 1080,
 export const compactWorkspace = typeof window === 'undefined' ? null : window.matchMedia('(width < 1024px)');
 
 interface HistoryEntry {
+  stillSeconds?: number;
   doc: Doc;
   lookId: string | null;
   shaderSel: string | null;
 }
 
-const historyEntry = ({ doc, lookId, shaderSel }: HistoryEntry): HistoryEntry => ({ doc, lookId, shaderSel });
+// Only duration edits should restore the length. Ordinary graph undo preserves a later UI duration change.
+const historyEntry = ({ doc, lookId, shaderSel, stillSeconds }: HistoryEntry, includeDuration: boolean): HistoryEntry =>
+  ({ doc, lookId, shaderSel, ...(includeDuration ? { stillSeconds } : {}) });
 
 interface State {
   doc: Doc;
@@ -63,6 +66,7 @@ interface State {
   lastEdit: number;
 
   view: View;
+  flowPreviewMode: 'graph' | 'split' | 'backdrop';
   tab: TabId | null;
   leftOpen: boolean;
   timelineOpen: boolean;
@@ -101,7 +105,7 @@ interface State {
   enterStudio: () => void;
   showIntro: () => void;
 
-  mutate: (fn: (d: Doc) => Doc, opts?: { fresh?: boolean }) => void;
+  mutate: (fn: (d: Doc) => Doc, opts?: { fresh?: boolean; stillSeconds?: number; resetLook?: boolean }) => void;
   undo: () => void;
   redo: () => void;
 
@@ -151,6 +155,7 @@ interface State {
 type UiPatch = Pick<
   State,
   | 'view'
+  | 'flowPreviewMode'
   | 'tab'
   | 'leftOpen'
   | 'timelineOpen'
@@ -215,6 +220,7 @@ export const useStore = create<State>()((set, get) => ({
   lastEdit: 0,
 
   view: 'studio',
+  flowPreviewMode: 'backdrop',
   tab: compactWorkspace?.matches ? null : 'stretch',
   leftOpen: !compactWorkspace?.matches,
   timelineOpen: false,
@@ -249,14 +255,16 @@ export const useStore = create<State>()((set, get) => ({
   mutate: (fn, opts) => {
     const s = get();
     const next = fn(s.doc);
-    if (next === s.doc) return;
+    if (next === s.doc && (opts?.stillSeconds ?? s.stillSeconds) === s.stillSeconds) return;
     const now = performance.now();
     const fresh = opts?.fresh || !s.lastEdit || now - s.lastEdit > GESTURE_MS;
     set({
       doc: next,
+      stillSeconds: opts?.stillSeconds ?? s.stillSeconds,
+      lookId: opts?.resetLook ? null : s.lookId,
       shaderSel: s.shaderSel && next.pipeline.some((n) => n.id === s.shaderSel) ? s.shaderSel : null,
       maskEdit: s.maskEdit && G.locate(next, s.maskEdit)?.node.shader ? s.maskEdit : null,
-      past: fresh ? [...s.past.slice(-(HISTORY_MAX - 1)), historyEntry(s)] : s.past,
+      past: fresh ? [...s.past.slice(-(HISTORY_MAX - 1)), historyEntry(s, opts?.stillSeconds !== undefined)] : s.past,
       future: [],
       lastEdit: now,
     });
@@ -265,13 +273,13 @@ export const useStore = create<State>()((set, get) => ({
     const s = get();
     if (!s.past.length) return;
     const prev = s.past[s.past.length - 1];
-    set({ ...prev, maskEdit: null, past: s.past.slice(0, -1), future: [historyEntry(s), ...s.future], lastEdit: 0, cellMenu: null });
+    set({ ...prev, maskEdit: null, past: s.past.slice(0, -1), future: [historyEntry(s, prev.stillSeconds !== undefined), ...s.future], lastEdit: 0, cellMenu: null });
   },
   redo: () => {
     const s = get();
     if (!s.future.length) return;
     const next = s.future[0];
-    set({ ...next, maskEdit: null, past: [...s.past, historyEntry(s)], future: s.future.slice(1), lastEdit: 0, cellMenu: null });
+    set({ ...next, maskEdit: null, past: [...s.past, historyEntry(s, next.stillSeconds !== undefined)], future: s.future.slice(1), lastEdit: 0, cellMenu: null });
   },
 
   setStretch: (p) => get().mutate((d) => ({ ...d, stretch: { ...d.stretch, ...p } })),

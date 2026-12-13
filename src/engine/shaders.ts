@@ -1,5 +1,7 @@
 // 모든 GLSL 소스. 좌표 규칙: v_uv 는 좌하단 원점(y-up), "img" 좌표는 좌상단 원점(y-down).
 import type { CoreShaderKind, ShaderKind } from '../state/types';
+import { BLEND } from '../fx/blend';
+import { LIB_B } from '../fx/libB';
 import { EXT_FX } from '../fx';
 import { FX, HEAD, type FxSource } from './glsl';
 
@@ -23,6 +25,16 @@ uniform vec3 u_bg;
 void main() {
   vec4 s = texture(u_tex, v_uv);
   o = vec4(mix(u_bg, s.rgb, s.a), 1.0);
+}`;
+
+export const FS_BRANCH = `${FX}${LIB_B}
+uniform float u_mode;
+uniform float u_opacity;
+${BLEND}
+void main() {
+  vec3 base = texture(u_tex, v_uv).rgb;
+  vec3 layer = texture(u_src, v_uv).rgb;
+  o = vec4(mix(base, blendB(base, layer), u_opacity), 1.0);
 }`;
 
 export const FS_PRESENT = `${HEAD}

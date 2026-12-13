@@ -1,4 +1,4 @@
-import { allNodes } from '../state/graph';
+import { allNodes, outputNodes } from '../state/graph';
 import { useLibrary, mediaFile, type SavedMedia } from '../state/library';
 import { useStore } from '../state/store';
 import type { Doc } from '../state/types';
@@ -109,7 +109,7 @@ function videoIds(doc: Doc) {
       }
       return found;
     };
-    ids = { main: collect(doc.pipeline), graph: collect(allNodes(doc)) };
+    ids = { main: collect(outputNodes(doc)), graph: collect(allNodes(doc)) };
     activeIds.set(doc, ids);
   }
   return ids;
@@ -134,7 +134,7 @@ export function syncLayerVideos(time: number, playing: boolean, doc?: Doc, previ
 
 export async function exportLayers(doc: Doc) {
   const videos = new Set<HTMLVideoElement>();
-  for (const n of doc.pipeline) {
+  for (const n of outputNodes(doc)) {
     const s = n.shader;
     if (!n.enabled || s?.kind !== 'overlay' || !s.mediaId) continue;
     const layer = layers.get(s.mediaId);

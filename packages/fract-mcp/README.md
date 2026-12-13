@@ -12,6 +12,16 @@ FRACT 스튜디오를 AI 에이전트(Claude Code · Codex · Pickle 등 MCP 클
 
 ## 실행
 
+npm 배포 전에는 저장소 루트에서 로컬 버전을 빌드해 사용하세요.
+
+```bash
+npm ci --prefix packages/fract-mcp
+npm run build --prefix packages/fract-mcp
+node packages/fract-mcp/dist/cli.js
+```
+
+npm 배포 후에는 다음 명령으로도 실행할 수 있습니다.
+
 ```bash
 npx fract-mcp
 ```
@@ -19,7 +29,7 @@ npx fract-mcp
 출력되는 페어링 URL(`https://cheapbutsimilar.github.io/fract/#mcp=…&t=…`)을 브라우저에서 열고
 MCP 탭에서 **Connect** 를 한 번 누르면 연결됩니다. 토큰은 URL fragment 로만 전달되고 앱이 즉시 주소창에서 지웁니다.
 
-MCP 클라이언트 등록:
+FRACT의 MCP 탭에서 클라이언트를 선택하면 아래 명령이나 설정을 복사합니다. 로컬 빌드는 저장소 루트에서 `claude mcp add fract -- node packages/fract-mcp/dist/cli.js`로 등록합니다. 다른 작업 폴더에서 실행할 때는 CLI의 절대 경로를 사용하세요.
 
 ```bash
 claude mcp add fract -- npx -y fract-mcp
@@ -43,28 +53,60 @@ codex mcp add fract -- npx -y fract-mcp
 | `--app <url>` | 라이브 FRACT | 페어링 URL 의 앱 주소 |
 | `--quiet` | off | 안내 출력 최소화 |
 
-## 도구 (1단계 9종)
+## 도구 44종
 
-| 도구 | 하는 일 |
+아래 이름 앞에 `fract_`를 붙여 호출합니다. `fract_get_state`에서 노드 ID와 브랜치 ID, 재생 시각을 먼저 확인하세요. `verbose: true`는 파라미터와 색상도 보여 줍니다.
+
+| 작업 | 도구 |
 |---|---|
-| `fract_get_state` | 문서·소스·UI·런타임 요약 (verbose 면 파라미터까지) |
-| `fract_list_looks` | 룩 카탈로그(69개) 조회 |
-| `fract_load_sample` | 내장 샘플 이미지 34 · 영상 4 로드 |
-| `fract_apply_look` | 룩 적용(노드·파라미터 교체) |
-| `fract_add_node` | stretch · typo · hud · shader 노드 추가 |
-| `fract_set_param` | mix · kind · enabled · 색 · 숫자 파라미터(범위 클램프) |
-| `fract_set_mask` | Effect Mask 모드·파라미터·브러시 패스 |
-| `fract_connect_signal` | LFO·오디오·트래킹 신호 → 파라미터 |
-| `fract_auto_arrange` | Flow 자동 정렬(줌·패닝은 유지) |
+| 문서와 소스 확인 | `get_state`, `list_looks`, `list_shader_catalog`, `load_sample` |
+| 노드 편집 | `add_node`, `remove_node`, `reorder_node`, `toggle_node`, `duplicate_node`, `set_node_mix` |
+| Flow | `set_branch_blend`, `set_flow_preview_mode`, `auto_arrange_flow`, `auto_arrange` |
+| 파라미터 | `set_param`, `set_shader_params`, `set_grid_stretch`, `set_tracking_hud`, `set_typography` |
+| 오디오와 LFO | `set_lfo`, `list_modulators`, `add_modulator`, `remove_modulator`, `connect_signal` |
+| 타임라인 | `seek`, `play_pause`, `set_still_duration`, `list_look_markers`, `add_look_marker`, `remove_look_marker` |
+| 마스크와 펜 | `set_mask`, `set_mask_params`, `invert_mask`, `add_pen_stroke`, `clear_pen_strokes` |
+| 룩과 렌더링 | `apply_look`, `apply_look_recipe`, `render_still`, `render_look_comparison`, `save_my_look` |
+| 문서와 기록 | `export_document_json`, `import_document_json`, `undo`, `redo` |
 
-미디어 파일 로드/캡처/MP4 Export 는 2단계입니다.
+- `fract://state`, `fract://looks`, `fract://catalog` 리소스는 연결된 탭에서 매번 최신 JSON을 읽습니다. 카탈로그는 셰이더 33종과 Grid Stretch, TrackingHUD, Typography, 마스크의 키와 범위를 제공합니다.
+- `fract/cinematic-grade`, `fract/audio-reactive`, `fract/cyberpunk-hud` 프롬프트로 시작할 수 있습니다.
+- `reorder_node`의 `index`는 현재 체인에서 0부터 셉니다. 메인 체인의 기본 레이어를 삭제하면 해당 레이어가 꺼집니다. `set_branch_blend`에 `branchId`, `mode`, `opacity`를 주면 해당 분기가 메인 위에 합성됩니다. 불투명도를 0으로 지정하면 비교 전용으로 돌아갑니다.
+- `set_grid_stretch`, `set_tracking_hud`, `set_typography`는 인자 없이 읽고 `params`와 `enabled`로 변경합니다. `set_shader_params`의 `params`에는 숫자와 색상 키를 함께 넣을 수 있습니다. 범위를 벗어난 값은 일괄 변경 전체를 취소합니다. 기존 `set_param`은 숫자 값을 범위 안으로 조정합니다.
+- `set_still_duration`의 `seconds`에는 0.5~180 또는 `"match_audio"`를 지정합니다. 마커의 `at`은 초 단위이며 같은 시각의 마커를 교체합니다.
+- `export_document_json`의 `json` 문자열을 그대로 `import_document_json`에 전달합니다. 그래프, 마커, 정지 이미지 길이가 포함됩니다. 원본 미디어 파일은 별도입니다. `save_my_look`은 활성 라이브러리에 썸네일과 함께 새 항목을 저장하고, 로그인 중이면 라이브러리 동기화가 적용됩니다.
+
+### 레시피 적용과 비교
+
+`fract_apply_look_recipe`는 메인 체인을 한 번의 Undo로 복원할 수 있게 교체합니다. 다음 예시의 `light`는 레시피 안에서 쓰는 별칭입니다. 응답의 `nodeIds.light`가 이후 호출에 쓸 실제 노드 ID입니다.
+
+```json
+{
+  "nodes": [
+    { "kind": "duotone", "params": { "shadow": "#112244", "high": "#ff99cc" } },
+    { "id": "light", "kind": "bloom", "mix": 0.6, "params": { "intensity": 0.9 },
+      "mask": { "mode": "luma", "params": { "fxMin": 0.55 } } }
+  ],
+  "hud": { "shape": "reticle", "link": "chamfer", "showId": true },
+  "lfo": { "wave": "Triangle", "speed": 0.5 },
+  "modulators": [{ "source": "lfo", "nodeId": "light", "key": "mix", "amount": 0.25 }]
+}
+```
+
+`fract_render_look_comparison`에 아래 인자를 주면 문서와 편집 기록을 유지하면서 같은 프레임에 후보 1~4개를 적용한 2×2 이미지를 받습니다. 후보로 `{ "label": "My look", "recipe": ... }`도 사용할 수 있습니다.
+
+```json
+{ "looks": ["duo-pop", "sunset-poster", "chrome-flow", "acid-bath"], "format": "jpeg" }
+```
+
+두 렌더링 도구 모두 MCP 이미지 콘텐츠를 반환합니다. `format`은 `png`, `jpeg`, `jpg`, `webp`이며 `scale`은 원본 기준 0.05~4배입니다. 스틸은 기본 1배, 비교는 기본 타일 긴 변 최대 720px입니다. 프레임은 긴 변 4096px 및 1200만 화소, 비교 시트는 1600만 화소, 브리지 메시지는 8 MiB까지 지원합니다. 용량 초과 시 배율을 줄이거나 JPEG를 선택하세요.
 
 ## 보안
 
 - `127.0.0.1` 바인딩, Origin 허용 목록(라이브 FRACT + localhost), 동시 1세션.
 - 1회용 32바이트 토큰 → 연결 시 세션 토큰으로 회전. 원문은 출력 1회, 비교는 sha256 + `timingSafeEqual`.
 - 메서드 화이트리스트 + zod 입력 검증. `eval`·임의 스크립트 실행 경로 없음.
-- 서버는 상태를 저장하지 않습니다(문서의 진실은 브라우저 localStorage). 서버가 죽어도 스튜디오는 무손상.
+- 문서와 편집 기록은 브라우저가 관리합니다. 서버가 종료되면 연결만 끊깁니다.
 
 ## 개발
 
@@ -72,7 +114,7 @@ codex mcp add fract -- npx -y fract-mcp
 cd packages/fract-mcp
 npm install
 npm run build      # tsc → dist/
-npm test           # 가짜 브리지로 도구 9종 왕복 (node --test)
+npm test           # 가짜 브리지로 도구와 리소스 검증 (node --test)
 ```
 
 레포 루트에서 진짜 브라우저 탭과 함께 도는 통합 테스트:

@@ -50,6 +50,10 @@ export function chains(doc: Doc): ChainRef[] {
   return [{ id: MAIN, name: 'Main', pipeline: doc.pipeline }, ...doc.branches.map((b) => ({ id: b.id, name: b.name, pipeline: b.pipeline }))];
 }
 
+export function outputNodes(doc: Doc): PipeNode[] {
+  return [...doc.pipeline, ...doc.branches.flatMap((b) => b.blend?.opacity ? b.pipeline : [])];
+}
+
 export function allNodes(doc: Doc): PipeNode[] {
   return [...doc.pipeline, ...doc.branches.flatMap((b) => b.pipeline), ...doc.loose];
 }
@@ -72,7 +76,7 @@ function chainNodes(doc: Doc, chain: string): PipeNode[] | null {
   return doc.branches.find((b) => b.id === chain)?.pipeline ?? null;
 }
 
-function withChain(doc: Doc, chain: string, list: PipeNode[]): Doc {
+export function withChain(doc: Doc, chain: string, list: PipeNode[]): Doc {
   if (chain === MAIN) return { ...doc, pipeline: list };
   if (chain === LOOSE) return { ...doc, loose: list };
   return { ...doc, branches: doc.branches.map((b) => (b.id === chain ? { ...b, pipeline: list } : b)) };

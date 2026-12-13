@@ -1,6 +1,7 @@
 // 내보내기: PNG/JPG(오프스크린 고해상도), 편집 가능한 SVG, 프레임 순차 렌더 + WebCodecs + mp4-muxer MP4.
 // 화면 녹화가 아니라 고정 시간 간격(1/60s)으로 한 프레임씩 그려 인코더에 넣으므로 프레임 드랍이 없다.
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
+import { outputNodes } from '../state/graph';
 import { runtime } from '../state/runtime';
 import { useStore, type ExportFps } from '../state/store';
 import type { Doc } from '../state/types';
@@ -80,7 +81,7 @@ function assertAlive(r: Renderer): void {
 }
 
 async function prepareEffects(doc: Doc) {
-  if (engine.image && doc.pipeline.some((n) => n.enabled && n.shader?.p.fxMask === MASK.subject)) {
+  if (engine.image && outputNodes(doc).some((n) => n.enabled && n.shader?.p.fxMask === MASK.subject)) {
     await segmentSubject(engine.image);
   }
   return exportLayers(doc);
@@ -131,6 +132,49 @@ export function mp4Size(maxSide: number): { w: number; h: number } {
   return { w: even(engine.srcW * k), h: even(engine.srcH * k) };
 }
 
+/** Freeze the source texture once. Each candidate has independent tracking, cells and feedback. */
+export async function renderFrames(docs: Doc[], scale: number, capture: (canvas: HTMLCanvasElement, index: number) => void) {
+  const { w, h } = imageSize(scale);
+  if (Math.max(w, h) > 4096 || w * h > 12_000_000) throw new Error('Frame too large. Reduce scale.');
+  const source = sourceEl();
+  const time = runtime.time;
+  const signals = engine.signals;
+  const analysis = engine.analysis;
+  const aspect = engine.srcW / engine.srcH;
+  const sample = docs.some((doc) => outputNodes(doc).some(needsTracking)) ? engine.sample(160) : null;
+  const gray = sample && toGray(sample);
+  const r = makeRenderer(w, h);
+  try {
+    for (const [index, doc] of docs.entries()) {
+      await prepareEffects(doc);
+      if (source !== sourceEl()) throw new Error('Source changed during capture');
+      r.clearHistory();
+      let tracks: Track[] = [];
+      if (sample && gray) {
+        if (engine.lastFrame?.doc.hud === doc.hud) {
+          tracks = engine.tracker.visible(doc.hud.maxBlobs);
+        } else {
+          const tracker = new Tracker();
+          tracker.prime(tracker.detect(gray, sample.width, sample.height, doc.hud));
+          tracks = tracker.visible(doc.hud.maxBlobs);
+        }
+      }
+      const rv = reactValues(doc.reactive, signals);
+      r.render({
+        doc, time, loop: (time % doc.reactive.loopSec) / doc.reactive.loopSec,
+        bass: signals.bass, treble: signals.treble,
+        reactGlow: rv.glow, reactHud: rv.hud, reactStretch: rv.stretch,
+        cells: buildCells(analysis, doc.stretch, aspect), cellsVersion: index,
+        tracks, split: -1, liveStroke: null, signals: { ...signals, lfo: lfoValue(time, doc.lfo) },
+      });
+      assertAlive(r);
+      capture(r.canvas, index);
+    }
+  } finally {
+    r.dispose();
+  }
+}
+
 export async function exportImage(format: 'png' | 'jpg', scale: number): Promise<void> {
   const st = useStore.getState();
   const { w, h } = imageSize(scale);
@@ -138,7 +182,7 @@ export async function exportImage(format: 'png' | 'jpg', scale: number): Promise
   try {
     const doc = lookAt(st.doc, runtime.time);
     await prepareEffects(doc);
-    const hudOn = doc.pipeline.some(needsTracking);
+    const hudOn = outputNodes(doc).some(needsTracking);
     r.render(stillFrame(doc, hudOn ? engine.tracker.visible(doc.hud.maxBlobs) : []));
     assertAlive(r);
     const blob = await new Promise<Blob | null>((res) =>
@@ -681,7 +725,7 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
         tracker.reset();
         tsig = initTrackSig();
         overlays = await prepareEffects(doc);
-        hudOn = doc.pipeline.some(needsTracking) ||
+        hudOn = outputNodes(doc).some(needsTracking) ||
           doc.mods.some(m => m.src === 'motion' || m.src === 'trackX' || m.src === 'trackY');
       }
       const rc = doc.reactive;
@@ -732,7 +776,7 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
         tracks,
         split: -1,
         liveStroke: null,
-        signals: { lfo: lfoValue(t, doc.lfo), bass: spectrum.bass, treble: spectrum.treble, level: spectrum.level, motion: tsig.motion, trackX: tsig.x, trackY: tsig.y },
+        signals: { lfo: lfoValue(t, doc.lfo), bass: spectrum.bass, treble: spectrum.treble, level: spectrum.level, mid: spectrum.mid, rms: spectrum.rms, motion: tsig.motion, trackX: tsig.x, trackY: tsig.y },
       });
       assertAlive(r);
 

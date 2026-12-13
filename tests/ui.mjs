@@ -68,6 +68,36 @@ try {
   await page.keyboard.press('3');
   assert.equal(await page.evaluate(() => window.__fract.store.getState().tool), 'select');
   await page.locator('[data-console-root]').waitFor();
+  await page.evaluate(() => window.__fract.engine.setViewport(300, 240));
+  // Setup never establishes a connection or includes a token in copied configuration.
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  const setup = page.locator('[data-console-root]');
+  const button = (name) => setup.getByRole('button', { name, exact: true });
+  const copy = async (name) => {
+    await button(name).click();
+    await setup.getByRole('status').getByText(/Copied!/).waitFor();
+    return page.evaluate(() => navigator.clipboard.readText());
+  };
+  await setup.getByRole('heading', { name: 'Create & control FRACT directly from Claude, Codex & AI clients' }).waitFor();
+  await setup.getByText('Local setup before npm release').click();
+  assert.ok(await setup.getByText(/npm ci --prefix/).isVisible());
+  await setup.getByText('Local setup before npm release').click();
+  assert.equal(await copy('Claude Code'), 'claude mcp add fract -- npx -y fract-mcp');
+  await button('Use local build for Claude Code').click();
+  assert.equal(await copy('Claude Code'), 'claude mcp add fract -- node packages/fract-mcp/dist/cli.js');
+  assert.equal(await copy('Codex'), 'codex mcp add fract -- npx -y fract-mcp');
+  const config = await copy('Claude Desktop');
+  assert.deepEqual(JSON.parse(config), { mcpServers: { fract: { command: 'npx', args: ['-y', 'fract-mcp'] } } });
+  await button('Cursor / Windsurf / Other').click();
+  assert.equal(await copy('Copy JSON'), config);
+  assert.match(await setup.locator('#mcp-clients').innerText(), /127\.0\.0\.1:7317/);
+  await page.evaluate(() => window.__fract.store.getState().setLang('ko'));
+  await setup.getByRole('heading', { name: 'Claude · Codex · 다른 AI에서 FRACT 바로 제어하기' }).waitFor();
+  await page.setViewportSize({ width: 390, height: 820 });
+  assert.ok(await setup.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => window.__fract.store.getState().setLang('en'));
+  await setup.getByText('Disconnected', { exact: true }).waitFor();
   await page.keyboard.press('1');
 
   // ② ? 단축키 안내 — 열리고 Esc 로 닫힌다

@@ -1,10 +1,12 @@
-// fract-mcp 1단계 e2e — 진짜 WS 브라우저 대신 가짜 브리지를 붙여 도구 9종을 왕복시킨다.
+// fract-mcp e2e — 가짜 탭과 실제 WS 브리지를 사용한다.
 // 실행: node --test test/
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import WebSocket from 'ws';
+import { TOOL_METHODS } from '../dist/protocol.js';
+import { inputs } from '../dist/schemas.js';
 import { Bridge } from '../dist/bridge/ws.js';
 import { createMcpServer } from '../dist/server.js';
 
@@ -63,21 +65,25 @@ test('사용 중인 포트는 임의 포트로 재시도하고 연결 대기는 
   }
 });
 
-test('tools/list — 1단계 도구 9종', async () => {
+test('tools/list — 44개 도구와 브리지 입력 스키마 일치', async () => {
   const { tools } = await client.listTools();
-  const names = tools.map((t) => t.name).sort();
-  assert.deepEqual(names, [
-    'fract_add_node',
-    'fract_apply_look',
-    'fract_auto_arrange',
-    'fract_connect_signal',
-    'fract_get_state',
-    'fract_list_looks',
-    'fract_load_sample',
-    'fract_set_mask',
-    'fract_set_param',
-  ]);
-  for (const t of tools) assert.ok(t.description.includes('FRACT'));
+  assert.equal(tools.length, 44);
+  assert.deepEqual(tools.map((t) => t.name).sort(), Object.keys(TOOL_METHODS).sort());
+  assert.deepEqual(new Set(Object.values(TOOL_METHODS)), new Set(Object.keys(inputs)));
+  for (const t of tools) {
+    assert.ok(t.description.includes('FRACT'));
+    assert.equal(t.inputSchema.type, 'object');
+    assert.equal(t.inputSchema.additionalProperties, false);
+  }
+});
+
+test('세 가지 프롬프트는 연결 전에도 사용 가능하다', async () => {
+  const { prompts } = await client.listPrompts();
+  assert.deepEqual(prompts.map((p) => p.name).sort(), ['fract/audio-reactive', 'fract/cinematic-grade', 'fract/cyberpunk-hud']);
+  for (const { name } of prompts) {
+    const result = await client.getPrompt({ name });
+    assert.match(result.messages[0].content.text, /fract_apply_look_recipe/);
+  }
 });
 
 test('연결이 없으면 BRIDGE_DISCONNECTED 로 안내한다', async () => {
@@ -173,4 +179,51 @@ test('도구 호출이 브릿지 메서드로 왕복한다', async () => {
   assert.equal(calls.length, before, '잘못된 인자는 브릿지로 전달되지 않는다');
 
   tab.ws.terminate();
+});
+
+test('리소스와 렌더링 응답 형식, 레시피 검증', async () => {
+  const png = { type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=' };
+  const tab = await fakeTab({
+    onCall(method, params) {
+      if (method.startsWith('render.')) return params.scale === 2 ? { data: 'not an image' } : png;
+      return { method, params };
+    },
+  });
+  try {
+    const { resources } = await client.listResources();
+    assert.deepEqual(resources.map((r) => r.uri).sort(), ['fract://catalog', 'fract://looks', 'fract://state']);
+    for (const [key, method] of [['state', 'state.get'], ['looks', 'looks.list'], ['catalog', 'shader.catalog']]) {
+      const { contents } = await client.readResource({ uri: 'fract://' + key });
+      assert.equal(contents[0].mimeType, 'application/json');
+      assert.equal(JSON.parse(contents[0].text).method, method);
+    }
+    const call = (name, args) => client.callTool({ name: 'fract_' + name, arguments: args });
+    const recipe = {
+      nodes: [{ id: 'light', kind: 'bloom', params: { intensity: 1 }, mask: { mode: 'luma' } }],
+      modulators: [{ source: 'mid', nodeId: 'light', key: 'mix', amount: 0.3 }], hud: { link: 'line' },
+    };
+    const applied = await call('apply_look_recipe', recipe);
+    assert.deepEqual(JSON.parse(applied.content[0].text), { method: 'look.applyRecipe', params: recipe });
+    assert.deepEqual((await call('render_still', { scale: 1 })).content, [png]);
+    assert.deepEqual((await call('render_look_comparison', { looks: ['duo-pop', { label: 'Light', recipe }] })).content, [png]);
+    assert.equal((await call('render_still', { scale: 2 })).isError, true);
+    const count = tab.calls.length;
+    for (const [name, args] of [
+      ['apply_look_recipe', { ...recipe, hud: { maxBlobs: -1 } }],
+      ['apply_look_recipe', { nodes: [{ kind: 'fake' }] }],
+      ['add_modulator', { ...recipe.modulators[0], amount: 2 }],
+      ['render_look_comparison', { looks: [] }],
+      ['render_look_comparison', { looks: Array(5).fill('duo-pop') }],
+      ['render_still', { scale: 0 }],
+      ['render_still', { format: 'gif' }],
+      ['set_lfo', { wave: 'square' }],
+      ['add_pen_stroke', { points: [0, 1, 0] }],
+      ['set_grid_stretch', { params: { wrongKey: 1 } }],
+      ['toggle_node', { nodeId: 'constructor' }],
+      ['set_flow_preview_mode', { mode: 'preview' }],
+    ]) assert.equal((await call(name, args)).isError, true, name);
+    assert.equal(tab.calls.length, count);
+  } finally {
+    tab.ws.terminate();
+  }
 });

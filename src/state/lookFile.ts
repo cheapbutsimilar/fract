@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { SHADER_ORDER } from './shaderDefs';
 import { normalizeDoc } from './presets';
-import { WAVEFORMS, type Doc } from './types';
+import { BLEND_MODES, WAVEFORMS, type Doc } from './types';
 
 const num = z.number();
 const unit = num.min(0).max(1);
@@ -34,13 +34,16 @@ export const graph = z.object({
   bg: color,
   pipeline: z.array(node),
   loose: z.array(node),
-  branches: z.array(z.object({ id, name: z.string(), pipeline: z.array(node) })),
+  branches: z.array(z.object({
+    id, name: z.string(), pipeline: z.array(node),
+    blend: z.object({ mode: z.enum(BLEND_MODES), opacity: unit }).optional(),
+  })),
   layout: z.record(id, z.object({ x: num, y: num })),
   lfo: z.object({ wave: z.enum(WAVEFORMS), speed: num.min(0).max(20), phase: unit }).optional(),
   mods: z.array(
     z.object({
       id,
-      src: z.enum(['bass', 'level', 'treble', 'trackX', 'trackY', 'motion', 'lfo']),
+      src: z.enum(['bass', 'level', 'treble', 'trackX', 'trackY', 'motion', 'lfo', 'mid', 'rms']),
       node: id,
       key: id,
       amount: num.min(-1).max(1),
@@ -109,7 +112,7 @@ export const graph = z.object({
 const name = z.string().trim().min(1).max(120);
 const snapshot = graph.extend({ markers: z.tuple([]) });
 const marker = z.object({ at: num.nonnegative(), name, look: snapshot });
-const doc = graph.extend({ markers: z.array(marker) }).transform((d): Doc => {
+export const documentSchema = graph.extend({ markers: z.array(marker) }).transform((d): Doc => {
   const markers = d.markers.map((m) => ({ ...m, look: { ...normalizeDoc(m.look), markers: [] as [] } }));
   return normalizeDoc({ ...d, markers: markers.sort((a, b) => a.at - b.at) });
 });
@@ -118,7 +121,7 @@ export const lookFile = z.object({
   format: z.literal('fract-look'),
   version: z.literal(1),
   name,
-  doc,
+  doc: documentSchema,
   seconds: num.min(0.5).max(180),
   thumbnail: z.string().regex(/^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/),
 });
