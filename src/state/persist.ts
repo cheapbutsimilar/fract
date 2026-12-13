@@ -5,16 +5,45 @@ import { normalizeDoc } from './presets';
 import type { Doc } from './types';
 
 const key = (owner: string) => `fract.v2.doc.${owner}`;
+// 2.6 이전에는 계정 구분 없이 이 키 하나에 저장했다 — 로그인 사용자의 저장본을 한 번만 옮겨 온다.
+const LEGACY_KEY = 'fract.v2.doc';
 const VERSION = 2;
+
+function parseDoc(raw: string): Doc | null {
+  try {
+    const data = JSON.parse(raw) as { v?: number; doc?: Partial<Doc> };
+    if (data.v !== VERSION || !data.doc) return null;
+    return normalizeDoc(data.doc);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 예전 단일 키(fract.v2.doc) → 계정별 키로 1회 이전.
+ * 옮긴 뒤에는 예전 키를 지워 다른 계정으로 새지 않게 하고, 쓰기에 실패하면(용량 초과·사생활 보호 모드)
+ * 예전 키를 남겨 다음 로드에서 다시 시도한다.
+ */
+function migrateLegacyDoc(owner: string): Doc | null {
+  try {
+    const raw = localStorage.getItem(LEGACY_KEY);
+    if (!raw) return null;
+    const doc = parseDoc(raw);
+    if (!doc) return null;
+    localStorage.setItem(key(owner), JSON.stringify({ v: VERSION, t: Date.now(), doc }));
+    localStorage.removeItem(LEGACY_KEY);
+    return doc;
+  } catch {
+    return null;
+  }
+}
 
 export function loadSavedDoc(owner: string): Doc | null {
   if (owner === 'guest') return null;
   try {
     const raw = localStorage.getItem(key(owner));
-    if (!raw) return null;
-    const data = JSON.parse(raw) as { v?: number; doc?: Partial<Doc> };
-    if (data.v !== VERSION || !data.doc) return null;
-    return normalizeDoc(data.doc);
+    if (raw) return parseDoc(raw);
+    return migrateLegacyDoc(owner);
   } catch {
     return null;
   }

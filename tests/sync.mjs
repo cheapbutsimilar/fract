@@ -105,6 +105,25 @@ try {
     return ['first', 'guest', 'second'].map((owner) => loadSavedDoc(owner)?.stretch.seed ?? null);
   });
   assert.deepEqual(saves, [12, null, 56]);
+  // 2.6 이전 단일 키(fract.v2.doc)는 로그인 계정으로 1회만 이전되고, 게스트·다른 계정으로는 새지 않는다.
+  const legacy = await a.evaluate(async () => {
+    const { loadSavedDoc } = await import('/src/state/persist.ts');
+    const { defaultDoc } = await import('/src/state/presets.ts');
+    for (const k of ['fract.v2.doc.first', 'fract.v2.doc.second', 'fract.v2.doc.guest', 'fract.v2.doc'])
+      localStorage.removeItem(k);
+    const base = defaultDoc();
+    localStorage.setItem(
+      'fract.v2.doc',
+      JSON.stringify({ v: 2, t: 1, doc: { ...base, stretch: { ...base.stretch, seed: 77 } } }),
+    );
+    const guest = loadSavedDoc('guest')?.stretch.seed ?? null;
+    const first = loadSavedDoc('first')?.stretch.seed ?? null;
+    const left = localStorage.getItem('fract.v2.doc');
+    const second = loadSavedDoc('second')?.stretch.seed ?? null;
+    const own = localStorage.getItem('fract.v2.doc.first') !== null;
+    return { guest, first, left, second, own };
+  });
+  assert.deepEqual(legacy, { guest: null, first: 77, left: null, second: null, own: true });
   offline = true;
   await a.evaluate(async () => {
     const { saveEntry } = await import('/src/state/library.ts');
