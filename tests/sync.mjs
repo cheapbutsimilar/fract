@@ -94,6 +94,17 @@ try {
     }, status);
   }
   const a = await device();
+  const saves = await a.evaluate(async () => {
+    const { useStore } = await import('/src/state/store.ts');
+    const { startPersistence, loadSavedDoc } = await import('/src/state/persist.ts');
+    for (const [owner, seed] of [['first', 12], ['guest', 34], ['second', 56]]) {
+      const stop = startPersistence(useStore.subscribe, useStore.getState, owner);
+      useStore.getState().setStretch({ seed });
+      stop();
+    }
+    return ['first', 'guest', 'second'].map((owner) => loadSavedDoc(owner)?.stretch.seed ?? null);
+  });
+  assert.deepEqual(saves, [12, null, 56]);
   offline = true;
   await a.evaluate(async () => {
     const { saveEntry } = await import('/src/state/library.ts');

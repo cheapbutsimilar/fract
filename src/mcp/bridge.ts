@@ -1,4 +1,4 @@
-// 브라우저 쪽 WebSocket 브릿지 — Console 에서 [Connect] 를 누르거나 #mcp= 페어링 URL 로 들어왔을 때만
+// 브라우저 쪽 WebSocket 브릿지 — MCP 에서 [Connect] 를 누를 때만
 // 동적 import 된다. 이 파일이 로드되지 않으면 소켓·타이머·폴링이 하나도 없다.
 import { useStore } from '../state/store';
 import { APP_VERSION } from '../version';
@@ -50,7 +50,8 @@ class Bridge implements BridgeApi {
 
   connect({ endpoint, token }: { endpoint: string; token: string }): Promise<void> {
     this.endpoint = normalizeEndpoint(endpoint);
-    this.token = this.session || token;
+    this.session = null;
+    this.token = token;
     this.closedByUser = false;
     this.retries = 0;
     return this.open();
@@ -59,7 +60,7 @@ class Bridge implements BridgeApi {
   private open(): Promise<void> {
     const log = useConsole.getState().log;
     const status = useConsole.getState().setStatus;
-    status('connecting', { error: null });
+    status('connecting', { error: null, session: null, server: null });
     return new Promise((resolve, reject) => {
       let settled = false;
       let ws: WebSocket;
@@ -73,6 +74,7 @@ class Bridge implements BridgeApi {
       const timer = window.setTimeout(() => {
         if (settled) return;
         settled = true;
+        this.ws = null;
         ws.close();
         reject(new Error('fract-mcp 가 응답하지 않습니다 (8초). 서버가 실행 중인지, 포트가 맞는지 확인하세요.'));
       }, READY_TIMEOUT_MS);
@@ -81,7 +83,7 @@ class Bridge implements BridgeApi {
         const st = useStore.getState();
         const hello: HelloMessage = {
           type: 'hello',
-          token: this.token,
+          token: this.session ?? this.token,
           app: APP_VERSION,
           protocol: PROTOCOL_VERSION,
           docV: 2,
@@ -92,6 +94,7 @@ class Bridge implements BridgeApi {
       };
 
       ws.onmessage = (ev) => {
+        if (ws !== this.ws) return;
         let msg: unknown;
         try {
           msg = JSON.parse(typeof ev.data === 'string' ? ev.data : '');
@@ -101,20 +104,20 @@ class Bridge implements BridgeApi {
         if (!msg || typeof msg !== 'object') return;
         const m = msg as Record<string, unknown>;
         if (m.type === 'ready') {
+          if (settled || typeof m.session !== 'string' || typeof m.server !== 'string' || !Array.isArray(m.capabilities)) return;
           const r = m as unknown as ReadyMessage;
           this.ready = true;
+          this.retries = 0;
           this.session = r.session;
           this.server = r.server;
           useConsole.setState({ session: r.session, server: r.server, status: 'connected', error: null });
           log({ kind: 'info', method: 'connected', detail: `fract-mcp ${r.server} · ${r.capabilities.join(', ')}` });
-          if (!settled) {
-            settled = true;
-            window.clearTimeout(timer);
-            resolve();
-          }
+          settled = true;
+          window.clearTimeout(timer);
+          resolve();
           return;
         }
-        if (typeof m.id === 'number' && typeof m.method === 'string') {
+        if (this.ready && typeof m.id === 'number' && typeof m.method === 'string') {
           void this.dispatch(m as unknown as RpcRequest, ws);
         }
       };
@@ -125,21 +128,24 @@ class Bridge implements BridgeApi {
 
       ws.onclose = (ev) => {
         window.clearTimeout(timer);
+        if (ws !== this.ws) {
+          if (!settled) reject(new Error('Disconnected'));
+          return;
+        }
         this.ready = false;
+        this.server = null;
+        status('disconnected', { session: null, server: null });
         this.ws = null;
         const reason = CLOSE_REASON[ev.code] ?? (ev.reason || `연결이 닫혔습니다 (code ${ev.code})`);
-        if (!settled) {
+        if (!settled && !this.session) {
           settled = true;
           useConsole.setState({ status: 'error', error: reason });
           reject(new Error(reason));
           return;
         }
-        if (this.closedByUser) {
-          useConsole.setState({ status: 'disconnected', session: null, server: null });
-          return;
-        }
+        if (!settled) reject(new Error(reason));
         // 끊겼다 — 세션 토큰으로 조용히 다시 붙어 본다(탭 새로고침·절전 복귀)
-        if (ev.code === 4401 || ev.code === 4403 || ev.code === 4426) {
+        if (ev.code === 4401 || ev.code === 4403 || ev.code === 4409 || ev.code === 4426) {
           useConsole.setState({ status: 'error', error: reason });
           return;
         }
@@ -152,7 +158,12 @@ class Bridge implements BridgeApi {
         useConsole.getState().setStatus('connecting', { error: null });
         useConsole.getState().log({ kind: 'info', method: 'reconnect', detail: `${Math.round(wait / 1000)}초 뒤 재연결 (${this.retries}/${MAX_RETRIES})` });
         this.retryTimer = window.setTimeout(() => {
-          void this.open().catch(() => undefined);
+          this.retryTimer = 0;
+          void this.open().catch((e: Error) => {
+            if (!this.closedByUser && !this.ws && useConsole.getState().status === 'connecting' && !this.retryTimer) {
+              status('error', { error: e.message });
+            }
+          });
         }, wait);
       };
     });
@@ -161,7 +172,7 @@ class Bridge implements BridgeApi {
   private async dispatch(req: RpcRequest, ws: WebSocket): Promise<void> {
     const started = performance.now();
     const log = useConsole.getState().log;
-    const fn = METHODS[req.method];
+    const fn = Object.hasOwn(METHODS, req.method) ? METHODS[req.method] : undefined;
     const params = (req.params ?? {}) as Record<string, unknown>;
     const reply = (res: RpcResponse) => {
       if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(res));
@@ -201,6 +212,7 @@ class Bridge implements BridgeApi {
       /* 이미 닫힘 */
     }
     this.ws = null;
+    this.token = '';
     this.session = null;
     this.server = null;
     this.ready = false;

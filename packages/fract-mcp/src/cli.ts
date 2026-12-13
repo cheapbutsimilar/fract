@@ -72,7 +72,7 @@ async function main(): Promise<void> {
     log(`bridge  ${bridge.url}`);
     log(`token   ${args.token.slice(0, 6)}… (fragment only — never logged in full)`);
     log('');
-    log('1) FRACT 를 열고 Console 탭에서 이 주소로 연결하세요:');
+    log('1) FRACT 를 열고 MCP 탭에서 이 주소로 연결하세요:');
     log(`   ${pairing}`);
     log('');
     log('2) MCP 클라이언트에 등록:');

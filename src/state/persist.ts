@@ -4,12 +4,13 @@
 import { normalizeDoc } from './presets';
 import type { Doc } from './types';
 
-const KEY = 'fract.v2.doc';
+const key = (owner: string) => `fract.v2.doc.${owner}`;
 const VERSION = 2;
 
-export function loadSavedDoc(): Doc | null {
+export function loadSavedDoc(owner: string): Doc | null {
+  if (owner === 'guest') return null;
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(key(owner));
     if (!raw) return null;
     const data = JSON.parse(raw) as { v?: number; doc?: Partial<Doc> };
     if (data.v !== VERSION || !data.doc) return null;
@@ -19,25 +20,12 @@ export function loadSavedDoc(): Doc | null {
   }
 }
 
-export function saveDoc(doc: Doc): void {
+function saveDoc(owner: string, doc: Doc): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ v: VERSION, t: Date.now(), doc }));
+    localStorage.setItem(key(owner), JSON.stringify({ v: VERSION, t: Date.now(), doc }));
   } catch {
     /* 용량 초과·사생활 보호 모드 — 저장만 건너뛴다 */
   }
-}
-
-export function clearSavedDoc(): void {
-  try {
-    localStorage.removeItem(KEY);
-  } catch {
-    /* noop */
-  }
-}
-
-export interface PersistGate {
-  /** 로그인 세션이 있는가 — false(게스트)면 문서를 저장하지 않는다 */
-  isSignedIn: () => boolean;
 }
 
 /**
@@ -47,21 +35,21 @@ export interface PersistGate {
 export function startPersistence(
   subscribe: (fn: (s: { doc: Doc; past: unknown[] }, prev: { doc: Doc }) => void) => () => void,
   getState: () => { doc: Doc; past: unknown[] },
-  gate: PersistGate,
+  owner: string,
 ): () => void {
   let timer = 0;
   let dirty = false;
   const flush = (): void => {
+    if (!timer) return;
     window.clearTimeout(timer);
     timer = 0;
-    if (!gate.isSignedIn()) return;
-    saveDoc(getState().doc);
+    saveDoc(owner, getState().doc);
   };
   const unsub = subscribe((s, prev) => {
     if (s.doc === prev.doc) return;
     dirty = true;
     window.clearTimeout(timer);
-    if (!gate.isSignedIn()) return; // 게스트: 저장하지 않는다(새로고침 시 초기화)
+    if (owner === 'guest') return; // 게스트: 저장하지 않는다(새로고침 시 초기화)
     timer = window.setTimeout(flush, 400);
   });
   const beforeUnload = (e: BeforeUnloadEvent): void => {
@@ -78,6 +66,7 @@ export function startPersistence(
   window.addEventListener('pagehide', flush);
   document.addEventListener('visibilitychange', hide);
   return () => {
+    flush();
     unsub();
     window.removeEventListener('beforeunload', beforeUnload);
     window.removeEventListener('pagehide', flush);

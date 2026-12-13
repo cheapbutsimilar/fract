@@ -1,4 +1,4 @@
-// Console 모드의 연결 상태·호출 로그 저장소.
+// MCP 모드의 연결 상태·호출 로그 저장소.
 // 이 파일은 항상 번들에 있지만 매우 작다 — 실제 WebSocket 클라이언트와 스토어 조작 코드(src/mcp/bridge.ts,
 // src/mcp/methods.ts)는 사용자가 [Connect] 를 누를 때만 동적 import 되므로, MCP 를 안 쓰면 소켓·타이머가 0 이다.
 import { create } from 'zustand';
@@ -86,7 +86,13 @@ export const useConsole = create<ConsoleState>()((set, get) => ({
     if (bridge) bridge.disconnect();
     set({ status: 'disconnected', session: null, server: null, error: null });
   },
-  setEndpoint: (v) => set({ endpoint: v }),
+  setEndpoint: (v) => {
+    const fragment = v.split('#')[1];
+    const q = new URLSearchParams(fragment);
+    const endpoint = q.get('mcp');
+    if (endpoint && q.has('t')) set({ endpoint, token: q.get('t') ?? '', paired: true });
+    else set({ endpoint: v, paired: false });
+  },
   setToken: (v) => set({ token: v, paired: false }),
   log: (e) =>
     set((s) => ({

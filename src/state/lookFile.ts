@@ -28,7 +28,7 @@ const node = z
   })
   .refine((n) => (n.type === 'shader') === !!n.shader);
 const map = z.object({ src: z.enum(['bass', 'level', 'treble']), amount: num.min(-2).max(2) });
-const graph = z.object({
+export const graph = z.object({
   autoBalance: z.boolean(),
   markersEnabled: z.boolean(),
   bg: color,

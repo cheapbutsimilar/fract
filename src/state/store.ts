@@ -46,10 +46,20 @@ export interface ExportOpts {
 
 export const DEFAULT_EXPORT: ExportOpts = { format: 'png', scale: 2, side: 1080, fps: 60 };
 
+export const compactWorkspace = typeof window === 'undefined' ? null : window.matchMedia('(width < 1024px)');
+
+interface HistoryEntry {
+  doc: Doc;
+  lookId: string | null;
+  shaderSel: string | null;
+}
+
+const historyEntry = ({ doc, lookId, shaderSel }: HistoryEntry): HistoryEntry => ({ doc, lookId, shaderSel });
+
 interface State {
   doc: Doc;
-  past: Doc[];
-  future: Doc[];
+  past: HistoryEntry[];
+  future: HistoryEntry[];
   lastEdit: number;
 
   view: View;
@@ -198,11 +208,6 @@ export const useStore = create<State>()((set, get) => ({
       /* private mode */
     }
     set({ intro: false });
-    // 스튜디오에 들어와도 소스가 없으면 빈 드롭존만 보인다 → 대표 샘플을 바로 올린다(룩은 기본 문서가 이미 시그니처).
-    // (순환 import 를 피하려고 동적 import — 실패해도 빈 드롭존으로 남을 뿐이다)
-    void import('../ui/actions')
-      .then((m) => m.ensureEntryMedia())
-      .catch(() => undefined);
   },
   showIntro: () => set({ intro: true, exportOpen: false, cellMenu: null }),
   past: [],
@@ -210,8 +215,8 @@ export const useStore = create<State>()((set, get) => ({
   lastEdit: 0,
 
   view: 'studio',
-  tab: 'stretch',
-  leftOpen: true,
+  tab: compactWorkspace?.matches ? null : 'stretch',
+  leftOpen: !compactWorkspace?.matches,
   timelineOpen: false,
   compare: false,
   bypass: false,
@@ -246,10 +251,12 @@ export const useStore = create<State>()((set, get) => ({
     const next = fn(s.doc);
     if (next === s.doc) return;
     const now = performance.now();
-    const fresh = opts?.fresh || now - s.lastEdit > GESTURE_MS;
+    const fresh = opts?.fresh || !s.lastEdit || now - s.lastEdit > GESTURE_MS;
     set({
       doc: next,
-      past: fresh ? [...s.past.slice(-(HISTORY_MAX - 1)), s.doc] : s.past,
+      shaderSel: s.shaderSel && next.pipeline.some((n) => n.id === s.shaderSel) ? s.shaderSel : null,
+      maskEdit: s.maskEdit && G.locate(next, s.maskEdit)?.node.shader ? s.maskEdit : null,
+      past: fresh ? [...s.past.slice(-(HISTORY_MAX - 1)), historyEntry(s)] : s.past,
       future: [],
       lastEdit: now,
     });
@@ -258,13 +265,13 @@ export const useStore = create<State>()((set, get) => ({
     const s = get();
     if (!s.past.length) return;
     const prev = s.past[s.past.length - 1];
-    set({ doc: prev, past: s.past.slice(0, -1), future: [s.doc, ...s.future], lastEdit: 0, cellMenu: null });
+    set({ ...prev, maskEdit: null, past: s.past.slice(0, -1), future: [historyEntry(s), ...s.future], lastEdit: 0, cellMenu: null });
   },
   redo: () => {
     const s = get();
     if (!s.future.length) return;
     const next = s.future[0];
-    set({ doc: next, past: [...s.past, s.doc], future: s.future.slice(1), lastEdit: 0, cellMenu: null });
+    set({ ...next, maskEdit: null, past: [...s.past, historyEntry(s)], future: s.future.slice(1), lastEdit: 0, cellMenu: null });
   },
 
   setStretch: (p) => get().mutate((d) => ({ ...d, stretch: { ...d.stretch, ...p } })),
@@ -472,7 +479,22 @@ export const useStore = create<State>()((set, get) => ({
   modSet: (id, amount) => get().mutate((d) => G.setModAmount(d, id, amount)),
   modRemove: (id) => get().mutate((d) => G.removeMod(d, id), { fresh: true }),
 
-  ui: (p) => set(p.view === 'flow' && get().view !== 'flow' ? { leftOpen: true, ...p } : p),
+  ui: (p) => {
+    if (!p.view) {
+      if (compactWorkspace?.matches && p.leftOpen) return set({ tab: null, ...p });
+      if (compactWorkspace?.matches && p.tab) return set({ leftOpen: false, ...p });
+      return set(p);
+    }
+    const switching = p.view !== get().view;
+    set({
+      cellMenu: null,
+      exportOpen: false,
+      ...(p.view === 'console' && { tool: 'select' }),
+      ...(switching && p.view === 'flow' && { leftOpen: true }),
+      ...(switching && compactWorkspace?.matches && { leftOpen: false, tab: null }),
+      ...p,
+    });
+  },
   setExp: (p) => set((s) => ({ exp: { ...s.exp, ...p } })),
   notify: (msg) => {
     set({ toast: msg });

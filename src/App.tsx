@@ -6,7 +6,7 @@ import { generateThumbs } from './engine/thumbs';
 import { startLibrary } from './state/library';
 import { loadSavedDoc, startPersistence } from './state/persist';
 import { useLibrary } from './state/library';
-import { useStore, useT } from './state/store';
+import { compactWorkspace, useStore, useT } from './state/store';
 import { runtime } from './state/runtime';
 import { ActionBar } from './ui/ActionBar';
 import { ensureEntryMedia, inspire, openFiles } from './ui/actions';
@@ -29,7 +29,7 @@ function Toast() {
   const toast = useStore((s) => s.toast);
   if (!toast) return null;
   return (
-    <div role="status" className="kx-pop kx-glass fixed left-1/2 top-16 z-[90] -translate-x-1/2 rounded-full px-4 py-2 text-[12px] text-fg">
+    <div role="status" className="kx-pop kx-glass pointer-events-none fixed left-1/2 top-16 max-lg:top-32 z-[90] -translate-x-1/2 rounded-full px-4 py-2 text-[12px] text-fg">
       {toast}
     </div>
   );
@@ -92,41 +92,57 @@ export default function App() {
 
   useEffect(startLibrary, []);
   useEffect(startLayers, []);
-  // #mcp=…&t=… 페어링 URL 로 들어왔으면 토큰을 주소창에서 지우고 Console 로 안내한다(연결은 사용자가 누른다)
+  useEffect(() => {
+    const media = compactWorkspace;
+    if (!media) return;
+    const resize = () => {
+      const s = useStore.getState();
+      s.ui({ leftOpen: !media.matches, tab: media.matches ? null : s.tab ?? 'stretch' });
+    };
+    media.addEventListener('change', resize);
+    return () => media.removeEventListener('change', resize);
+  }, []);
+  // #mcp=…&t=… 페어링 URL 로 들어왔으면 토큰을 주소창에서 지우고 MCP 로 안내한다(연결은 사용자가 누른다)
   useEffect(() => {
     if (readPairingFromLocation()) {
       useStore.setState({ intro: false });
-      useStore.getState().ui({ view: 'console', cellMenu: null });
+      useStore.getState().ui({ view: 'console' });
     }
   }, []);
   useEffect(() => {
     engine.start();
     // 컨텍스트 손실 중 만들어진 썸네일은 비어 있을 수 있으므로 복구 시 다시 만든다
     engine.onGlRestored = () => void generateThumbs();
-    // 첫 화면부터 캔버스가 살아 있게: 소스가 없으면 대표 샘플 + 시그니처 룩
-    void ensureEntryMedia();
     // 로그인 사용자만 문서를 자동 저장한다(게스트는 새로고침 시 초기화).
     // 화면을 띄운 직후에는 Supabase 세션 복원이 아직 끝나지 않았으므로, 로그인 상태가 확인되는 순간
     // 아직 편집 전이라면 저장본을 한 번 복원한다.
-    const signedIn = () => useLibrary.getState().owner !== 'guest';
-    const stop = startPersistence(useStore.subscribe, useStore.getState, { isSignedIn: signedIn });
-    let restored = false;
-    const restore = () => {
-      if (restored || !signedIn()) return;
-      restored = true;
-      const saved = loadSavedDoc();
+    const persist = (owner: string) => {
       const now = useStore.getState();
-      if (!saved || now.lastEdit !== 0 || now.past.length) return;
-      useStore.setState({ doc: saved, lookId: null });
-      now.notify('로그인 계정의 작업을 복원했습니다');
+      if (!now.lastEdit && !now.past.length && !now.future.length) {
+        const saved = loadSavedDoc(owner);
+        if (saved) {
+          useStore.setState({ doc: saved, lookId: null, shaderSel: null, maskEdit: null });
+          now.notify('로그인 계정의 작업을 복원했습니다');
+        }
+      }
+      return startPersistence(useStore.subscribe, useStore.getState, owner);
     };
-    restore();
-    const unsubAuth = useLibrary.subscribe(restore);
+    let stop = persist(useLibrary.getState().owner);
+    const unsubAuth = useLibrary.subscribe(({ owner }, prev) => {
+      if (owner === prev.owner) return;
+      stop();
+      stop = persist(owner);
+    });
     return () => {
       unsubAuth();
       stop();
     };
   }, []);
+
+  // 인트로에서도 미리 로드하고, 실패했으면 입장할 때 다시 시도한다.
+  useEffect(() => {
+    void ensureEntryMedia();
+  }, [intro]);
 
   // 썸네일은 소스가 바뀔 때만 한 번 생성한다.
   useEffect(() => {
@@ -140,7 +156,7 @@ export default function App() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (document.querySelector('dialog[open]')) return;
+      if (e.isComposing || e.defaultPrevented || t?.isContentEditable) return;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') && (t as HTMLInputElement).type !== 'range') return;
       const st = useStore.getState();
       // 단축키 안내가 떠 있으면 Esc·? 만 받는다
@@ -151,6 +167,7 @@ export default function App() {
         }
         return;
       }
+      if (document.querySelector('dialog[open]') || st.busy) return;
       // 인트로 중에는 스튜디오 단축키를 막고 Enter만 입장으로 쓴다
       if (st.intro) {
         // 키를 누르고 있을 때의 반복 keydown도 기본 동작(포커스된 ENTER. 버튼 클릭)을 막아야 한다
@@ -230,10 +247,10 @@ export default function App() {
           st.ui({ view: 'studio' });
           break;
         case '2':
-          st.ui({ view: 'flow', cellMenu: null });
+          st.ui({ view: 'flow' });
           break;
         case '3':
-          st.ui({ view: 'console', cellMenu: null });
+          st.ui({ view: 'console' });
           break;
         case 'Escape':
           if (st.tool === 'pen') st.ui({ tool: 'select' });
@@ -257,10 +274,10 @@ export default function App() {
   return (
     <div className="flex h-full flex-col bg-app text-fg">
       <TopBar />
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
         {view !== 'console' && <LeftPanel key={view} />}
         <main className="flex min-w-0 flex-1 flex-col">
-          <div className="@container relative min-h-0 flex-1">
+          <div className="relative min-h-0 flex-1 [container-type:size]">
             {view === 'studio' ? <Stage /> : view === 'flow' ? <FlowView /> : <ConsoleView />}
             {view !== 'console' && <ActionBar />}
           </div>

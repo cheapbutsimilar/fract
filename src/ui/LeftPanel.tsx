@@ -83,12 +83,13 @@ export function LeftPanel() {
     <aside
       aria-label={nodes ? 'Nodes' : 'Looks'}
       aria-hidden={!open}
+      inert={!open}
       className={cx(
-        'shrink-0 overflow-hidden border-line bg-s1 transition-[width] duration-200 ease-[var(--ease-out-expo)]',
+        'shrink-0 overflow-hidden border-line bg-s1 max-lg:absolute max-lg:inset-y-0 max-lg:left-0 max-lg:z-35 max-lg:shadow-2xl transition-[width] duration-200 ease-[var(--ease-out-expo)]',
         open ? 'w-[292px] border-r' : 'w-0',
       )}
     >
-      <div className="flex h-full w-[292px] flex-col">
+      <div className="flex h-full w-[292px] flex-col overflow-y-auto">
         {flow && (
           <div className="flex shrink-0 items-center gap-1 border-b border-line px-3 py-2">
             {['Nodes', 'Looks'].map((label) => (
@@ -150,7 +151,7 @@ export function LeftPanel() {
                 ))}
               </div>
             </div>
-            <div className="kx-scroll min-h-0 flex-1 px-4 pb-6">
+            <div className="kx-scroll min-h-32 flex-1 px-4 pb-6">
               {cat === 'mine' && <MyLooks items={saved} />}
               <div className="grid grid-cols-2 gap-x-2.5 gap-y-3.5">
                 {list.map((l) => (

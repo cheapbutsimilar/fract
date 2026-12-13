@@ -659,7 +659,7 @@ export function Timeline() {
       aria-hidden={!open}
       inert={!open}
       className={cx(
-        'relative shrink-0 overflow-hidden border-line bg-s1',
+        '@container relative flex max-h-[max(150px,calc(100%-180px))] shrink-0 flex-col overflow-hidden border-line bg-s1',
         resizing ? 'transition-none' : 'transition-[height] duration-[240ms] ease-[var(--ease-out-expo)]',
       )}
       style={{ height: open ? panelHeight(layout.height) : 0, borderTopWidth: open ? 1 : 0 }}
@@ -694,7 +694,7 @@ export function Timeline() {
       )}
       {open && (
         <div className="grid h-7 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-line px-3">
-          <span className="kx-label">Audio / Motion</span>
+          <span className="kx-label truncate @max-[360px]:invisible">Audio / Motion</span>
           <FrameReadout />
           <span className="flex justify-end">
             <IconBtn title={t('패널 닫기')} onClick={() => ui({ timelineOpen: false })} className="h-6 w-6">
@@ -704,13 +704,13 @@ export function Timeline() {
         </div>
       )}
       {open && <Markers />}
-      <div ref={row} data-timeline-body className="@container relative flex overflow-hidden" style={{ height: layout.height }}>
+      <div ref={row} data-timeline-body className="@container relative flex min-h-0 overflow-x-auto overflow-y-hidden @max-[640px]:flex-col @max-[640px]:overflow-y-auto" style={{ height: layout.height }}>
         {/* 트랜스포트 + 리듬 */}
         <div
           ref={leftCol}
           data-timeline-col="left"
           style={{ width: layout.left }}
-          className="kx-scroll flex shrink-0 flex-col gap-3 overflow-y-auto border-r border-line p-4 @max-[550px]:order-2"
+          className="kx-scroll flex shrink-0 flex-col gap-3 overflow-y-auto border-r border-line p-4 @max-[640px]:order-2 @max-[640px]:w-full!"
         >
           <div className="flex items-center gap-2.5">
             <button
@@ -727,14 +727,14 @@ export function Timeline() {
         </div>
 
         {/* 마커 트랙 + 타임라인 + EQ */}
-        <div className="flex min-w-[240px] flex-1 flex-col gap-2.5 overflow-y-auto p-4">
+        <div className="flex min-w-[240px] flex-1 @max-[700px]:min-w-[186px] @max-[640px]:flex-none flex-col gap-2.5 overflow-y-auto p-4">
           <div className="flex h-5 shrink-0 items-center justify-between">
             <span className="@max-[860px]:hidden">
               <SourceBadge />
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               {audio ? (
-                <span className="flex items-center gap-1.5 text-[11.5px] text-fg2">
+                <span className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-fg2">
                   <Music size={12} />
                   <span className="max-w-[220px] truncate">{audio.name}</span>
                   <button
@@ -763,7 +763,7 @@ export function Timeline() {
           ref={rightCol}
           data-timeline-col="right"
           style={{ width: layout.right }}
-          className={cx('kx-scroll shrink-0 overflow-y-auto border-l border-line px-4 py-3 @max-[550px]:order-3')}
+          className="kx-scroll shrink-0 overflow-y-auto border-l border-line px-4 py-3 @max-[640px]:order-3 @max-[640px]:w-full!"
         >
           <div className="mb-2 flex items-center justify-between pr-2">
             <span className="kx-label">Reactive Mapping</span>

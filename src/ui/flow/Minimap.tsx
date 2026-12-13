@@ -90,7 +90,7 @@ export function Minimap() {
   };
 
   return (
-    <div data-flow-ui="" className="kx-glass absolute bottom-20 right-4 z-20 w-[22%] max-w-[210px] overflow-hidden rounded-lg">
+    <div data-flow-ui="" className="kx-glass absolute bottom-20 [@container(height<300px)]:hidden right-4 z-20 w-[22%] max-w-[210px] overflow-hidden rounded-lg">
       <canvas
         ref={ref}
         style={{ aspectRatio: W / H }}

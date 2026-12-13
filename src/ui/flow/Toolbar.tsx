@@ -10,7 +10,7 @@ function Tb({ title, onClick, children }: { title: string; onClick: () => void; 
       type="button"
       title={title}
       onClick={onClick}
-      className="flex h-7 items-center gap-1.5 rounded-md px-2 text-[11.5px] text-fg2 transition-colors hover:bg-white/[0.07] hover:text-fg"
+      className="flex h-7 shrink-0 items-center whitespace-nowrap gap-1.5 rounded-md px-2 text-[11.5px] text-fg2 transition-colors hover:bg-white/[0.07] hover:text-fg"
     >
       {children}
     </button>
@@ -53,22 +53,22 @@ export function Toolbar({
   }, [ctl]);
   return (
     <div data-flow-ui="" className="pointer-events-none absolute left-3 right-3 top-3 z-20 flex flex-wrap items-start justify-between gap-2">
-      <div className="kx-glass pointer-events-auto flex flex-wrap items-center gap-0.5 rounded-lg p-1">
+      <div className="kx-glass pointer-events-auto flex shrink-0 items-center gap-0.5 rounded-lg p-1">
         {!leftOpen && <Tb title={t('탐색기 펼치기')} onClick={() => useStore.getState().ui({ leftOpen: true })}>
           <PanelLeftOpen size={14} />
         </Tb>}
-        <span className="kx-label px-2 !text-fg">Flow</span>
-        <i className="mx-0.5 block h-4 w-px bg-white/10" />
+        <span className="kx-label px-2 !text-fg @max-[540px]:hidden">Flow</span>
+        <i className="mx-0.5 block h-4 w-px bg-white/10 @max-[540px]:hidden" />
         <Tb title={t('미연결 노드 추가')} onClick={onAdd}>
-          <Plus size={13} /> {t('미연결 노드 추가')}
+          <Plus size={13} /> <span className="@max-[820px]:sr-only">{t('미연결 노드 추가')}</span>
         </Tb>
         <Tb title={t('같은 소스에서 갈라지는 비교용 브랜치')} onClick={onBranch}>
-          <GitBranch size={13} /> {t('브랜치')}
+          <GitBranch size={13} /> <span className="@max-[820px]:sr-only">{t('브랜치')}</span>
         </Tb>
         <Tb title={t('자동 정렬') + ' (R)'} onClick={onArrange}>
-          <LayoutGrid size={13} /> {t('자동 정렬')} <kbd className="text-fg3">R</kbd>
+          <LayoutGrid size={13} /> <span className="@max-[820px]:sr-only">{t('자동 정렬')} <kbd className="text-fg3">R</kbd></span>
         </Tb>
-        <i className="mx-0.5 block h-4 w-px bg-white/10" />
+        <i className="mx-0.5 block h-4 w-px bg-white/10 @max-[540px]:hidden" />
         <Tb title={t('화면에 맞추기 (F)')} onClick={onFit}>
           <Maximize size={13} />
         </Tb>
@@ -77,7 +77,7 @@ export function Toolbar({
         </Tb>
         <span ref={zoom} className="w-11 text-center font-mono text-[10.5px] tabular-nums text-fg3" data-flow-zoom="" />
       </div>
-      <div className="kx-glass pointer-events-auto flex h-9 items-center gap-2 rounded-full px-3">
+      <div className="kx-glass pointer-events-auto flex h-9 shrink-0 items-center gap-2 rounded-full px-3">
         {mode === 'Backdrop' && (
           <input type="range" aria-label="Backdrop opacity" min={0.05} max={1} step={0.01}
             value={opacity} onChange={(e) => onOpacity(e.target.valueAsNumber)} className="w-20 accent-accent" />

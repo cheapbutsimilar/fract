@@ -246,8 +246,13 @@ export function FlowCanvas() {
   // ── 키보드 ──
   useEffect(() => {
     // Space: 누르고 있는 동안 팬 모드. 드래그 없이 떼면 재생/정지(App 단축키와 동일한 동작)
+    const blocked = (e: KeyboardEvent) => {
+      const s = useStore.getState();
+      return e.isComposing || e.defaultPrevented || s.busy || s.exportOpen || isTyping(e.target) ||
+        document.querySelector('dialog[open]') || (e.target as Element)?.closest?.('[data-flow-menu]');
+    };
     const down = (e: KeyboardEvent) => {
-      if (e.key !== ' ' || isTyping(e.target) || (e.target as Element)?.closest?.('[data-flow-menu]')) return;
+      if (e.key !== ' ' || blocked(e)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       if (e.repeat || space.current.down) return;
@@ -256,8 +261,8 @@ export function FlowCanvas() {
     };
     const up = (e: KeyboardEvent) => {
       if (e.key !== ' ' || !space.current.down) return;
+      const used = space.current.used || !!blocked(e);
       e.preventDefault();
-      const used = space.current.used;
       space.current = { down: false, used: false };
       if (root.current) root.current.style.cursor = '';
       if (!used) {
@@ -270,7 +275,7 @@ export function FlowCanvas() {
       if (root.current) root.current.style.cursor = '';
     };
     const keys = (e: KeyboardEvent) => {
-      if (isTyping(e.target) || (e.target as Element)?.closest?.('[data-flow-menu]')) return;
+      if (blocked(e)) return;
       const s = useStore.getState();
       const sel = selRef.current;
       const mod = e.ctrlKey || e.metaKey;
@@ -284,7 +289,6 @@ export function FlowCanvas() {
       }
       if (mod || e.altKey) return;
       if (e.key.toLowerCase() === 'r' || (e.key === 'Tab' && !e.shiftKey)) {
-        if (e.isComposing || s.busy || s.exportOpen || document.querySelector('dialog[open]')) return;
         e.preventDefault();
         if (!e.repeat) {
           if (e.key === 'Tab') cycle();

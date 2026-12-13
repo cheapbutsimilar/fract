@@ -8,7 +8,7 @@ FRACT 스튜디오를 AI 에이전트(Claude Code · Codex · Pickle 등 MCP 클
 2. **127.0.0.1 WebSocket 브릿지**(기본 `ws://127.0.0.1:7317/bridge`)를 열어,
 3. 사용자가 열어 둔 **FRACT 탭이 클라이언트로 접속**해 실제 문서를 바꿉니다.
 
-브라우저 쪽 브리지는 FRACT 의 `Console` 탭에서 `Connect` 를 누를 때만 로드됩니다(소켓·폴링 0).
+브라우저 쪽 브리지는 FRACT 의 `MCP` 탭에서 `Connect` 를 누를 때만 로드됩니다(소켓·폴링 0).
 
 ## 실행
 
@@ -17,7 +17,7 @@ npx fract-mcp
 ```
 
 출력되는 페어링 URL(`https://cheapbutsimilar.github.io/fract/#mcp=…&t=…`)을 브라우저에서 열고
-Console 탭에서 **Connect** 를 한 번 누르면 연결됩니다. 토큰은 URL fragment 로만 전달되고 앱이 즉시 주소창에서 지웁니다.
+MCP 탭에서 **Connect** 를 한 번 누르면 연결됩니다. 토큰은 URL fragment 로만 전달되고 앱이 즉시 주소창에서 지웁니다.
 
 MCP 클라이언트 등록:
 

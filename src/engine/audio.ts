@@ -200,10 +200,11 @@ export class AudioEngine {
   }
 
   async load(file: File): Promise<{ duration: number }> {
-    this.unload();
     const ctx = this.ensure();
     const data = await file.arrayBuffer();
-    this.buffer = await ctx.decodeAudioData(data.slice(0));
+    const buffer = await ctx.decodeAudioData(data);
+    this.unload();
+    this.buffer = buffer;
     this.peaks = computePeaks(this.buffer, 1200);
     this.url = URL.createObjectURL(file);
     const el = new Audio(this.url);
