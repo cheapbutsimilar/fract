@@ -57,8 +57,8 @@ export function Toolbar({
         </Tb>}
         <span className="kx-label px-2 !text-fg @max-[540px]:hidden">Flow</span>
         <i className="mx-0.5 block h-4 w-px bg-white/10 @max-[540px]:hidden" />
-        <Tb title={t('미연결 노드 추가')} onClick={onAdd}>
-          <Plus size={13} /> <span className="@max-[820px]:sr-only">{t('미연결 노드 추가')}</span>
+        <Tb title={t('노드')} onClick={onAdd}>
+          <Plus size={13} /> <span className="@max-[820px]:sr-only">{t('노드')}</span>
         </Tb>
         <Tb title={t('같은 소스에서 갈라지는 비교용 브랜치')} onClick={onBranch}>
           <GitBranch size={13} /> <span className="@max-[820px]:sr-only">{t('브랜치')}</span>

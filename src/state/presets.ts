@@ -115,6 +115,8 @@ export function buildLook(spec: LookSpec, prev?: Doc, opts?: { seed?: number }):
     pipeline.push({ id: uid('sh'), type: 'shader', enabled: false, shader: defaultShader('rim') });
   }
 
+  // Imported sources remain available when auditioning another grade.
+  pipeline.unshift(...(prev?.pipeline.filter(n => n.shader?.kind === 'overlay' && (n.shader.mediaId || n.shader.sequence)) ?? []));
   const prevStretch = prev?.stretch;
   const seed = prevStretch?.seedLocked ? prevStretch.seed : (opts?.seed ?? prevStretch?.seed ?? 1337);
   const reactive: ReactiveParams = { ...(prev?.reactive ?? defaultReactive()), ...(spec.reactive ?? {}) };

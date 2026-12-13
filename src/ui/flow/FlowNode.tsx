@@ -3,6 +3,7 @@ import { ChevronDown, Brush } from 'lucide-react';
 import { memo, useState } from 'react';
 import { MOD_SOURCES } from '../../engine/mods';
 import { SHADER_DEFS } from '../../state/shaderDefs';
+import { useLibrary } from '../../state/library';
 import { useStore, useT } from '../../state/store';
 import type { PipeNode } from '../../state/types';
 import { cx, Switch } from '../controls';
@@ -41,7 +42,10 @@ export const PipeCard = memo(function PipeCard({
   const [open, setOpen] = useState(true);
   const setNode = useStore((s) => s.setNode);
   const t = useT();
-  const title = nodeTitle(node);
+  const mediaId = node.shader?.mediaId;
+  const name = useLibrary(s => mediaId && s.items.find(i => i.id === mediaId)?.name);
+  const sequence = node.shader?.sequence;
+  const title = sequence ? 'Sequence · ' + sequence.clips.length : name || nodeTitle(node);
   return (
     <NodeFrame
       id={node.id}
@@ -50,7 +54,7 @@ export const PipeCard = memo(function PipeCard({
       y={y}
       selected={selected}
       dim={!node.enabled}
-      tag={<Badge name={category({ type: node.type, kind: node.shader?.kind })} />}
+      tag={<Badge name={mediaId || sequence ? 'Source' : category({ type: node.type, kind: node.shader?.kind })} />}
       title={title}
       chip={chip}
       chipColor={chipColor}

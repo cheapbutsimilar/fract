@@ -1,6 +1,7 @@
 // UI 전역 액션 (파일 선택, Inspire 등)
 import { engine } from '../engine/engine';
-import { saveEntry, useLibrary } from '../state/library';
+import { insertSources } from '../state/media';
+import { importMedia, useLibrary } from '../state/library';
 import { tr } from '../state/i18n';
 import { INSPIRE_PAIRS, LOOKS, SAMPLES, type Sample } from '../state/presets';
 import { ENTRY_LOOK_ID, useStore } from '../state/store';
@@ -22,12 +23,27 @@ let userMedia = false;
 
 export async function openFiles(files: File[], remember = true): Promise<void> {
   if (files.length) userMedia = true;
-  const owner = useLibrary.getState().owner;
-  for (const f of files) {
-    if (await engine.loadFile(f) && remember) {
-      await saveEntry({ kind: 'media', name: f.name, mime: f.type, size: f.size }, f, false, owner);
-    }
+  if (!remember) {
+    for (const file of files) await engine.loadFile(file);
+    return;
   }
+  const owner = useLibrary.getState().owner;
+  const items = await importMedia(files);
+  if (owner !== useLibrary.getState().owner) return;
+  if (!items.length) {
+    if (files.length === 1) await engine.loadFile(files[0]);
+    return;
+  }
+  const visuals = items.filter(i => !i.mime.startsWith('audio/'));
+  const audio = items.find(i => i.mime.startsWith('audio/'));
+  const fileFor = (item: typeof items[number]) => files[item.importOrder!];
+  if (visuals.length && await engine.loadFile(fileFor(visuals[0])) && visuals.length > 1 && owner === useLibrary.getState().owner) {
+    const ids = visuals.slice(1).map(i => i.id);
+    const st = useStore.getState();
+    st.mutate(doc => insertSources(doc, ids, 'mix'), { fresh: true });
+    st.notify(tr('소스 추가', st.lang) + ' · ' + visuals.length);
+  }
+  if (audio && owner === useLibrary.getState().owner) await engine.loadFile(fileFor(audio));
 }
 
 export const MEDIA_ACCEPT = 'image/png,image/jpeg,image/webp,video/mp4,video/webm,audio/mpeg,audio/wav,.mp3,.wav';

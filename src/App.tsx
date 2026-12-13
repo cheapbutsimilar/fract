@@ -22,6 +22,7 @@ import { Inspector } from './ui/Inspector';
 import { LeftPanel } from './ui/LeftPanel';
 import { CellMenu, Stage } from './ui/Stage';
 import { Timeline } from './ui/Timeline';
+import { MediaWorkspace } from './ui/MediaWorkspace';
 import { TopBar } from './ui/TopBar';
 import { readPairingFromLocation } from './mcp/consoleStore';
 
@@ -56,9 +57,10 @@ function DropOverlay() {
     };
     const drop = (e: DragEvent) => {
       if (!hasFiles(e)) return;
-      e.preventDefault();
       depth = 0;
       setOver(false);
+      if (e.defaultPrevented) return;
+      e.preventDefault();
       void openFiles(Array.from(e.dataTransfer?.files ?? []));
       // 인트로 중에 놓으면 불러온 결과를 볼 수 있도록 스튜디오로 들어간다
       if (useStore.getState().intro) requestEnter();
@@ -249,6 +251,9 @@ export default function App() {
         case '2':
           st.ui({ view: 'flow' });
           break;
+        case '4':
+          st.ui({ view: 'media' });
+          break;
         case '3':
           st.ui({ view: 'console' });
           break;
@@ -275,6 +280,7 @@ export default function App() {
     <div className="flex h-full flex-col bg-app text-fg">
       <TopBar />
       <div className="relative flex min-h-0 flex-1">
+        {view === 'media' ? <MediaWorkspace /> : <>
         {view !== 'console' && <LeftPanel key={view} />}
         <main className="flex min-w-0 flex-1 flex-col">
           <div className="relative min-h-0 flex-1 [container-type:size]">
@@ -284,6 +290,7 @@ export default function App() {
           {view !== 'console' && <Timeline />}
         </main>
         {view === 'studio' && <Inspector />}
+        </>}
       </div>
       <MaskStudio />
       <ShortcutsHelp />

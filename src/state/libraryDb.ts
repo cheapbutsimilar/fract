@@ -34,27 +34,33 @@ export async function fileFor(owner: string, id: string): Promise<Blob | undefin
 
 // 네트워크 응답이 늦게 도착하면 같은 트랜잭션에서 읽은 버전과 대조한다.
 export async function put(owner: string, item: Entry, blob?: Blob, guard?: { modified?: number }) {
+  return putMany(owner, [{ item, blob }], guard);
+}
+
+export async function putMany(owner: string, rows: { item: Entry; blob?: Blob }[], guard?: { modified?: number }) {
   const db = await database();
   const tx = db.transaction(['items', 'files'], 'readwrite');
-  const key = [owner, item.id];
   const store = tx.objectStore('items');
   const files = tx.objectStore('files');
-  const write = () => {
-    if (item.deleted) {
-      files.delete(key);
-      if (owner === 'guest') store.delete(key);
-      else store.put({ id: item.id, kind: item.kind, modified: item.modified, deleted: true }, key);
-    } else {
-      store.put(item, key);
-      if (blob) files.put(blob, key);
-    }
-  };
-  if (guard) {
-    const current = store.get(key);
-    current.onsuccess = () => {
-      if (current.result?.modified === guard.modified) write();
+  for (const { item, blob } of rows) {
+    const key = [owner, item.id];
+    const write = () => {
+      if (item.deleted) {
+        files.delete(key);
+        if (owner === 'guest') store.delete(key);
+        else store.put({ id: item.id, kind: item.kind, modified: item.modified, deleted: true }, key);
+      } else {
+        store.put(item, key);
+        if (blob) files.put(blob, key);
+      }
     };
-  } else write();
+    if (guard) {
+      const current = store.get(key);
+      current.onsuccess = () => {
+        if (current.result?.modified === guard.modified) write();
+      };
+    } else write();
+  }
   return new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onabort = () => reject(tx.error);

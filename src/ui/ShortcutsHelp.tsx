@@ -70,6 +70,7 @@ function HelpDialog({ onClose, t }: { onClose: () => void; t: (s: string) => str
     { keys: ['1'], label: t('Studio — 캔버스에서 직접 편집') },
     { keys: ['2'], label: t('Flow — 노드 그래프로 조립') },
     { keys: ['3'], label: t('MCP — 로컬 fract-mcp 연결과 호출 로그') },
+    { keys: ['4'], label: t('미디어 라이브러리') },
   ];
   const brush: Row[] = [
     { keys: ['['], label: t('브러시 크기 줄이기') },

@@ -40,6 +40,8 @@ function nodeSummary(n: PipeNode): Record<string, unknown> {
       kind: n.shader.kind,
       enabled: n.enabled,
       mix: round(n.shader.mix),
+      mediaId: n.shader.mediaId,
+      sequence: n.shader.sequence,
       mask: MASK_LABELS[mask] ?? 'Off',
       ...(mask === MASK.shape ? { shape: ['Ellipse', 'Rectangle', 'Brush'][n.shader.p.fxShape ?? 0] } : {}),
       ...(n.shader.brush?.length ? { brushStrokes: n.shader.brush.length } : {}),

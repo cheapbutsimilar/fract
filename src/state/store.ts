@@ -21,7 +21,7 @@ import type {
   TypoParams,
 } from './types';
 
-export type View = 'studio' | 'flow' | 'console';
+export type View = 'studio' | 'flow' | 'console' | 'media';
 export type Tool = 'select' | 'pen';
 /** 우측 인스펙터 7개 탭 */
 export type TabId = 'stretch' | 'typo' | 'hud' | 'shader' | 'reactive' | 'layers' | 'output';
@@ -497,7 +497,7 @@ export const useStore = create<State>()((set, get) => ({
     set({
       cellMenu: null,
       exportOpen: false,
-      ...(p.view === 'console' && { tool: 'select' }),
+      ...((p.view === 'console' || p.view === 'media') && { tool: 'select' }),
       ...(switching && p.view === 'flow' && { leftOpen: true }),
       ...(switching && compactWorkspace?.matches && { leftOpen: false, tab: null }),
       ...p,

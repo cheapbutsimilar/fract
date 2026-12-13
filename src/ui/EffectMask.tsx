@@ -58,7 +58,9 @@ export function EffectMask({ node }: { node: PipeNode }) {
   };
   return (
     <>
-      {st.kind === 'overlay' && <MediaPicker id={node.id} mediaId={st.mediaId} />}
+      {st.kind === 'overlay' && (st.sequence
+        ? <Btn onClick={() => useStore.getState().ui({ view: 'media', shaderSel: node.id })}>{t('시퀀스 편집')}</Btn>
+        : <MediaPicker id={node.id} mediaId={st.mediaId} />)}
       <Section title="Effect Mask">
         <Select label="Mask Mode" value={mode} options={MASK_LABELS.map((label, value) => ({ label, value }))
           .filter((o) => still || o.value !== MASK.subject || mode === MASK.subject)} onChange={choose} />

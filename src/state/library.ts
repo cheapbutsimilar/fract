@@ -3,6 +3,8 @@ import { T } from './i18n';
 import { useStore } from './store';
 import { configured, supabase } from './supabase';
 import * as db from './libraryDb';
+import { allNodes } from './graph';
+import { mediaIds } from './media';
 import type { Doc } from './types';
 
 export type Look = {
@@ -14,6 +16,8 @@ export type Look = {
 };
 export type Media = {
   kind: 'media';
+  folder?: string;
+  importOrder?: number;
   name: string;
   mime: string;
   size: number;
@@ -41,7 +45,7 @@ const notify = (message: string) => useStore.getState().notify(T(message));
 
 async function refresh(owner: string) {
   const items = await db.entries(owner);
-  if (owner === state().owner) set({ items: items.filter((i) => !i.deleted).sort((a, b) => b.modified - a.modified) });
+  if (owner === state().owner) set({ items: items.filter((i) => !i.deleted).sort((a, b) => b.modified - a.modified || (a.kind === 'media' ? a.importOrder ?? 0 : 0) - (b.kind === 'media' ? b.importOrder ?? 0 : 0)) });
 }
 
 // 원본은 변경 불가능한 UUID 경로에 저장한다. 이름 변경은 메타데이터만 바꾼다.
@@ -202,6 +206,53 @@ export async function saveEntry(value: Look | Media | Entry, file?: Blob, delete
     notify('저장 공간 또는 브라우저 권한을 확인하세요');
     return null;
   }
+}
+
+// One transaction, one library refresh and one sync request per batch.
+async function saveMediaBatch(rows: { item: SavedMedia; blob?: Blob }[]) {
+  const { owner } = state();
+  if (!rows.length) return [];
+  try {
+    await db.putMany(owner, rows);
+    if (owner !== state().owner) return [];
+    await refresh(owner);
+    void syncLibrary();
+    return owner === state().owner ? rows.map(r => r.item) : [];
+  } catch {
+    notify('저장 공간 또는 브라우저 권한을 확인하세요');
+    return [];
+  }
+}
+
+export function importMedia(files: File[], folder = '') {
+  const formats: Record<string, string> = {
+    png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif',
+    mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', m4v: 'video/mp4',
+    mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', flac: 'audio/flac',
+  };
+  const rows: { item: SavedMedia; blob: File }[] = [];
+  const modified = Date.now();
+  for (const [importOrder, blob] of files.entries()) {
+    const ext = blob.name.split('.').pop()!.toLowerCase();
+    const mime = /^(image|video|audio)\//.test(blob.type) ? blob.type : Object.hasOwn(formats, ext) ? formats[ext] : '';
+    if (!mime || !blob.size) continue;
+    rows.push({ item: { kind: 'media', id: newId(), modified, folder, importOrder, name: blob.name, size: blob.size, mime }, blob });
+  }
+  if (rows.length < files.length) notify('지원하지 않는 파일 형식입니다 (PNG · JPG · MP4 · WebM · MP3 · WAV)');
+  return saveMediaBatch(rows);
+}
+
+export function mediaInUse(ids: string[]) {
+  const selection = new Set(ids);
+  const docs = [useStore.getState().doc, ...state().items.flatMap(i => i.kind === 'look' ? [i.doc] : [])];
+  return docs.some(d => [d, ...(d.markers ?? []).map(m => m.look)].some(snapshot =>
+    allNodes(snapshot).some(n => mediaIds(n.shader).some(id => selection.has(id)))));
+}
+
+export function organizeMedia(items: SavedMedia[], changes: { folder: string } | { deleted: true }) {
+  return saveMediaBatch(items.map(item => ({
+    item: { ...item, ...changes, modified: Math.max(Date.now(), item.modified + 1) },
+  })));
 }
 
 export async function mediaFile(item: SavedMedia): Promise<File> {

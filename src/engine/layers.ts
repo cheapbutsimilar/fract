@@ -1,3 +1,4 @@
+import { mediaIds } from '../state/media';
 import { allNodes, outputNodes } from '../state/graph';
 import { useLibrary, mediaFile, type SavedMedia } from '../state/library';
 import { useStore } from '../state/store';
@@ -60,27 +61,33 @@ async function load(layer: Layer) {
 
 // 문서에는 라이브러리 ID만 저장한다. 복제·마커·다른 렌더러가 디코더 하나를 공유한다.
 export function startLayers() {
+  // Limit concurrent downloads and decodes when a long sequence is inserted.
+  const lanes = Array.from({ length: 4 }, () => Promise.resolve());
+  let index = 0;
   const sync = () => {
     const { doc } = useStore.getState();
     const ids = new Set<string>();
     for (const d of [doc, ...doc.markers.map((m) => m.look)]) {
       for (const n of allNodes(d)) {
-        if (n.shader?.kind === 'overlay' && n.shader.mediaId) ids.add(n.shader.mediaId);
+        for (const id of mediaIds(n.shader)) ids.add(id);
       }
     }
-    const { items } = useLibrary.getState();
+    const items = new Map(useLibrary.getState().items.map(i => [i.id, i]));
     for (const [id, layer] of layers) {
-      if (ids.has(id) && items.some((i) => i.id === id)) continue;
+      if (ids.has(id) && items.has(id)) continue;
       release(layer);
       layers.delete(id);
     }
     for (const id of ids) {
       if (layers.has(id)) continue;
-      const item = items.find((i) => i.id === id);
+      const item = items.get(id);
       if (item?.kind !== 'media' || !/^(image|video)\//.test(item.mime)) continue;
       const layer: Layer = { item, ready: Promise.resolve() };
       layers.set(id, layer);
-      layer.ready = load(layer).catch(() => {
+      const slot = index++ % lanes.length;
+      layer.ready = lanes[slot] = lanes[slot].then(() => {
+        if (layers.get(id) === layer) return load(layer);
+      }).catch(() => {
         layer.error = true;
         if (layers.get(id) === layer) useStore.getState().notify('Overlay unavailable · ' + item.name);
       });
@@ -135,31 +142,33 @@ export function syncLayerVideos(time: number, playing: boolean, doc?: Doc, previ
 export async function exportLayers(doc: Doc) {
   const videos = new Set<HTMLVideoElement>();
   for (const n of outputNodes(doc)) {
-    const s = n.shader;
-    if (!n.enabled || s?.kind !== 'overlay' || !s.mediaId) continue;
-    const layer = layers.get(s.mediaId);
-    await layer?.ready;
-    if (!layer?.media || layer.error) throw new Error('Overlay unavailable · ' + (layer?.item.name ?? s.mediaId));
-    if (layer.media instanceof HTMLVideoElement) videos.add(layer.media);
+    if (!n.enabled) continue;
+    for (const id of mediaIds(n.shader)) {
+      const layer = layers.get(id);
+      await layer?.ready;
+      if (!layer?.media || layer.error) throw new Error('Overlay unavailable · ' + (layer?.item.name ?? id));
+      if (layer.media instanceof HTMLVideoElement) videos.add(layer.media);
+    }
   }
   return videos;
 }
 
 export class LayerTextures {
-  private entries = new Map<string, { tex: WebGLTexture; media: Media; time: number }>();
+  private entries = new Map<string, { tex: WebGLTexture; media: Media; time: number; id: string; used: boolean }>();
   constructor(private gl: GL) {}
 
-  get(id: string) {
+  // An image sequence reuses one GPU slot per node, even for hundreds of frames.
+  get(id: string, slot = id) {
     const layer = layers.get(id);
     const media = layer?.media;
     if (!media) return;
     const video = media instanceof HTMLVideoElement;
     const gl = this.gl;
-    let entry = this.entries.get(id);
+    let entry = this.entries.get(slot);
     if (video && (media.readyState < 2 || media.seeking) && !entry) return;
     if (!entry) {
-      entry = { tex: makeTexture(gl), media, time: -1 };
-      this.entries.set(id, entry);
+      entry = { tex: makeTexture(gl), media, time: -1, id, used: true };
+      this.entries.set(slot, entry);
     }
     // 일시정지·내보내기의 정밀 시크는 화면 표시 콜백을 기다리지 않는다.
     const time = video ? (media.paused ? media.currentTime : layer.frame ?? media.currentTime) : 0;
@@ -169,13 +178,18 @@ export class LayerTextures {
       entry.media = media;
       entry.time = time;
     }
+    entry.used = true;
+    entry.id = id;
     const aspect = video ? media.videoWidth / media.videoHeight : media.naturalWidth / media.naturalHeight;
     return { tex: entry.tex, aspect };
   }
 
   finish() {
     for (const [id, entry] of this.entries) {
-      if (layers.get(id)?.media === entry.media) continue;
+      if (entry.used && layers.get(entry.id)?.media === entry.media) {
+        entry.used = false;
+        continue;
+      }
       this.gl.deleteTexture(entry.tex);
       this.entries.delete(id);
     }

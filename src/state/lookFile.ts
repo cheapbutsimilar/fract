@@ -20,13 +20,18 @@ const node = z
         kind: z.enum(SHADER_ORDER),
         mix: unit,
         mediaId: id.optional(),
+        sequence: z.object({
+          fps: z.int().min(1).max(120), start: z.int().min(0).max(1000000), loop: z.boolean(),
+          clips: z.array(z.object({ mediaId: id, frames: z.int().min(1).max(1000000) })).min(1),
+        }).optional(),
         brush: z.array(z.array(unit)).optional(),
         p: z.record(id, num.min(-1e5).max(1e5)),
         c: z.record(id, color),
       })
       .optional(),
   })
-  .refine((n) => (n.type === 'shader') === !!n.shader);
+  .refine((n) => (n.type === 'shader') === !!n.shader)
+  .refine((n) => !n.shader?.sequence || (n.shader.kind === 'overlay' && !n.shader.mediaId));
 const map = z.object({ src: z.enum(['bass', 'level', 'treble']), amount: num.min(-2).max(2) });
 export const graph = z.object({
   autoBalance: z.boolean(),

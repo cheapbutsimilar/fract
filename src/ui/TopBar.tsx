@@ -1,4 +1,4 @@
-import { Download, HelpCircle, MonitorPlay, Power, Redo2, SquareSplitHorizontal, Undo2, Workflow, ZoomIn, ZoomOut } from 'lucide-react';
+import { Images, Download, HelpCircle, MonitorPlay, Power, Redo2, SquareSplitHorizontal, Undo2, Workflow, ZoomIn, ZoomOut } from 'lucide-react';
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { onFrame, runtime } from '../state/runtime';
 import { useStore, useT, type View } from '../state/store';
@@ -27,6 +27,7 @@ function ModeTabs() {
   const modes: ModeSpec[] = [
     { id: 'studio', label: 'Studio', icon: <MonitorPlay size={15} strokeWidth={1.8} />, title: t('Studio — 캔버스에서 직접 편집'), shortcut: '1' },
     { id: 'flow', label: 'Flow', icon: <Workflow size={15} strokeWidth={1.8} />, title: t('Flow — 노드 그래프로 조립'), shortcut: '2' },
+    { id: 'media', label: t('미디어'), icon: <Images size={15} />, title: t('미디어 라이브러리'), shortcut: '4' },
     { id: 'console', label: 'MCP', icon: <ConsoleModeIcon size={15} />, title: t('MCP — 로컬 fract-mcp 연결과 호출 로그'), shortcut: '3' },
   ];
   return (
@@ -44,7 +45,7 @@ function ModeTabs() {
             title={`${m.title} · ${m.shortcut}`}
             onClick={() => ui({ view: m.id })}
             className={cx(
-              'group relative inline-flex h-9 items-center gap-2 rounded-lg px-3.5 max-sm:gap-1 max-sm:px-2 text-[12.5px] font-medium tracking-[-0.01em] transition-[background-color,color,box-shadow] duration-150',
+              'group relative inline-flex h-9 shrink-0 whitespace-nowrap items-center gap-2 rounded-lg px-3.5 max-[900px]:gap-1 max-[900px]:px-2 max-[440px]:px-1.5 max-[375px]:text-[11px] text-[12.5px] font-medium tracking-[-0.01em] transition-[background-color,color,box-shadow] duration-150',
               active
                 ? 'bg-s3 text-fg shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_0_0_1px_rgba(215,255,62,0.3),0_10px_22px_-14px_rgba(215,255,62,0.6)]'
                 : 'text-fg3 hover:bg-s2 hover:text-fg2',
@@ -152,12 +153,12 @@ export function TopBar() {
 
   return (
     <header className="relative z-40 flex min-h-12 shrink-0 flex-wrap items-center gap-x-2 border-b border-line bg-app px-3.5 max-sm:px-2 max-lg:pb-1">
-      <div className="flex h-[47px] flex-1 items-center gap-5 max-sm:justify-between max-sm:gap-1">
-        <Logo />
+      <div className="flex h-[47px] flex-1 items-center gap-5 max-[780px]:justify-between max-[780px]:gap-1 max-[780px]:basis-full">
+        <div className="max-[370px]:hidden"><Logo /></div>
         <ModeTabs />
       </div>
 
-      <div className="flex items-center gap-1 max-[1120px]:order-last max-[1120px]:basis-full max-[1120px]:justify-center max-sm:gap-0">
+      <div className="flex items-center gap-1 max-[1220px]:order-last max-[1220px]:basis-full max-[1220px]:justify-center max-sm:gap-0">
         <IconBtn title={t('축소')} onClick={() => step(-1)} disabled={view !== 'studio'}>
           <ZoomOut size={15} strokeWidth={1.7} />
         </IconBtn>
@@ -200,7 +201,7 @@ export function TopBar() {
         </IconBtn>
       </div>
 
-      <div className="flex flex-1 items-center justify-end gap-2 max-sm:basis-full max-sm:justify-between max-sm:py-1">
+      <div className="flex flex-1 items-center justify-end gap-2 max-[780px]:basis-full max-[780px]:justify-between max-[780px]:py-1">
         <Fps />
         <IconBtn
           title={t('단축키 안내 ( ? )')}

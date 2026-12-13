@@ -9,6 +9,7 @@ import type { Balance } from './balance';
 import { Masks, withMask } from './masks';
 import { MASK } from '../fx/params';
 import { useSubject } from './subject';
+import { mediaAt } from '../state/media';
 import { LayerTextures } from './layers';
 import { drawHud } from './hud';
 import { hasMods, modValue, type Signals } from './mods';
@@ -16,6 +17,18 @@ import { packCells, type Cell } from './quadtree';
 import * as S from './shaders';
 import type { Track } from './tracker';
 import { drawTypo, layoutTypo, type TypoLayout } from './typo';
+
+// Auto-balance restores detail from the base image. A replacement source must not inherit that image.
+function replacesBase(n: PipeNode, time: number) {
+  const s = n.shader;
+  return n.enabled && s?.kind === 'overlay' && !s.p.mode && !s.p.fxMask && s.mix === 1 &&
+    (s.p.opacity ?? 1) === 1 && !!mediaAt(s, time);
+}
+
+function balanceOutput(f: FrameInput) {
+  return f.doc.autoBalance && !f.doc.pipeline.some(n => replacesBase(n, f.time)) &&
+    !f.doc.branches.some(b => b.blend?.mode === 'normal' && b.blend.opacity === 1 && b.pipeline.some(n => replacesBase(n, f.time)));
+}
 
 export interface FrameInput {
   doc: Doc;
@@ -616,7 +629,8 @@ export class Renderer {
     const src = S.FX_SOURCES[st.kind];
     const masked = !!st.p.fxMask;
     if (st.p.fxMask === MASK.subject && (this.saved?.opts.video || !useSubject.getState().mask)) return cur;
-    const media = st.kind === 'overlay' && st.mediaId ? this.layers.get(st.mediaId) : null;
+    const mediaId = st.kind === 'overlay' && mediaAt(st, f.time);
+    const media = mediaId ? this.layers.get(mediaId, st.sequence ? 'seq:' + node.id : mediaId) : null;
     if (st.kind === 'overlay' && !media) return cur;
     const fx = this.getFx(st.kind);
     const main = masked
@@ -782,7 +796,7 @@ export class Renderer {
     this.begin(this.pPresent, null);
     gl.uniform1i(this.pPresent.u('u_tex'), 0);
     gl.uniform1i(this.pPresent.u('u_orig'), 1);
-    this.setBalance(f.doc.autoBalance);
+    this.setBalance(balanceOutput(f));
     gl.uniform1f(this.pPresent.u('u_split'), f.split);
     this.tex(0, cur);
     this.tex(1, this.base.tex);
@@ -855,11 +869,13 @@ export class Renderer {
     for (const ch of list) {
       let cur = this.base.tex;
       let rect = srcRect;
+      let balance = f.doc.autoBalance;
       for (const node of ch.pipeline) {
         out.set(`before:${node.id}`, rect);
         if (node.enabled) {
           cur = this.runNode(cur, node, f, seen);
-          rect = this.copyTile(cur, slot++, cols, f.doc.autoBalance);
+          if (replacesBase(node, f.time)) balance = false;
+          rect = this.copyTile(cur, slot++, cols, balance);
         }
         out.set(node.id, rect);
       }
@@ -867,7 +883,7 @@ export class Renderer {
       if (composite && ch.out === 'output') this.saveComposite(cur);
       if (composite && ch.blend) this.saveComposite(this.blendBranch(cur, ch.blend));
     }
-    if (composite) out.set('output', this.copyTile(this.composite!.tex, slot++, cols, f.doc.autoBalance));
+    if (composite) out.set('output', this.copyTile(this.composite!.tex, slot++, cols, balanceOutput(f)));
     this.curNode = null;
     this.masks.finish();
     this.layers.finish();

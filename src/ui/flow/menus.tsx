@@ -4,6 +4,7 @@ import {
   AudioLines,
   Copy,
   GitBranch,
+  Images,
   LayoutGrid,
   Maximize,
   Plus,
@@ -56,7 +57,8 @@ export function addNodeItems(pos: NodePos, env: MenuEnv): MenuItem[] {
 
 export function canvasMenu(pos: NodePos, env: MenuEnv): MenuItem[] {
   return [
-    { key: 'add', label: T('미연결 노드 추가'), icon: <Plus size={13} />, items: addNodeItems(pos, env) },
+    { key: 'add', label: T('노드'), icon: <Plus size={13} />, items: addNodeItems(pos, env) },
+    { key: 'sources', label: T('소스 추가'), icon: <Images size={13} />, onSelect: () => useStore.getState().ui({ view: 'media' }) },
     { key: 'media', label: T('미디어 업로드 / 교체'), icon: <Upload size={13} />, onSelect: () => pickFiles(MEDIA_ACCEPT) },
     { key: 'arrange', hint: 'R', label: T('자동 정렬'), icon: <LayoutGrid size={13} />, sep: true, onSelect: env.arrange },
     { key: 'fit', label: T('화면에 맞추기 (Fit)'), icon: <Maximize size={13} />, hint: 'F', onSelect: env.fit },
@@ -68,6 +70,7 @@ export function nodeMenu(id: string, env: MenuEnv): MenuItem[] {
   const doc = st().doc;
   if (id === G.SOURCE_ID) {
     return [
+      { key: 'sources', label: T('소스 추가'), icon: <Images size={13} />, onSelect: () => useStore.getState().ui({ view: 'media' }) },
       { key: 'media', label: T('미디어 업로드 / 교체'), icon: <Upload size={13} />, onSelect: () => pickFiles(MEDIA_ACCEPT) },
       {
         key: 'branch',

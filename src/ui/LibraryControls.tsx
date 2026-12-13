@@ -1,8 +1,8 @@
 import { Files, Pencil, Trash2, UserRound, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { configured, redirectTo, supabase } from '../state/supabase';
-import { useLibrary, saveEntry, mediaFile, syncLibrary, copyGuestLibrary, type Entry } from '../state/library';
-import { useT } from '../state/store';
+import { useLibrary, saveEntry, mediaFile, mediaInUse, syncLibrary, copyGuestLibrary, type Entry } from '../state/library';
+import { useStore, useT } from '../state/store';
 import { T } from '../state/i18n';
 import { MEDIA_ACCEPT, openFiles, pickFiles } from './actions';
 import { Btn, IconBtn } from './controls';
@@ -203,6 +203,10 @@ export function renameEntry(item: Entry) {
 }
 
 export function deleteEntry(item: Entry) {
+  if (item.kind === 'media' && mediaInUse([item.id])) {
+    window.alert(T('사용 중인 파일입니다. 노드 또는 저장한 룩을 먼저 확인하세요.'));
+    return;
+  }
   if (window.confirm(T('라이브러리에서 삭제할까요?') + ' ' + item.name)) void saveEntry(item, undefined, true);
 }
 
@@ -215,6 +219,7 @@ function MediaLibrary({ close }: { close: () => void }) {
     <>
       <div className="flex items-center justify-between text-xs text-fg2">
         {t(statusText[status])}
+        <Btn onClick={() => { close(); useStore.getState().ui({ view: 'media' }); }}>{t('미디어')} ↗</Btn>
         <Btn variant="accent" onClick={() => pickFiles(MEDIA_ACCEPT)}>
           + Upload
         </Btn>

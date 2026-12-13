@@ -145,7 +145,7 @@ export function FlowCanvas() {
   const openQuick = useCallback(
     (clientX: number, clientY: number, target: AddTarget = { kind: 'free' }, title?: string) => {
       setMenu(null);
-      setQuick({ x: clientX, y: clientY, world: ctl.vp.toWorld(clientX, clientY), target, title: title ?? T('미연결 노드 추가') });
+      setQuick({ x: clientX, y: clientY, world: ctl.vp.toWorld(clientX, clientY), target, title: title ?? T('노드') });
     },
     [ctl],
   );

@@ -18,9 +18,13 @@ export const overlay = adjustment({
   params: [
     sel('mode', 'Blend Mode', ['Normal', 'Multiply', 'Screen', 'Overlay', 'Soft Light', 'Difference', 'Add']),
     f('opacity', 'Opacity', 0, 1, 1), ...placement,
+    sel('fit', 'Texture Fit', ['Contain', 'Cover', 'Tile', 'Mirror', 'Stretch']),
   ], colors: [],
 }, `${UV}
-  uv = (uv - 0.5) * max(vec2(1.0), vec2(aspect.x / u_mediaAspect, u_mediaAspect / aspect.x)) + 0.5;
+  vec2 ratio = vec2(aspect.x / u_mediaAspect, u_mediaAspect / aspect.x);
+  if (u_fit < 3.5) uv = (uv - 0.5) * (u_fit == 1.0 ? min(vec2(1.0), ratio) : max(vec2(1.0), ratio)) + 0.5;
+  if (u_fit == 2.0) uv = fract(uv);
+  if (u_fit == 3.0) uv = mirrorB(uv);
   if (all(equal(clamp(uv, 0.0, 1.0), uv))) {
     vec4 layer = texture(u_media, uv);
     c = mix(base, blendB(base, layer.rgb), layer.a * u_opacity);

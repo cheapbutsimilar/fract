@@ -38,6 +38,7 @@ export const SourceCard = memo(function SourceCard({ x, y, selected }: At) {
         <span className="font-mono text-[10px] text-fg3">
           {source ? `${source.kind.toUpperCase()} · ${source.w}×${source.h}` : 'PNG · JPG · MP4 · WEBM'}
         </span>
+        <Btn className="h-6 px-2 text-[11px]" onClick={() => useStore.getState().ui({ view: 'media' })}>+ {T('미디어')}</Btn>
         <Btn className="h-6 px-2 text-[11px]" onClick={() => pickFiles(MEDIA_ACCEPT)}>
           {source ? T('교체') : T('업로드')}
         </Btn>

@@ -35,7 +35,15 @@ export type ShaderKind = CoreShaderKind | ExtShaderKind;
 
 export type NodeType = 'stretch' | 'typo' | 'shader' | 'hud';
 
+export interface ImageSequence {
+  fps: number;
+  start: number;
+  loop: boolean;
+  clips: { mediaId: string; frames: number }[];
+}
+
 export interface ShaderState {
+  sequence?: ImageSequence;
   kind: ShaderKind;
   /** 원본 크기와 무관한 정규화된 좌표. 각 셰이더가 독립적인 스트로크를 가진다. */
   brush?: number[][];
