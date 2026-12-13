@@ -19,7 +19,7 @@ export function lookAt(doc: Doc, time: number): Doc {
 /** 마커를 같은 이름·룩 그대로 새 시각으로 옮긴다(정렬 유지, 같은 시각의 다른 마커는 대체). */
 export function moveMarker(doc: Doc, from: number, to: number, max = Number.POSITIVE_INFINITY): Doc {
   const idx = doc.markers.findIndex((m) => m.at === from);
-  if (idx < 0) return doc;
+  if (idx < 0 || !Number.isFinite(to)) return doc;
   const at = Math.max(0, Math.min(max, Math.round(to * 1000) / 1000));
   if (at === from) return doc;
   const moved = { ...doc.markers[idx], at };

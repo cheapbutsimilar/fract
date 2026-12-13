@@ -32,7 +32,7 @@ function Item({
       title={title ?? label}
       aria-pressed={active}
       className={cx(
-        'inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-[12.5px] transition-colors',
+        'inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 @max-[480px]:px-2 text-[12.5px] transition-colors',
         active ? 'bg-fg text-app' : 'text-fg2 hover:bg-white/[0.07] hover:text-fg',
         disabled && 'pointer-events-none opacity-35',
       )}
@@ -80,7 +80,7 @@ export function ActionBar() {
   return (
     <nav
       aria-label="Primary actions"
-      className="kx-glass absolute bottom-4 left-1/2 z-30 flex w-max max-w-[calc(100%-16px)] -translate-x-1/2 overflow-x-auto [scrollbar-width:none] items-center gap-1 rounded-xl px-1.5 py-1"
+      className="kx-glass absolute bottom-4 left-1/2 z-30 flex w-max max-w-[calc(100%-16px)] -translate-x-1/2 overflow-x-auto items-center gap-1 @max-[480px]:gap-0 rounded-xl px-1.5 py-1"
     >
       <Item icon={<Upload size={14} />} label="Upload" title={t('이미지 · 영상 · 오디오 업로드')} onClick={() => pickFiles(MEDIA_ACCEPT)} />
       <span className="kx-cta shrink-0">

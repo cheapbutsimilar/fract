@@ -108,7 +108,7 @@ export function QuickAdd({
           className="h-full min-w-0 flex-1 bg-transparent text-[12.5px] text-fg outline-none placeholder:text-fg3"
         />
       </div>
-      <div ref={list} className="kx-scroll mt-1 max-h-[340px]" role="listbox" aria-label={t('노드 목록')}>
+      <div ref={list} className="kx-scroll mt-1 max-h-[min(340px,calc(100dvh-100px))]" role="listbox" aria-label={t('노드 목록')}>
         {!flat.length && <div className="px-3 py-4 text-center text-[12px] text-fg3">{t('일치하는 노드가 없습니다')}</div>}
         {groups.map((g) => (
           <div key={g.id} className="pb-1">

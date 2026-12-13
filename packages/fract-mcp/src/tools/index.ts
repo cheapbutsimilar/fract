@@ -29,7 +29,7 @@ export function registerFractTools(server: McpServer, bridge: Bridge): void {
     if (!session?.alive) {
       return fail(
         'BRIDGE_DISCONNECTED',
-        'FRACT 탭이 연결되어 있지 않습니다. 사용자에게 FRACT 의 Console 탭에서 [Connect] 를 눌러 달라고 하세요 (npx fract-mcp 가 출력한 페어링 URL).',
+        'FRACT 탭이 연결되어 있지 않습니다. 사용자에게 FRACT 의 MCP 탭에서 [Connect] 를 눌러 달라고 하세요 (npx fract-mcp 가 출력한 페어링 URL).',
       );
     }
     try {

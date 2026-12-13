@@ -100,7 +100,7 @@ export class Bridge {
     return `ws://127.0.0.1:${this.port}${BRIDGE_PATH}`;
   }
 
-  /** 앱 주소(fragment 페어링 URL) — 사용자가 열면 Console 에 자동으로 채워진다 */
+  /** 앱 주소(fragment 페어링 URL) — 사용자가 열면 MCP 에 자동으로 채워진다 */
   pairingUrl(appBase = 'https://cheapbutsimilar.github.io/fract/', token: string): string {
     const frag = new URLSearchParams({ mcp: this.url, t: token });
     return `${appBase}#${frag.toString()}`;
@@ -109,22 +109,30 @@ export class Bridge {
   async listen(opts: BridgeOptions = {}): Promise<void> {
     const host = opts.host ?? '127.0.0.1';
     const port = opts.port ?? DEFAULT_PORT;
-    await new Promise<void>((resolve, reject) => {
-      const onError = (e: NodeJS.ErrnoException) => {
-        if (e.code === 'EADDRINUSE' && port !== 0) {
-          // 포트가 막혀 있으면 임의 포트로 자동 재시도
-          this.http.listen(0, host, () => resolve());
-        } else reject(e);
+    const listen = (port: number) => new Promise<void>((resolve, reject) => {
+      const ready = () => {
+        this.http.off('error', failed);
+        resolve();
       };
-      this.http.once('error', onError);
-      this.http.listen(port, host, () => resolve());
+      const failed = (error: Error) => {
+        this.http.off('listening', ready);
+        reject(error);
+      };
+      this.http.once('error', failed);
+      this.http.listen(port, host, ready);
     });
-    this.http.off('error', () => undefined);
+    try {
+      await listen(port);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EADDRINUSE' || port === 0) throw e;
+      await listen(0);
+    }
     const addr = this.http.address();
     this.port = typeof addr === 'object' && addr ? addr.port : port;
   }
 
   private onConnection(ws: WebSocket): void {
+    ws.on('error', () => ws.terminate());
     let authed = false;
     const fail = (code: number, reason: string) => {
       try {
@@ -139,6 +147,7 @@ export class Bridge {
       if (!authed) fail(CLOSE.token, 'hello timeout');
     }, 5000);
 
+    ws.once('close', () => clearTimeout(grace));
     ws.once('message', (raw) => {
       clearTimeout(grace);
       let payload: unknown;
@@ -154,7 +163,7 @@ export class Bridge {
         return;
       }
       const h = parsed.data;
-      if (h.protocol && h.protocol !== PROTOCOL_VERSION) {
+      if (h.protocol !== undefined && h.protocol !== PROTOCOL_VERSION) {
         fail(CLOSE.protocol, `protocol ${h.protocol} != ${PROTOCOL_VERSION}`);
         return;
       }
@@ -196,7 +205,6 @@ export class Bridge {
         session.fail('FRACT 탭과의 연결이 닫혔습니다');
         if (this.session === session) this.session = null;
       });
-      ws.on('error', () => undefined);
     });
   }
 
@@ -204,11 +212,15 @@ export class Bridge {
   waitForSession(timeoutMs = 30_000): Promise<BridgeSession> {
     if (this.session?.alive) return Promise.resolve(this.session);
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('브라우저(FRACT 탭)가 연결되지 않았습니다')), timeoutMs);
-      this.waiters.push((s) => {
+      const ready = (s: BridgeSession) => {
         clearTimeout(timer);
         resolve(s);
-      });
+      };
+      const timer = setTimeout(() => {
+        this.waiters = this.waiters.filter((w) => w !== ready);
+        reject(new Error('브라우저(FRACT 탭)가 연결되지 않았습니다'));
+      }, timeoutMs);
+      this.waiters.push(ready);
     });
   }
 

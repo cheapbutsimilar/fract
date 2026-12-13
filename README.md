@@ -42,7 +42,7 @@ npm run dev        # http://localhost:5183
 - 첫 마커 전에는 기본 그래프가 적용됩니다. 마커는 추가 당시 그래프를 복사하며 내부 마커는 제외합니다. 구간을 누르면 해당 위치로 이동하고 같은 시각에 다시 추가하면 교체됩니다. ×로 지우거나 Markers on을 눌러 마커를 잠시 끄고 기본 그래프를 편집할 수 있습니다. 길이 밖의 마커는 보존됩니다.
 - 스크러버 위의 마커 전용 트랙에서 마커를 좌우로 끌면 그 시각이 바뀝니다(끄는 동안 시각이 실시간으로 보이고, 놓을 때 한 번에 반영). 마커 룩 드롭다운은 열지 않고 휠 올리기/내리기로 이전·다음 룩을 고릅니다.
 - Looks → My Looks에서 이름을 입력해 저장합니다. 미리보기, 정지 이미지 길이, 노드와 분기, 배치, 와이어, 펜, 설정과 마커가 포함됩니다. 저장한 룩을 적용하거나 덮어쓰고, 복제, 이름 변경, 삭제, JSON 내보내기와 가져오기를 할 수 있습니다. JSON에는 원본 미디어가 포함되지 않습니다.
-- 상단 파일 아이콘(Media Library)에서 업로드한 이미지, 영상, 오디오를 다시 열거나 이름을 바꾸고 삭제합니다. 게스트 라이브러리는 브라우저의 IndexedDB에 저장되며 작업 중인 그래프는 localStorage에 자동 저장됩니다. 사이트 데이터를 지우면 로컬 사본도 지워집니다.
+- 상단 파일 아이콘(Media Library)에서 업로드한 이미지, 영상, 오디오를 다시 열거나 이름을 바꾸고 삭제합니다. 게스트 라이브러리는 브라우저의 IndexedDB에 저장되며 작업 중인 그래프는 로그인한 경우에만 계정별로 localStorage에 자동 저장됩니다. 사이트 데이터를 지우면 로컬 사본도 지워집니다.
 
 ### 선택 사항 — Supabase 설정
 
@@ -80,16 +80,16 @@ npm run dev        # http://localhost:5183
 
 로그인하지 않은 게스트는 **새로고침하면 편집 중이던 문서가 초기화**됩니다(노드·마스크·셰이더 옵션 등). 대신 `My Looks`, 미디어 라이브러리, 언어·분할 비율 같은 UI 설정은 그대로 남습니다. 로그인하면 계정 기준으로 문서가 자동 저장·복원되고 라이브러리가 동기화됩니다.
 
-## Console · MCP (AI 에이전트 연동)
+## MCP (AI 에이전트 연동)
 
-상단 **Console** 탭은 로컬 [`fract-mcp`](packages/fract-mcp) 브릿지에 붙어, 연결 상태·페어링 토큰·실시간 도구 호출 로그·현재 문서 상태 JSON 을 보여 줍니다.
+상단 **MCP** 탭은 로컬 [`fract-mcp`](packages/fract-mcp) 브릿지에 붙어, 연결 상태·페어링 토큰·실시간 도구 호출 로그·현재 문서 상태 JSON 을 보여 줍니다.
 
 ```bash
 npx fract-mcp     # ws://127.0.0.1:7317/bridge + stdio MCP, 페어링 URL 출력
 claude mcp add fract -- npx -y fract-mcp
 ```
 
-- 브리지는 **옵트인**입니다. Console 에서 Connect 를 누르기 전에는 소켓·타이머가 전혀 없고, 브릿지 코드는 동적 import 되는 별도 청크입니다.
+- 브리지는 **옵트인**입니다. MCP 에서 Connect 를 누르기 전에는 소켓·타이머가 전혀 없고, 브릿지 코드는 동적 import 되는 별도 청크입니다.
 - 토큰은 URL fragment(`#mcp=…&t=…`)로만 전달되고 앱이 즉시 주소창에서 지웁니다.
 - 1단계 도구 9종: `fract_get_state` · `fract_list_looks` · `fract_load_sample` · `fract_apply_look` · `fract_add_node` · `fract_set_param` · `fract_set_mask` · `fract_connect_signal` · `fract_auto_arrange`.
 

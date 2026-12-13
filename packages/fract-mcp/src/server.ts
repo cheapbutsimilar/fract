@@ -9,7 +9,7 @@ export function createMcpServer(bridge: Bridge): McpServer {
     { name: 'fract', version: SERVER_VERSION },
     {
       instructions:
-        'FRACT 스튜디오를 조작하는 도구입니다. 먼저 fract_get_state 로 현재 문서를 읽고, fract_list_looks 로 룩 id 를 확인한 뒤 변경하세요. 모든 도구는 사용자가 열어 둔 로컬 브라우저 탭의 실제 상태를 바꿉니다. 연결이 없으면(BRIDGE_DISCONNECTED) 사용자에게 FRACT Console 탭에서 Connect 를 눌러 달라고 안내하세요.',
+        'FRACT 스튜디오를 조작하는 도구입니다. 먼저 fract_get_state 로 현재 문서를 읽고, fract_list_looks 로 룩 id 를 확인한 뒤 변경하세요. 모든 도구는 사용자가 열어 둔 로컬 브라우저 탭의 실제 상태를 바꿉니다. 연결이 없으면(BRIDGE_DISCONNECTED) 사용자에게 FRACT MCP 탭에서 Connect 를 눌러 달라고 안내하세요.',
     },
   );
   registerFractTools(server, bridge);

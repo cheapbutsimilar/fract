@@ -409,10 +409,10 @@ const DICT: Record<string, string> = {
   '{a} 바이패스': 'Bypass {a}',
   '{a} 활성화': 'Enable {a}',
   '100% 줌 리셋': 'Reset to 100% zoom',
-  // ── 모드 탭 · 마스크 편집기 · Console ───────────────────────────────
+  // ── 모드 탭 · 마스크 편집기 · MCP ───────────────────────────────
   'Studio — 캔버스에서 직접 편집': 'Studio — edit directly on the canvas',
   'Flow — 노드 그래프로 조립': 'Flow — build with the node graph',
-  'Console — 로컬 fract-mcp 연결과 호출 로그': 'Console — local fract-mcp connection and tool log',
+  'MCP — 로컬 fract-mcp 연결과 호출 로그': 'MCP — local fract-mcp connection and tool log',
   '단축키 안내 ( ? )': 'Keyboard shortcuts ( ? )',
   '브러시 크기 줄이기': 'Smaller brush',
   '브러시 크기 키우기': 'Bigger brush',
@@ -427,7 +427,8 @@ const DICT: Record<string, string> = {
   'Shuffle — 룩 · 시드 섞기': 'Shuffle — mix the look and seed',
   '전체 효과 켜기 / 끄기 (Bypass)': 'Toggle all effects (bypass)',
   '이 단축키 안내': 'This shortcuts sheet',
-  'Console — fract-mcp 연결과 호출 로그': 'Console — fract-mcp connection and call log',
+  'fract-mcp 출력의 t= 값': 't= value from fract-mcp',
+  '우클릭 드래그': 'Right-drag',
   '출력 프리뷰 모드 전환 (Graph Only · Split · Backdrop)': 'Cycle the output preview mode (Graph Only · Split · Backdrop)',
   'Auto Arrange — 노드 자동 정렬': 'Auto Arrange — tidy the nodes',
   'Fit — 그래프 전체 보기': 'Fit — see the whole graph',
@@ -474,7 +475,7 @@ const DICT: Record<string, string> = {
   'npm 배포 전에는 저장소에서 직접 실행하세요:': 'Before the npm release, run it from the repo:',
   '아직 호출이 없습니다. 에이전트가 도구를 부르면 시각·도구·인자·응답·소요 시간이 여기에 쌓입니다.':
     'No calls yet. When an agent calls a tool, the time, tool, arguments, response and duration collect here.',
-  '연결은 사용자가 끈 동안에만 유지됩니다 (탭을 닫으면 즉시 종료)': 'The connection lasts only while you keep it on (closing the tab ends it)',
+  '연결은 사용자가 켜 둔 동안에만 유지됩니다 (탭을 닫으면 즉시 종료)': 'The connection lasts only while you keep it on (closing the tab ends it)',
 };
 
 /* eslint-disable no-unused-vars */

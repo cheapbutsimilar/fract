@@ -51,6 +51,18 @@ after(async () => {
   await bridge?.close().catch(() => undefined);
 });
 
+test('사용 중인 포트는 임의 포트로 재시도하고 연결 대기는 시간 초과 후 정리된다', async () => {
+  const fallback = new Bridge(TOKEN);
+  try {
+    await fallback.listen({ port: bridge.port });
+    assert.ok(fallback.port && fallback.port !== bridge.port);
+    assert.equal(fallback.http.listenerCount('error'), 0);
+    await assert.rejects(fallback.waitForSession(10), /FRACT/);
+  } finally {
+    await fallback.close();
+  }
+});
+
 test('tools/list — 1단계 도구 9종', async () => {
   const { tools } = await client.listTools();
   const names = tools.map((t) => t.name).sort();

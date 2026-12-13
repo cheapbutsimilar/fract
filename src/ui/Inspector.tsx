@@ -26,7 +26,7 @@ function RailButton({ id, label, icon, layer }: (typeof TABS)[number]) {
       aria-pressed={active}
       onClick={() => ui({ tab: active ? null : id })}
       className={cx(
-        'relative grid h-[38px] w-[38px] place-items-center rounded-lg border transition-colors',
+        'relative grid shrink-0 h-[38px] w-[38px] place-items-center rounded-lg border transition-colors',
         active ? 'border-line2 bg-s3 text-fg' : 'border-transparent text-fg3 hover:bg-s2 hover:text-fg2',
       )}
     >
@@ -41,14 +41,14 @@ export function Inspector() {
   const hasShader = useStore((s) => s.doc.pipeline.some((n) => n.shader));
   const title = TABS.find((t) => t.id === tab)?.label;
   return (
-    <aside className="flex shrink-0 border-l border-line bg-s1" aria-label="Inspector">
-      <nav className="flex w-[54px] flex-col items-center gap-1 border-r border-line py-2.5" aria-label="Inspector tabs">
+    <aside className="relative flex shrink-0 border-l border-line bg-s1 max-lg:z-34" aria-label="Inspector">
+      <nav className="flex w-[54px] max-sm:w-11 flex-col items-center gap-1 overflow-y-auto border-r border-line py-2.5" aria-label="Inspector tabs">
         {TABS.map((t) => (
           <RailButton key={t.id} {...t} />
         ))}
       </nav>
       {tab && (
-        <div className="flex w-[286px] flex-col">
+        <div className="flex w-[286px] flex-col bg-s1 max-lg:absolute max-lg:inset-y-0 max-lg:right-full max-lg:max-w-[calc(100vw-46px)] max-lg:shadow-2xl">
           <header className="flex h-11 shrink-0 items-center justify-between border-b border-line px-4">
             <h2 className="text-[13px] font-medium tracking-tight text-fg">{title}</h2>
             {tab === 'shader' && hasShader && (

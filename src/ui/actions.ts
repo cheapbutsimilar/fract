@@ -68,10 +68,10 @@ function syncRotation(file: string): void {
 const findSample = (file: string): Sample | undefined => SAMPLES.find((s) => s.file === file);
 
 /** 샘플(퍼블릭 도메인) 미디어를 스테이지에 올린다 — 이미지·영상 모두 */
-async function loadSampleFile(file: string): Promise<void> {
+async function loadSampleFile(file: string): Promise<boolean> {
   const s = findSample(file);
-  if (!s) return;
-  await engine.loadUrl(`./samples/${s.file}`, s.file, { muted: s.kind === 'video' });
+  if (!s) return false;
+  return engine.loadUrl(`./samples/${s.file}`, s.file, { muted: s.kind === 'video' });
 }
 
 /** Inspire: 샘플과 룩을 정해진 순서대로 함께 바꾼다 */
@@ -83,7 +83,7 @@ export async function inspire(): Promise<void> {
     rotationIdx = (rotationIdx + 1) % ROTATION.length;
     const step = ROTATION[rotationIdx];
     userMedia = true;
-    await loadSampleFile(step.file);
+    if (!await loadSampleFile(step.file)) return;
     st.applyLook(step.look);
     st.notify(LOOKS.find((l) => l.id === step.look)?.name ?? step.look);
   } catch (e) {
@@ -109,8 +109,9 @@ export async function loadSample(index: number): Promise<void> {
 }
 
 export function fmtTime(t: number): string {
-  const m = Math.floor(t / 60);
-  const s = t - m * 60;
+  const ticks = Math.round(t * 100);
+  const m = Math.floor(ticks / 6000);
+  const s = (ticks % 6000) / 100;
   return `${String(m).padStart(2, '0')}:${s.toFixed(2).padStart(5, '0')}`;
 }
 
@@ -128,14 +129,7 @@ export function ensureEntryMedia(): Promise<void> {
     // 진입 샘플은 영상 고정 — 저장본이 있어도 사용자가 올린 미디어가 없으면 영상부터 보여 준다
     const s = findSample(ENTRY_SAMPLE_FILE) ?? SAMPLES[0];
     try {
-      // 내려받기만 먼저 하고, 그 사이 사용자가 파일을 올렸으면 양보한다(덮어쓰기 방지)
-      const res = await fetch(`./samples/${s.file}`);
-      if (!res.ok) throw new Error(`fetch ${s.file} ${res.status}`);
-      const blob = await res.blob();
-      if (userMedia || useStore.getState().source) return;
-      syncRotation(s.file);
-      const type = blob.type || (s.kind === 'video' ? 'video/mp4' : 'image/jpeg');
-      await engine.loadFile(new File([blob], s.file, { type }), { muted: s.kind === 'video' });
+      if (await loadSampleFile(s.file)) syncRotation(s.file);
     } catch (e) {
       console.error(e);
       entryRun = null;

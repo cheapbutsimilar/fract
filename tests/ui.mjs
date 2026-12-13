@@ -35,14 +35,38 @@ try {
   for (const [name, key] of [
     ['Studio', '1'],
     ['Flow', '2'],
-    ['Console', '3'],
+    ['MCP', '3'],
   ]) {
     const tab = page.getByRole('tab', { name, exact: true });
     await tab.waitFor();
+    assert.equal(await tab.textContent(), name);
+    assert.equal(await tab.getAttribute('aria-keyshortcuts'), key);
     const title = await tab.getAttribute('title');
+    assert.ok(title.startsWith(name));
     assert.ok(title.includes(key), `${name} 툴팁에 단축키 ${key} 가 없다: ${title}`);
   }
+  const logo = await page.getByAltText('FRACT').evaluate(async (img) => {
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    let opaque = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] && (data[i] !== 255 || data[i + 1] !== 255 || data[i + 2] !== 255)) throw Error('Tinted logo');
+      if (data[i + 3] === 255) opaque++;
+    }
+    return [canvas.width, canvas.height, opaque];
+  });
+  assert.deepEqual(logo.slice(0, 2), [486, 120]);
+  assert.ok(logo[2] > 18000 && logo[2] < 30000);
+  await page.keyboard.press('2');
+  await page.locator('[data-flow-root]').waitFor();
+  await page.evaluate(() => window.__fract.store.getState().ui({ tool: 'pen' }));
   await page.keyboard.press('3');
+  assert.equal(await page.evaluate(() => window.__fract.store.getState().tool), 'select');
   await page.locator('[data-console-root]').waitFor();
   await page.keyboard.press('1');
 
@@ -50,6 +74,10 @@ try {
   await page.keyboard.press('?');
   await page.locator('[data-shortcuts-dialog]').waitFor();
   assert.ok(await page.locator('[data-shortcuts-body]').getByText('Smaller brush').count());
+  assert.match(await page.locator('[data-shortcuts-body]').innerText(), /MCP — local fract-mcp/);
+  await page.keyboard.press('?');
+  await page.locator('[data-shortcuts-dialog]').waitFor({ state: 'detached' });
+  await page.keyboard.press('?');
   await page.keyboard.press('Escape');
   await page.locator('[data-shortcuts-dialog]').waitFor({ state: 'detached' });
   // TopBar 버튼으로도 열린다
@@ -75,7 +103,6 @@ try {
   assert.equal(await page.locator('[data-brush-slider]').count(), 1);
 
   // ④ Alt + 우클릭 좌우 드래그 — 펜 두께가 늘고 커서 원 가이드가 뜬다
-  const stage = page.locator('[data-brush-slider]').locator('..');
   const canvasBox = await page.evaluate(() => {
     const r = window.__fract.engine.canvas.getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
@@ -90,7 +117,28 @@ try {
   const pen2 = await page.evaluate(() => window.__fract.store.getState().doc.pen.width);
   assert.ok(pen2 > pen0, `드래그로 펜 두께가 늘어야 한다 (${pen0} → ${pen2})`);
   assert.equal(dragging, 1);
-  void stage;
+  const pill = await page.locator('[data-brush-slider]').boundingBox();
+  const actions = await page.getByRole('navigation', { name: 'Primary actions' }).boundingBox();
+  assert.ok(pill.y + pill.height < actions.y);
+  const beforeLook = await page.evaluate(() => {
+    const s = window.__fract.store.getState();
+    s.applyLook('luminous-ascii');
+    s.undo();
+    return window.__fract.store.getState().lookId;
+  });
+  assert.equal(beforeLook, 'duo-pop');
+  await page.evaluate(() => {
+    const s = window.__fract.store.getState();
+    s.ui({ tool: 'select', maskEdit: s.doc.pipeline.find((n) => n.shader).id });
+  });
+  const editor = page.getByRole('dialog', { name: 'Mask Editor' });
+  await editor.getByRole('button', { name: 'Brush', exact: true }).click();
+  const size = () => page.evaluate(() => window.__fract.store.getState().doc.pipeline.find((n) => n.shader).shader.p.fxBrush ?? 0.1);
+  const initial = await size();
+  await page.keyboard.press(']');
+  assert.ok(await size() > initial);
+  await page.keyboard.press('Escape');
+  await editor.waitFor({ state: 'detached' });
 
   // ⑤ 멀티 컬러 바 — 팔레트를 켜면 바 색이 2가지 이상으로 갈린다
   const colors = await page.evaluate(async () => {
@@ -127,6 +175,38 @@ try {
   const keys = await page.evaluate(() => Object.keys(localStorage));
   assert.equal(await page.evaluate(() => !!localStorage.getItem('fract.v2.doc')), false, `게스트 문서는 저장되지 않는다: ${keys.join(',')}`);
 
+  assert.ok(!keys.some((k) => k.startsWith('fract.v2.doc.')));
+  await page.evaluate(() => {
+    const s = window.__fract.store.getState();
+    s.setLang('en');
+    s.ui({ playing: false, zoom: 0.25, timelineOpen: true });
+  });
+  for (const [width, height] of [[1440, 900], [1280, 720], [390, 844], [320, 568], [740, 360]]) {
+    await page.setViewportSize({ width, height });
+    await settle();
+    const layout = await page.evaluate(() => {
+      const header = document.querySelector('#root > div > header');
+      const timeline = document.querySelector('[data-timeline-body]');
+      const nav = document.querySelector('[aria-label="Primary actions"]');
+      return {
+        overflow: Math.max(header.scrollWidth - innerWidth, document.body.scrollWidth - innerWidth, timeline.scrollWidth - timeline.clientWidth),
+        actions: nav.getBoundingClientRect().top >= header.getBoundingClientRect().bottom,
+        stage: document.querySelector('main').clientWidth,
+      };
+    });
+    assert.ok(layout.overflow <= 1 && layout.actions && layout.stage >= 260, `${width}: ${JSON.stringify(layout)}`);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.keyboard.press('2');
+  await page.getByTitle('Output preview (Tab)').click();
+  await page.keyboard.press('3');
+  await page.locator('[data-console-root]').waitFor();
+  await page.keyboard.press('?');
+  const dialog = page.locator('[data-shortcuts-dialog]');
+  await dialog.waitFor();
+  for (const el of [dialog, page.locator('[data-console-root]')]) {
+    assert.ok(await el.evaluate((e) => e.scrollWidth <= e.clientWidth));
+  }
   assert.deepEqual(errors, []);
   console.log('모드 탭 · 단축키 안내 · 브러시 크기([, ], Alt+우클릭) · 멀티 컬러 바 · 게스트 새로고침 초기화 통과');
 } finally {

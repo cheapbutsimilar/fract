@@ -4,6 +4,7 @@ import { engine } from '../engine/engine';
 import { modTargets } from '../engine/mods';
 import { MASK, MASK_LABELS, MASK_PARAMS, maskControls } from '../fx/params';
 import { runtime } from '../state/runtime';
+import { graph } from '../state/lookFile';
 import { LOOKS } from '../state/looks';
 import { SAMPLES } from '../state/presets';
 import { SHADER_DEFS, SHADER_ORDER } from '../state/shaderDefs';
@@ -133,7 +134,11 @@ async function loadSample(p: Params): Promise<unknown> {
   if (!file && typeof p.index === 'number') file = SAMPLES[p.index]?.file ?? '';
   const sample = SAMPLES.find((s) => s.file === file || s.file.replace(/\.[^.]+$/, '') === file);
   if (!sample) throw new RpcError('SAMPLE_NOT_FOUND', `샘플을 찾을 수 없습니다: ${file || p.index}`);
-  await engine.loadUrl(`./samples/${sample.file}`, sample.file, { muted: sample.kind === 'video' });
+  if (typeof p.lookId === 'string' && !LOOKS.some((l) => l.id === p.lookId)) {
+    throw new RpcError('LOOK_NOT_FOUND', `룩 ${p.lookId} 가 없습니다.`);
+  }
+  const loaded = await engine.loadUrl(`./samples/${sample.file}`, sample.file, { muted: sample.kind === 'video' });
+  if (!loaded) throw new RpcError('CANCELLED', '다른 소스가 선택되었습니다');
   if (typeof p.lookId === 'string') st.applyLook(p.lookId);
   return { ok: true, source: sourceSummary(), lookId: useStore.getState().lookId };
 }
@@ -163,17 +168,19 @@ function addNode(p: Params): unknown {
   }
   const st = useStore.getState();
   const chain = typeof p.chain === 'string' ? p.chain : G.MAIN;
-  const after = typeof p.after === 'string' ? p.after : undefined;
-  const pos = p.pos && typeof p.pos === 'object' ? (p.pos as { x: number; y: number }) : undefined;
-  // 코어 싱글턴은 이미 있으면 같은 노드를 재사용한다(중복 카드 방지)
-  if (type !== 'shader') {
-    const existing = G.locate(st.doc, type)?.node ?? st.doc.branches.flatMap((b) => b.pipeline).find((n) => n.type === type);
-    if (existing) {
-      st.setNode(existing.id, { enabled: true });
-      return { ok: true, nodeId: existing.id, chain: G.locate(st.doc, existing.id)?.chain ?? chain, reused: true };
-    }
+  const target = G.chains(st.doc).find((c) => c.id === chain);
+  if (!target) throw new RpcError('BAD_PARAMS', `체인 ${chain} 을 찾을 수 없습니다`);
+  const after = typeof p.after === 'string' ? p.after : target.pipeline.at(-1)?.id ?? G.SOURCE_ID;
+  if (after !== G.SOURCE_ID && !target.pipeline.some((n) => n.id === after)) {
+    throw new RpcError('NODE_NOT_FOUND', `체인 ${chain} 에 노드 ${after} 가 없습니다`);
   }
-  const id = st.flowAdd({ type, kind }, { at: after ? { chain, after } : undefined, pos });
+  const pos = p.pos && typeof p.pos === 'object' ? { x: numArgs(p.pos as Params, 'x'), y: numArgs(p.pos as Params, 'y') } : undefined;
+  const existing = type !== 'shader' && target.pipeline.find((n) => n.type === type);
+  if (existing) {
+    st.setNode(existing.id, { enabled: p.enabled !== false });
+    return { ok: true, nodeId: existing.id, chain, reused: true };
+  }
+  const id = st.flowAdd({ type, kind }, { at: { chain, after }, pos });
   if (p.enabled === false) st.setNode(id, { enabled: false });
   return { ok: true, nodeId: id, chain: G.locate(useStore.getState().doc, id)?.chain ?? chain, kind: kind ?? null };
 }
@@ -187,16 +194,22 @@ function setParam(p: Params): unknown {
   const raw = p.value;
   const value = typeof raw === 'boolean' ? (raw ? 1 : 0) : raw;
 
-  if (node.type === 'stretch' || node.type === 'typo' || node.type === 'hud') {
-    const bag = node.type === 'stretch' ? st.doc.stretch : node.type === 'typo' ? st.doc.typo : st.doc.hud;
-    if (!(key in bag)) throw new RpcError('BAD_PARAMS', `${node.type} 에 '${key}' 파라미터가 없습니다`);
-    const patch = { [key]: value } as Partial<import('../state/types').StretchParams> &
-      Partial<import('../state/types').TypoParams> &
-      Partial<import('../state/types').HudParams>;
-    if (node.type === 'stretch') st.setStretch(patch);
-    else if (node.type === 'typo') st.setTypo(patch);
-    else st.setHud(patch);
-    return { ok: true, nodeId, key, value };
+  if (key === 'enabled') {
+    if (value !== 0 && value !== 1) throw new RpcError('BAD_PARAMS', 'enabled 값은 true 또는 false 입니다');
+    st.setNode(nodeId, { enabled: !!value });
+    return { ok: true, nodeId, key, value: !!value };
+  }
+
+  if (node.type !== 'shader') {
+    const type = node.type;
+    const bag = st.doc[type];
+    if (!Object.hasOwn(bag, key) || Array.isArray(Reflect.get(bag, key))) {
+      throw new RpcError('BAD_PARAMS', `${type} 에 '${key}' 파라미터가 없습니다`);
+    }
+    const checked = graph.shape[type].safeParse({ ...bag, [key]: raw });
+    if (!checked.success) throw new RpcError('BAD_PARAMS', `${type}의 '${key}' 값이 잘못되었습니다`);
+    st.mutate((d) => ({ ...d, [type]: checked.data }), { fresh: true });
+    return { ok: true, nodeId, key, value: raw };
   }
 
   if (!node.shader) throw new RpcError('BAD_PARAMS', `${nodeId} 는 셰이더 노드가 아닙니다`);
@@ -208,12 +221,12 @@ function setParam(p: Params): unknown {
     st.setShaderKind(nodeId, next);
     return { ok: true, nodeId, key, value: next };
   }
-  if (key === 'enabled') {
-    st.setNode(nodeId, { enabled: value !== 0 && value !== false });
-    return { ok: true, nodeId, key, value: value !== 0 };
-  }
+  const numeric = () => {
+    if (typeof value !== 'number' || !Number.isFinite(value)) throw new RpcError('BAD_PARAMS', `'${key}' 숫자가 필요합니다`);
+    return value;
+  };
   if (key === 'mix') {
-    const v = clamp(Number(value), 0, 1);
+    const v = clamp(numeric(), 0, 1);
     st.setShaderMix(nodeId, v);
     return { ok: true, nodeId, key, value: v };
   }
@@ -226,7 +239,7 @@ function setParam(p: Params): unknown {
   }
   const pdef = def.params.find((d) => d.key === key) ?? Object.values(MASK_PARAMS).find((d) => d.key === key);
   if (!pdef) throw new RpcError('BAD_PARAMS', `${kind} 에 '${key}' 파라미터가 없습니다`);
-  let v = clamp(Number(value), pdef.min, pdef.max);
+  let v = clamp(numeric(), pdef.min, pdef.max);
   if (pdef.options || pdef.toggle) v = Math.round(v);
   st.setShaderParam(nodeId, key, v);
   return { ok: true, nodeId, key, value: v };
@@ -248,50 +261,41 @@ function setMask(p: Params): unknown {
   if (!node?.shader) throw new RpcError('NODE_NOT_FOUND', `셰이더 노드 ${nodeId} 를 찾을 수 없습니다`);
   const modeName = typeof p.mode === 'string' ? p.mode.toLowerCase() : '';
   const mode = MASK_BY_NAME[modeName];
-  if (mode === undefined) throw new RpcError('BAD_PARAMS', `mode 는 off | luma | color | track | shape | subject 입니다`);
+  if (!Object.hasOwn(MASK_BY_NAME, modeName)) throw new RpcError('BAD_PARAMS', `mode 는 off | luma | color | track | shape | subject 입니다`);
   if (mode === MASK.subject && useStore.getState().source?.kind !== 'image') {
     throw new RpcError('BAD_PARAMS', 'AI Subject 마스크는 정지 이미지에서만 쓸 수 있습니다');
   }
-  st.setShaderParam(nodeId, 'fxMask', mode);
-  const applied: Record<string, number> = {};
-  const allowed = new Set(maskControls({ ...node.shader.p, fxMask: mode }).map((d) => d.key));
+  const params: Record<string, number> = { ...node.shader.p, fxMask: mode };
   if (p.params && typeof p.params === 'object') {
-    for (const [k, v] of Object.entries(p.params as Params)) {
-      const pdef = Object.values(MASK_PARAMS).find((d) => d.key === k);
-      if (!pdef || typeof v !== 'number') continue;
-      const val = clamp(pdef.options || pdef.toggle ? Math.round(v) : v, pdef.min, pdef.max);
-      st.setShaderParam(nodeId, k, val);
-      applied[k] = val;
+    for (const [k, v] of Object.entries(p.params)) {
+      const def = Object.values(MASK_PARAMS).find((d) => d.key === k);
+      if (!def || !Number.isFinite(v)) throw new RpcError('BAD_PARAMS', `잘못된 마스크 파라미터: ${k}`);
+      params[k] = clamp(def.options || def.toggle ? Math.round(v) : v, def.min, def.max);
     }
   }
-  if (typeof p.invert === 'boolean') {
-    st.setShaderParam(nodeId, 'fxInvert', p.invert ? 1 : 0);
-    applied.fxInvert = p.invert ? 1 : 0;
-  }
-  if (typeof p.feather === 'number') {
-    const v = clamp(p.feather, 0, 1);
-    st.setShaderParam(nodeId, 'fxFeather', v);
-    applied.fxFeather = v;
-  }
-  if (Array.isArray(p.brush)) {
-    const strokes = (p.brush as unknown[])
-      .filter((s): s is number[] => Array.isArray(s) && s.length >= 2 && s.every((n) => typeof n === 'number'))
-      .map((s) => s.slice(0, 4096));
+  if (typeof p.invert === 'boolean') params.fxInvert = +p.invert;
+  if (p.feather !== undefined) params.fxFeather = clamp(numArgs(p, 'feather'), 0, 1);
+  let brush = node.shader.brush;
+  if (p.brush !== undefined) {
     if (mode !== MASK.shape) throw new RpcError('BAD_PARAMS', 'brush 경로는 mode:"shape" 일 때만 씁니다');
-    if (node.shader.p.fxShape !== 2) st.setShaderParam(nodeId, 'fxShape', 2);
-    st.mutate(
-      (d) => G.updateNode(d, nodeId, (n) => (n.shader ? { ...n, shader: { ...n.shader, brush: strokes } } : n)),
-      { fresh: true },
-    );
+    if (!Array.isArray(p.brush) || !p.brush.every((path) =>
+      Array.isArray(path) && path.length >= 2 && path.length <= 4096 && path.length % 2 === 0 &&
+      path.every((v) => Number.isFinite(v) && v >= 0 && v <= 1))) {
+      throw new RpcError('BAD_PARAMS', 'brush 경로는 0~1 범위의 x, y 좌표 쌍이어야 합니다');
+    }
+    brush = p.brush;
+    params.fxShape = 2;
   }
-  const cur = G.locate(useStore.getState().doc, nodeId)?.node?.shader;
+  // 검증이 끝난 뒤 한 번만 반영해 잘못된 요청은 문서를 바꾸지 않고 Undo도 한 단계로 끝낸다.
+  const shader = { ...node.shader, p: params, brush };
+  st.mutate((d) => G.updateNode(d, nodeId, (n) => ({ ...n, shader })), { fresh: true });
   return {
     ok: true,
     nodeId,
     mask: MASK_LABELS[mode],
-    params: { ...applied, ...(cur ? cur.p : {}) },
-    brushStrokes: cur?.brush?.length ?? 0,
-    controls: [...allowed],
+    params,
+    brushStrokes: brush?.length ?? 0,
+    controls: maskControls(params).map((d) => d.key),
   };
 }
 

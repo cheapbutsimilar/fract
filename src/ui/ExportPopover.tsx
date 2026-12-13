@@ -154,7 +154,7 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
       ref={ref}
       role="dialog"
       aria-label="Export"
-      className="kx-pop absolute right-3 top-[52px] z-50 w-[272px] rounded-xl border border-line2 bg-s1 p-4 shadow-[0_18px_50px_rgb(0_0_0/0.65)]"
+      className="kx-pop absolute right-3 top-[calc(100%+4px)] z-50 max-h-[calc(100dvh-100%-12px)] w-[272px] overflow-y-auto rounded-xl border border-line2 bg-s1 p-4 shadow-[0_18px_50px_rgb(0_0_0/0.65)]"
     >
       <div className="mb-3.5 text-[13px] font-medium">Export</div>
       <div className="kx-label mb-2">Format</div>

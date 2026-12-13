@@ -1,7 +1,7 @@
-// Console 모드 — 로컬 fract-mcp 연결(페어링)과 실시간 MCP 호출 로그, 현재 FRACT 상태 인스펙터.
+// MCP 모드 — 로컬 fract-mcp 연결(페어링)과 실시간 MCP 호출 로그, 현재 FRACT 상태 인스펙터.
 // 브리지(WebSocket·메서드)는 [Connect] 를 누를 때만 동적 import 되므로 이 화면을 열지 않으면 아무 부하도 없다.
 import { Check, Copy, Plug, PlugZap, RefreshCw, SquareTerminal, Trash2, Unplug, X } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { APP_VERSION } from '../version';
 import { consoleSnapshot, DEFAULT_ENDPOINT, readPairingFromLocation, useConsole } from '../mcp/consoleStore';
 import { useT } from '../state/store';
@@ -11,7 +11,7 @@ export function ConsoleModeIcon({ size = 15 }: { size?: number }) {
   return <SquareTerminal size={size} strokeWidth={1.8} />;
 }
 
-/** 상단 탭의 연결 표시등 — Console 화면 밖(모든 모드)에서도 상태만 읽는다 */
+/** 상단 탭의 연결 표시등 — MCP 화면 밖(모든 모드)에서도 상태만 읽는다 */
 export function useMcpStatus() {
   return useConsole((s) => s.status);
 }
@@ -43,10 +43,10 @@ function CopyBtn({ text, label }: { text: string; label: string }) {
 
 function Card({ title, hint, right, children, className }: { title: string; hint?: string; right?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={cx('flex min-h-0 flex-col rounded-xl border border-line bg-s1', className)}>
+    <section className={cx('flex min-h-0 min-w-0 flex-col rounded-xl border border-line bg-s1', className)}>
       <header className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-line px-3.5">
         <div className="flex min-w-0 items-baseline gap-2">
-          <span className="kx-label flex items-center gap-2">
+          <span className="kx-label flex shrink-0 items-center gap-2">
             <i className="block h-1 w-1 bg-accent" />
             {title}
           </span>
@@ -88,7 +88,6 @@ export function ConsoleView() {
   const disconnect = useConsole((s) => s.disconnect);
   const clearLogs = useConsole((s) => s.clearLogs);
   const [snap, setSnap] = useState('');
-  const list = useRef<HTMLDivElement>(null);
 
   // 이 화면을 열 때 #mcp= 페어링 URL 이 남아 있으면 받아 둔다(주소창에서는 즉시 지운다)
   useEffect(() => {
@@ -112,7 +111,7 @@ export function ConsoleView() {
   return (
     <div className="absolute inset-0 overflow-auto kx-scroll bg-app" data-console-root="">
       <div className="mx-auto flex min-h-full max-w-[1400px] flex-col gap-3.5 p-4">
-        <div className="grid gap-3.5 lg:grid-cols-[minmax(0,1fr)_minmax(320px,430px)]">
+        <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-[minmax(0,1fr)_minmax(320px,430px)]">
         {/* ── 연결 ─────────────────────────────────────────────── */}
         <Card
           title="MCP Bridge"
@@ -121,21 +120,22 @@ export function ConsoleView() {
             <span className={cx('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[10px]', meta.ring)}>
               <i className={cx('block h-[6px] w-[6px] rounded-full', meta.dot)} />
               {meta.label}
-              {server && <span className="text-fg3"> · {server}</span>}
+              {server && <span className="hidden text-fg3 sm:inline"> · {server}</span>}
             </span>
           }
         >
           <div className="flex flex-col gap-3 p-3.5">
-            <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,240px)]">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,240px)]">
               <label className="flex flex-col gap-1">
                 <span className="text-[11px] text-fg3">Endpoint</span>
                 <input
                   value={endpoint}
                   onChange={(e) => setEndpoint(e.target.value)}
+                  readOnly={status === 'connected' || status === 'connecting'}
                   spellCheck={false}
                   placeholder={DEFAULT_ENDPOINT}
                   aria-label="Bridge endpoint"
-                  className="h-8 rounded-md border border-line bg-s2 px-2 font-mono text-[11.5px] text-fg outline-none focus:border-line2"
+                  className="h-8 min-w-0 rounded-md border border-line bg-s2 px-2 font-mono text-[11.5px] text-fg outline-none focus:border-line2"
                 />
               </label>
               <label className="flex flex-col gap-1">
@@ -145,12 +145,13 @@ export function ConsoleView() {
                 <input
                   value={token}
                   onChange={(e) => setToken(e.target.value)}
+                  readOnly={status === 'connected' || status === 'connecting'}
                   spellCheck={false}
                   autoComplete="off"
                   type="password"
-                  placeholder="fract-mcp 출력의 t= 값"
+                  placeholder={t('fract-mcp 출력의 t= 값')}
                   aria-label="Pairing token"
-                  className="h-8 rounded-md border border-line bg-s2 px-2 font-mono text-[11.5px] text-fg outline-none focus:border-line2"
+                  className="h-8 min-w-0 rounded-md border border-line bg-s2 px-2 font-mono text-[11.5px] text-fg outline-none focus:border-line2"
                 />
               </label>
             </div>
@@ -201,7 +202,7 @@ export function ConsoleView() {
         <Card
           title="State"
           hint={status === 'connected' ? t('1초마다 갱신') : t('연결하면 실시간')}
-          className="min-h-[360px]"
+          className="h-[360px] lg:h-auto lg:max-h-[440px]"
           right={
             <div className="flex items-center gap-1">
               <IconBtn
@@ -220,7 +221,7 @@ export function ConsoleView() {
         >
           <pre
             data-console-state=""
-            className="min-h-[160px] whitespace-pre-wrap break-words px-3.5 py-3 font-mono text-[10.5px] leading-relaxed text-fg2"
+            className="min-h-[160px] whitespace-pre-wrap wrap-anywhere px-3.5 py-3 font-mono text-[10.5px] leading-relaxed text-fg2"
           >
             {snap || t('연결되면 현재 문서·노드·모디파이어 상태가 여기에 나타납니다.')}
           </pre>
@@ -232,7 +233,7 @@ export function ConsoleView() {
         <Card
           title="Tool Calls"
           hint={`${calls} calls`}
-          className="min-h-[220px] flex-1"
+          className="min-h-[220px] max-h-[60dvh] flex-1"
           right={
             <div className="flex items-center gap-1">
               <IconBtn title={t('로그 지우기')} className="border border-line" onClick={clearLogs}>
@@ -241,14 +242,14 @@ export function ConsoleView() {
             </div>
           }
         >
-          <div ref={list} className="divide-y divide-line/60">
+          <div className="divide-y divide-line/60">
             {logs.length === 0 && (
               <p className="px-3.5 py-6 text-center text-[11.5px] text-fg3">
                 {t('아직 호출이 없습니다. 에이전트가 도구를 부르면 시각·도구·인자·응답·소요 시간이 여기에 쌓입니다.')}
               </p>
             )}
             {logs.map((e) => (
-              <div key={e.id} className="flex items-start gap-2.5 px-3.5 py-2 font-mono text-[11px]">
+              <div key={e.id} className="flex flex-wrap items-start gap-2.5 px-3.5 py-2 font-mono text-[11px]">
                 <span className="w-[86px] shrink-0 tabular-nums text-fg3">{timeOf(e.t)}</span>
                 <i
                   className={cx(
@@ -257,18 +258,18 @@ export function ConsoleView() {
                   )}
                 />
                 <span className={cx('shrink-0', e.kind === 'info' ? 'text-fg3' : 'text-accent')}>{e.method}</span>
-                <span className="min-w-0 flex-1 break-words text-fg3">{e.detail}</span>
+                <span className="min-w-0 flex-1 wrap-anywhere text-fg3 max-sm:order-last max-sm:basis-full">{e.detail}</span>
                 {e.ms !== undefined && <span className="shrink-0 tabular-nums text-fg3">{e.ms} ms</span>}
               </div>
             ))}
           </div>
         </Card>
 
-        <div className="flex items-center justify-between px-1 font-mono text-[10px] text-fg3">
+        <div className="flex flex-wrap items-center justify-between gap-1 px-1 font-mono text-[10px] text-fg3">
           <span className="flex items-center gap-1.5">
             <Plug size={11} /> fract-mcp · {DEFAULT_ENDPOINT}
           </span>
-          <span>{t('연결은 사용자가 끈 동안에만 유지됩니다 (탭을 닫으면 즉시 종료)')}</span>
+          <span>{t('연결은 사용자가 켜 둔 동안에만 유지됩니다 (탭을 닫으면 즉시 종료)')}</span>
         </div>
       </div>
     </div>

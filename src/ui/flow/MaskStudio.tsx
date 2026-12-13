@@ -10,7 +10,7 @@ import { createPortal } from 'react-dom';
 import { attachFocusPreview } from '../../engine/preview';
 import { drawStrokes } from '../../engine/masks';
 import { MASK, MASK_LABELS, maskValue, type MaskKey } from '../../fx/params';
-import { brushDiameter, currentBrush, dragBrush, setActiveBrushKind, type BrushTarget } from '../brushSize';
+import { brushDiameter, currentBrush, dragBrush, stepBrush, setActiveBrushKind, type BrushTarget } from '../brushSize';
 import * as G from '../../state/graph';
 import { SHADER_DEFS } from '../../state/shaderDefs';
 import { useStore, useT } from '../../state/store';
@@ -71,7 +71,12 @@ function Shell({ children, onClose }: { children: React.ReactNode; onClose: () =
         e.preventDefault();
         onClose();
       }}
-      onClose={() => undefined}
+      onKeyDown={(e) => {
+        if (e.altKey || e.metaKey || e.ctrlKey || e.nativeEvent.isComposing || (e.key !== '[' && e.key !== ']')) return;
+        if ((e.target as HTMLElement).matches('select, textarea, input:not([type=range])')) return;
+        e.preventDefault();
+        stepBrush(e.key === ']' ? 1 : -1);
+      }}
       className="m-auto w-[min(1120px,94vw)] rounded-2xl border border-line bg-s1 p-0 text-fg shadow-[0_40px_120px_-40px_#000] backdrop:bg-black/80 backdrop:backdrop-blur-sm"
     >
       {children}
@@ -92,7 +97,7 @@ function Body({
   mode: number;
   shapeKind: number;
   isRim: boolean;
-  source: { w: number; h: number } | null;
+  source: { w: number; h: number; kind: 'image' | 'video' } | null;
   onClose: () => void;
 }) {
   const t = useT();
@@ -103,6 +108,7 @@ function Body({
   const shape = useRef<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const stroke = useRef<number[] | null>(null);
   const [tick, setTick] = useState(0);
+  const penCount = useStore((s) => s.doc.pen.strokes.length);
   const penWidth = useStore((s) => s.doc.pen.width);
   /** Alt+우클릭 좌우 드래그 브러시 크기 조절 */
   const resize = useRef<{ start: number; x0: number; target: BrushTarget } | null>(null);
@@ -217,6 +223,7 @@ function Body({
     if (e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const [x, y] = point(e);
+    chooseTool(tool);
     if (tool === 'shape') {
       shape.current = { x0: x, y0: y, x1: x, y1: y };
       setTick((v) => v + 1);
@@ -227,7 +234,7 @@ function Body({
 
   const placeCursor = (e: React.PointerEvent<HTMLCanvasElement>, size: number, target: BrushTarget) => {
     const r = e.currentTarget.getBoundingClientRect();
-    const d = (brushDiameter({ ...target, value: size }, CW) / CW) * r.width;
+    const d = brushDiameter({ ...target, value: size }, CH);
     cursor.current = {
       x: ((e.clientX - r.left) / r.width) * CW,
       y: ((e.clientY - r.top) / r.height) * CH,
@@ -305,8 +312,8 @@ function Body({
   };
 
   return (
-    <div className="flex max-h-[92vh] flex-col">
-      <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-3">
+    <div className="flex max-h-[92dvh] flex-col overflow-y-auto">
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-5 py-3">
         <div className="min-w-0">
           <div className="kx-label">Mask Editor</div>
           <h2 className="truncate text-[14px] font-medium tracking-tight">
@@ -323,8 +330,8 @@ function Body({
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-0 md:flex-row">
-        <div className="min-w-0 flex-1 bg-black">
+      <div className="flex flex-col md:min-h-0 md:flex-1 md:flex-row">
+        <div className="min-w-0 bg-black md:flex-1 md:overflow-y-auto">
           <div className="flex flex-wrap items-center gap-1 border-b border-line bg-s1 px-3 py-2">
             <ToolBtn active={tool === 'shape'} onClick={() => chooseTool('shape')} title={t('도형으로 마스크 영역 그리기')}>
               <Shapes size={13} /> {t('Shape')}
@@ -397,7 +404,8 @@ function Body({
             <Select
               label="Mask Mode"
               value={mode}
-              options={MASK_LABELS.map((label, value) => ({ label, value }))}
+              options={MASK_LABELS.map((label, value) => ({ label, value }))
+                .filter((o) => source?.kind === 'image' || o.value !== MASK.subject || mode === MASK.subject)}
               onChange={(v) => set('fxMask', v)}
             />
             <Slider label={t('패더')} value={maskValue(shader.p, 'fxFeather')} min={0} max={1} def={0.1} onChange={(v) => set('fxFeather', v)} />
@@ -407,7 +415,7 @@ function Body({
             </p>
             <div className="flex items-center justify-between font-mono text-[10.5px] text-fg3">
               <span>{t('브러시 패스 {n}개').replace('{n}', String(shader.brush?.length ?? 0))}</span>
-              <span>{t('펜 패스 {n}개').replace('{n}', String(useStore.getState().doc.pen.strokes.length))}</span>
+              <span>{t('펜 패스 {n}개').replace('{n}', String(penCount))}</span>
             </div>
           </div>
           <Btn variant="accent" className="h-9 w-full text-[13px]" onClick={onClose}>
@@ -490,11 +498,11 @@ function drawGuides(
   }
   if (tool === 'pen') {
     ctx.strokeStyle = 'rgba(90,209,255,0.55)';
-    ctx.lineWidth = Math.max(2, useStore.getState().doc.pen.width * 0.6);
-    for (const s of penStrokes) drawStrokes(ctx, [s], 0.01);
+    const width = useStore.getState().doc.pen.width * 0.5 / 1080;
+    drawStrokes(ctx, penStrokes, width);
     if (live) {
       ctx.strokeStyle = 'rgba(90,209,255,0.95)';
-      drawStrokes(ctx, [live], 0.01);
+      drawStrokes(ctx, [live], width);
     }
   }
   if (box) {

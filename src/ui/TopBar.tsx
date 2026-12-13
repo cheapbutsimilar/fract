@@ -25,9 +25,9 @@ function ModeTabs() {
   const t = useT();
   const mcp = useMcpStatus();
   const modes: ModeSpec[] = [
-    { id: 'studio', label: 'Studio', icon: <MonitorPlay size={15} strokeWidth={1.8} />, title: `${t('Studio — 캔버스에서 직접 편집')} · 1`, shortcut: '1' },
-    { id: 'flow', label: 'Flow', icon: <Workflow size={15} strokeWidth={1.8} />, title: `${t('Flow — 노드 그래프로 조립')} · 2`, shortcut: '2' },
-    { id: 'console', label: 'Console', icon: <ConsoleModeIcon size={15} />, title: `${t('Console — 로컬 fract-mcp 연결과 호출 로그')} · 3`, shortcut: '3' },
+    { id: 'studio', label: 'Studio', icon: <MonitorPlay size={15} strokeWidth={1.8} />, title: t('Studio — 캔버스에서 직접 편집'), shortcut: '1' },
+    { id: 'flow', label: 'Flow', icon: <Workflow size={15} strokeWidth={1.8} />, title: t('Flow — 노드 그래프로 조립'), shortcut: '2' },
+    { id: 'console', label: 'MCP', icon: <ConsoleModeIcon size={15} />, title: t('MCP — 로컬 fract-mcp 연결과 호출 로그'), shortcut: '3' },
   ];
   return (
     <div className="flex items-center gap-1 rounded-xl border border-line bg-s1/80 p-1" role="tablist" aria-label="Workspace">
@@ -40,16 +40,17 @@ function ModeTabs() {
             role="tab"
             aria-selected={active}
             data-mode={m.id}
-            title={m.title}
-            onClick={() => ui({ view: m.id, cellMenu: null, ...(m.id === 'console' ? { tool: 'select' as const } : {}) })}
+            aria-keyshortcuts={m.shortcut}
+            title={`${m.title} · ${m.shortcut}`}
+            onClick={() => ui({ view: m.id })}
             className={cx(
-              'group relative inline-flex h-9 items-center gap-2 rounded-lg px-3.5 text-[12.5px] font-medium tracking-[-0.01em] transition-[background-color,color,box-shadow] duration-150',
+              'group relative inline-flex h-9 items-center gap-2 rounded-lg px-3.5 max-sm:gap-1 max-sm:px-2 text-[12.5px] font-medium tracking-[-0.01em] transition-[background-color,color,box-shadow] duration-150',
               active
                 ? 'bg-s3 text-fg shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_0_0_1px_rgba(215,255,62,0.3),0_10px_22px_-14px_rgba(215,255,62,0.6)]'
                 : 'text-fg3 hover:bg-s2 hover:text-fg2',
             )}
           >
-            <span className={cx('transition-colors', active ? 'text-accent' : 'text-fg3 group-hover:text-fg2')}>{m.icon}</span>
+            <span className={cx('transition-colors max-[420px]:hidden', active ? 'text-accent' : 'text-fg3 group-hover:text-fg2')}>{m.icon}</span>
             <span>{m.label}</span>
             {m.id === 'console' && mcp === 'connected' && (
               <i aria-hidden className="ml-0.5 block h-[5px] w-[5px] rounded-full bg-[#5ee08a] shadow-[0_0_6px_#5ee08a]" />
@@ -61,15 +62,6 @@ function ModeTabs() {
                 active ? 'opacity-90' : 'opacity-0',
               )}
             />
-            <span
-              aria-hidden
-              className={cx(
-                'pointer-events-none absolute -right-0.5 -top-0.5 font-mono text-[9px] tabular-nums text-fg3/70 transition-opacity',
-                active ? 'opacity-100' : 'opacity-0 group-hover:opacity-60',
-              )}
-            >
-              {m.shortcut}
-            </span>
           </button>
         );
       })}
@@ -86,7 +78,7 @@ function Logo() {
       onClick={showIntro}
       title={t('인트로 다시 보기')}
       aria-label={t('FRACT — 인트로 다시 보기')}
-      className="-mx-1.5 flex items-center rounded-md px-1.5 py-1 transition-colors hover:bg-s2"
+      className="-mx-1.5 flex shrink-0 items-center max-sm:[&_img]:!h-5 rounded-md px-1.5 py-1 transition-colors hover:bg-s2"
     >
       <BrandLogo height={26} className="-my-0.5" />
     </button>
@@ -143,6 +135,7 @@ export function TopBar() {
   const bypass = useStore((s) => s.bypass);
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
+  const sourceId = useStore((s) => s.source?.id);
   const exportOpen = useStore((s) => s.exportOpen);
   const t = useT();
   const ui = useStore((s) => s.ui);
@@ -158,19 +151,20 @@ export function TopBar() {
   };
 
   return (
-    <header className="relative z-40 flex h-12 shrink-0 items-center border-b border-line bg-app px-3.5">
-      <div className="flex flex-1 items-center gap-5">
+    <header className="relative z-40 flex min-h-12 shrink-0 flex-wrap items-center gap-x-2 border-b border-line bg-app px-3.5 max-sm:px-2 max-lg:pb-1">
+      <div className="flex h-[47px] flex-1 items-center gap-5 max-sm:justify-between max-sm:gap-1">
         <Logo />
         <ModeTabs />
       </div>
 
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1 max-[1120px]:order-last max-[1120px]:basis-full max-[1120px]:justify-center max-sm:gap-0">
         <IconBtn title={t('축소')} onClick={() => step(-1)} disabled={view !== 'studio'}>
           <ZoomOut size={15} strokeWidth={1.7} />
         </IconBtn>
         <button
           type="button"
           title={t('화면 맞춤으로')}
+          disabled={view !== 'studio'}
           onClick={() => ui({ zoom: 1 })}
           className="h-7 w-[52px] rounded-md font-mono text-[11px] tabular-nums text-fg2 hover:bg-s2 hover:text-fg"
         >
@@ -206,7 +200,7 @@ export function TopBar() {
         </IconBtn>
       </div>
 
-      <div className="flex flex-1 items-center justify-end gap-2">
+      <div className="flex flex-1 items-center justify-end gap-2 max-sm:basis-full max-sm:justify-between max-sm:py-1">
         <Fps />
         <IconBtn
           title={t('단축키 안내 ( ? )')}
@@ -230,7 +224,7 @@ export function TopBar() {
           Export
         </button>
       </div>
-      {exportOpen && <ExportPopover onClose={closeExport} />}
+      {exportOpen && <ExportPopover key={sourceId} onClose={closeExport} />}
     </header>
   );
 }

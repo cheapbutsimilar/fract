@@ -27,7 +27,7 @@ function DropZone() {
   // 드롭존 샘플 레일: 대표 이미지 4장 + 영상 4편(포스터 썸네일)
   const rail = [...SAMPLE_IMAGES.slice(0, 4), ...SAMPLE_VIDEOS];
   return (
-    <div className="absolute inset-0 grid place-items-center p-8">
+    <div className="absolute inset-0 grid grid-cols-1 place-items-center overflow-auto p-8 pb-20 @max-[450px]:px-2">
       <div className="flex w-full max-w-[460px] flex-col items-center rounded-2xl border border-dashed border-line2 px-8 py-12 text-center">
         <div className="kx-label mb-5">Drop image or video</div>
         <h2 className="text-[26px] font-semibold leading-tight tracking-tight">
@@ -40,7 +40,7 @@ function DropZone() {
           <br />
           {t('게스트 파일은 이 기기에 저장되며 로그인 후 업로드는 계정에 동기화됩니다.')}
         </p>
-        <div className="mt-7 flex items-center gap-2.5">
+        <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5">
           <Btn variant="accent" className="h-10 px-5 text-[13px]" onClick={() => void inspire()}>
             <Sparkles size={15} />
             Inspire Me
@@ -50,7 +50,7 @@ function DropZone() {
             {t('파일 선택')}
           </Btn>
         </div>
-        <div className="mt-8 flex gap-2" aria-label={t('샘플 이미지')}>
+        <div className="mt-8 flex flex-wrap justify-center gap-2" aria-label={t('샘플 이미지')}>
           {rail.map((s) => (
             <button
               key={s.file}
@@ -130,7 +130,7 @@ function StageInfo() {
   }, []);
   if (!source) return null;
   return (
-    <div className={cx('pointer-events-none absolute top-3 z-10 hidden font-mono text-[10px] tracking-wide text-fg3 xl:block', leftOpen ? 'left-4' : 'left-14')}>
+    <div className={cx('pointer-events-none absolute right-4 top-3 z-10 hidden truncate font-mono text-[10px] tracking-wide text-fg3 xl:block', leftOpen ? 'left-4' : 'left-14')}>
       <span>
         {source.name.toUpperCase()} · {source.w}×{source.h}
       </span>
@@ -200,7 +200,7 @@ function PenSizePill() {
   return (
     <div
       data-brush-slider=""
-      className="kx-glass absolute bottom-4 left-4 z-20 flex w-[200px] items-center gap-2 rounded-full px-3 py-1.5"
+      className="kx-glass absolute bottom-[72px] left-4 z-20 flex w-[200px] items-center gap-2 rounded-full px-3 py-1.5"
     >
       <span className="whitespace-nowrap font-mono text-[10px] tracking-wide text-fg3">{t('펜 두께')}</span>
       <input
@@ -234,7 +234,13 @@ export function Stage() {
 
   useEffect(() => {
     setActiveBrushKind(tool === 'pen' ? 'pen' : null);
-    return () => setActiveBrushKind(null);
+    setBrushCursor(null);
+    return () => {
+      setActiveBrushKind(null);
+      runtime.liveStroke = null;
+      strokeRef.current = null;
+      resizeRef.current = null;
+    };
   }, [tool]);
 
   useEffect(() => {
@@ -345,7 +351,9 @@ export function Stage() {
       )}
       {tool === 'pen' && source && (
         <>
-          <div className="kx-glass pointer-events-none absolute left-1/2 top-4 z-10 -translate-x-1/2 rounded-full px-3.5 py-1.5 text-[11.5px] text-fg2">
+          <div
+            hidden={bypass}
+            className="kx-glass pointer-events-none absolute left-1/2 top-4 z-10 -translate-x-1/2 rounded-full px-3.5 @max-[500px]:hidden py-1.5 text-[11.5px] text-fg2">
             {t('펜 모드 · 드래그해서 림라이트 패스를 그리세요')}
           </div>
           <PenSizePill />
@@ -363,7 +371,7 @@ export function Stage() {
           </span>
         </div>
       )}
-      <StageInfo />
+      {tool !== 'pen' && !bypass && !compare && <StageInfo />}
     </div>
   );
 }

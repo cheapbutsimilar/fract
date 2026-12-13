@@ -3,6 +3,7 @@
 import { ArrowRight } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useStore, useT } from '../../state/store';
+import { APP_VERSION } from '../../version';
 import { BrandLogo } from '../Brand';
 import { setEnterHandler } from './enter';
 import { IntroGL } from './introGl';
@@ -277,7 +278,7 @@ export function Intro() {
         <header ref={headRef} className="kx-intro-in flex h-9 items-center justify-between" style={delay(0)}>
           <div className="flex items-center gap-2.5">
             <BrandLogo height={22} />
-            <span className="rounded-[5px] border border-line2 px-1.5 py-px font-mono text-[9.5px] tracking-[0.08em] text-fg2">2.4</span>
+            <span className="rounded-[5px] border border-line2 px-1.5 py-px font-mono text-[9.5px] tracking-[0.08em] text-fg2">{APP_VERSION.split('.').slice(0, 2).join('.')}</span>
           </div>
           <div className="flex items-center gap-4 font-mono text-[10.5px] tracking-[0.06em] text-fg3">
             <span className="hidden sm:inline">WEBGL2 · SYNTH AUDIO · NO MIC</span>

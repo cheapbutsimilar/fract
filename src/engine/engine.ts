@@ -43,6 +43,8 @@ class Engine {
 
   image: ImageBitmap | null = null;
   video: HTMLVideoElement | null = null;
+  // 느린 이전 fetch/디코딩이 나중에 선택한 소스를 덮어쓰지 않도록 한다.
+  private sourceRequest = 0;
   private videoUrl: string | null = null;
   srcW = 0;
   srcH = 0;
@@ -130,7 +132,7 @@ class Engine {
       if ((s.doc !== prev.doc || s.source !== prev.source) && this.image && useSubject.getState().status === 'idle' && wantsSubject(s.doc)) {
         void segmentSubject(this.image).catch(() => s.notify(tr('피사체를 분리할 수 없습니다. 다시 시도하세요.', s.lang)));
       }
-      if (s.zoom !== prev.zoom) this.layout(true);
+      if (s.zoom !== prev.zoom || s.view !== prev.view) this.layout(true);
       if (s.playing !== prev.playing) this.applyPlaying(s.playing);
     });
     const redraw = () => this.renderer?.invalidateOverlays();
@@ -175,8 +177,8 @@ class Engine {
   async loadFile(file: File, opts?: { muted?: boolean }): Promise<boolean> {
     const ui = useStore.getState();
     try {
-      if (file.type.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(file.name)) await this.loadVideo(file, opts);
-      else if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|avif|gif)$/i.test(file.name)) await this.loadImage(file, file.name);
+      if (file.type.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(file.name)) return await this.loadVideo(file, ++this.sourceRequest, opts);
+      else if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|avif|gif)$/i.test(file.name)) return await this.loadImage(file, file.name, ++this.sourceRequest);
       else if (file.type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|flac)$/i.test(file.name)) await this.loadAudio(file);
       else {
         ui.notify(tr('지원하지 않는 파일 형식입니다 (PNG · JPG · MP4 · WebM · MP3 · WAV)', ui.lang));
@@ -191,15 +193,17 @@ class Engine {
   }
 
   /** URL(퍼블릭 샘플) 로드 — 확장자/ MIME 으로 이미지·영상을 가려 받는다 */
-  async loadUrl(url: string, name: string, opts?: { muted?: boolean }): Promise<void> {
+  async loadUrl(url: string, name: string, opts?: { muted?: boolean }): Promise<boolean> {
+    const request = ++this.sourceRequest;
     const res = await fetch(url);
     if (!res.ok) throw new Error(`fetch ${url} ${res.status}`);
     const blob = await res.blob();
+    if (request !== this.sourceRequest) return false;
     const path = url.split('?')[0].split('#')[0];
     const base = path.slice(path.lastIndexOf('/') + 1) || name;
     const video = blob.type.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(base) || /\.(mp4|webm|mov|m4v)$/i.test(name);
-    if (video) await this.loadVideo(new File([blob], base, { type: blob.type || 'video/mp4' }), opts);
-    else await this.loadImage(blob, name);
+    if (video) return this.loadVideo(new File([blob], base, { type: blob.type || 'video/mp4' }), request, opts);
+    return this.loadImage(blob, name, request);
   }
 
   private releaseSource(): void {
@@ -222,8 +226,12 @@ class Engine {
     this.videoUrl = null;
   }
 
-  private async loadImage(blob: Blob, name: string): Promise<void> {
+  private async loadImage(blob: Blob, name: string, request: number): Promise<boolean> {
     const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+    if (request !== this.sourceRequest) {
+      bmp.close();
+      return false;
+    }
     this.releaseSource();
     this.image = bmp;
     this.srcW = bmp.width;
@@ -240,9 +248,10 @@ class Engine {
       hiLuma: this.analysis?.hiLuma,
     });
     this.afterSource({ id: ++sourceSeq, kind: 'image', name, w: bmp.width, h: bmp.height, duration: 0, hasAlpha });
+    return true;
   }
 
-  private async loadVideo(file: File, opts?: { muted?: boolean }): Promise<void> {
+  private async loadVideo(file: File, request: number, opts?: { muted?: boolean }): Promise<boolean> {
     const url = URL.createObjectURL(file);
     const v = document.createElement('video');
     v.src = url;
@@ -254,7 +263,10 @@ class Engine {
     v.crossOrigin = 'anonymous';
     await new Promise<void>((resolve, reject) => {
       v.addEventListener('loadeddata', () => resolve(), { once: true });
-      v.addEventListener('error', () => reject(new Error('video decode error')), { once: true });
+      v.addEventListener('error', () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('video decode error'));
+      }, { once: true });
     });
     // MediaRecorder 로 만든 WebM 은 길이 메타데이터가 없어 duration 이 Infinity 로 나온다 → 끝까지 시킹해 실제 길이를 얻는다.
     if (!Number.isFinite(v.duration)) {
@@ -275,6 +287,12 @@ class Engine {
         v.currentTime = 0;
         window.setTimeout(resolve, 800);
       });
+    }
+    if (request !== this.sourceRequest) {
+      v.removeAttribute('src');
+      v.load();
+      URL.revokeObjectURL(url);
+      return false;
     }
     this.releaseSource();
     this.video = v;
@@ -317,6 +335,7 @@ class Engine {
       duration: Number.isFinite(v.duration) ? v.duration : 0,
       hasAlpha: false,
     });
+    return true;
   }
 
   private afterSource(meta: SourceMeta): void {
@@ -325,6 +344,7 @@ class Engine {
     this.detectAcc = 1;
     this.prevVideoTime = -1;
     runtime.time = 0;
+    runtime.duration = meta.kind === 'image' ? useStore.getState().stillSeconds : meta.duration || 1;
     this.lastStretchRef = null;
     useStore.getState().ui({ source: meta, cellMenu: null, zoom: 1 });
     this.layout(true);
@@ -332,6 +352,7 @@ class Engine {
   }
 
   clearSource(): void {
+    this.sourceRequest++;
     this.releaseSource();
     this.srcW = this.srcH = 0;
     this.analysis = null;
@@ -454,6 +475,7 @@ class Engine {
   }
 
   seek(t: number): void {
+    if (!Number.isFinite(t)) return;
     const d = runtime.duration || 1;
     const time = Math.max(0, Math.min(d - 0.001, t));
     this.resetSegment();
