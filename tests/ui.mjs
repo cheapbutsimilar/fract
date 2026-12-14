@@ -79,9 +79,11 @@ try {
     return page.evaluate(() => navigator.clipboard.readText());
   };
   await setup.getByRole('heading', { name: 'Create & control FRACT directly from Claude, Codex & AI clients' }).waitFor();
-  await setup.getByText('Local setup before npm release').click();
+  assert.ok(await setup.getByText('fract-mcp is published on npm.').isVisible());
+  assert.ok(await setup.getByText('npx -y fract-mcp', { exact: true }).isVisible());
+  await setup.getByText('Build from source').click();
   assert.ok(await setup.getByText(/npm ci --prefix/).isVisible());
-  await setup.getByText('Local setup before npm release').click();
+  await setup.getByText('Build from source').click();
   assert.equal(await copy('Claude Code'), 'claude mcp add fract -- npx -y fract-mcp');
   await button('Use local build for Claude Code').click();
   assert.equal(await copy('Claude Code'), 'claude mcp add fract -- node packages/fract-mcp/dist/cli.js');

@@ -1,10 +1,13 @@
 import { engines, type Args } from '../../packages/fract-mcp/src/schemas';
-import { MASK, MASK_PARAMS, type PDef } from '../fx/params';
+import { FX_CAT_LABEL, MASK, MASK_PARAMS, type PDef } from '../fx/params';
+import { tr } from '../state/i18n';
 import { defaultHud, defaultStretch, defaultTypo } from '../state/presets';
 import { DEFAULT_EFFECT_MASK, defaultShader, SHADER_DEFS, SHADER_ORDER } from '../state/shaderDefs';
 
+const english = (text: string) => tr(text, 'en');
+
 const slider = ({ key, min, max, step, def, label, unit, options, toggle }: PDef) => ({
-  key, min, max, step, default: def, description: label, unit, options, toggle,
+  key, min, max, step, default: def, description: english(label), unit, options: options?.map(english), toggle,
 });
 
 const defaults = { stretch: defaultStretch(), hud: defaultHud(), typo: defaultTypo() };
@@ -37,10 +40,10 @@ export function catalog({ kind }: Args<'shader.catalog'>) {
   const shaders = (kind ? [kind] : SHADER_ORDER).map((k) => {
     const def = SHADER_DEFS[k];
     return {
-      kind: k, label: def.label, description: def.blurb, category: def.cat,
+      kind: k, label: english(def.label), description: english(def.blurb), category: FX_CAT_LABEL[def.cat], categoryId: def.cat,
       mix: { key: 'mix', min: 0, max: 1, step: 0.01, default: defaultShader(k).mix, description: 'Effect mix' },
       params: def.params.map(slider),
-      colors: def.colors.map((c) => ({ key: c.key, type: 'color', default: c.def, description: c.label, min: null, max: null, step: null })),
+      colors: def.colors.map((c) => ({ key: c.key, type: 'color', default: c.def, description: english(c.label), min: null, max: null, step: null })),
       maskDefaults: DEFAULT_EFFECT_MASK[k] ?? { fxMask: MASK.off },
     };
   });

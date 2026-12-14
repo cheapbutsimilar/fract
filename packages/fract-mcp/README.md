@@ -12,24 +12,18 @@ FRACT 스튜디오를 AI 에이전트(Claude Code · Codex · Pickle 등 MCP 클
 
 ## 실행
 
-npm 배포 전에는 저장소 루트에서 로컬 버전을 빌드해 사용하세요.
+[`fract-mcp`](https://www.npmjs.com/package/fract-mcp)는 npm에 배포되어 있습니다. Node.js 20 이상에서 다음 명령으로 실행할 수 있습니다.
 
 ```bash
-npm ci --prefix packages/fract-mcp
-npm run build --prefix packages/fract-mcp
-node packages/fract-mcp/dist/cli.js
-```
-
-npm 배포 후에는 다음 명령으로도 실행할 수 있습니다.
-
-```bash
-npx fract-mcp
+npx -y fract-mcp
 ```
 
 출력되는 페어링 URL(`https://cheapbutsimilar.github.io/fract/#mcp=…&t=…`)을 브라우저에서 열고
 MCP 탭에서 **Connect** 를 한 번 누르면 연결됩니다. 토큰은 URL fragment 로만 전달되고 앱이 즉시 주소창에서 지웁니다.
 
-FRACT의 MCP 탭에서 클라이언트를 선택하면 아래 명령이나 설정을 복사합니다. 로컬 빌드는 저장소 루트에서 `claude mcp add fract -- node packages/fract-mcp/dist/cli.js`로 등록합니다. 다른 작업 폴더에서 실행할 때는 CLI의 절대 경로를 사용하세요.
+HTTPS에서 Chrome이 연결을 차단하거나 코드 1006으로 연결이 끊기면 사이트 권한에서 **로컬 네트워크 액세스(Local Network Access)** 를 허용하고 로컬 브리지가 실행 중인지 확인하세요.
+
+FRACT의 MCP 탭에서 클라이언트를 선택하면 아래 명령이나 설정을 복사합니다.
 
 ```bash
 claude mcp add fract -- npx -y fract-mcp
@@ -53,7 +47,7 @@ codex mcp add fract -- npx -y fract-mcp
 | `--app <url>` | 라이브 FRACT | 페어링 URL 의 앱 주소 |
 | `--quiet` | off | 안내 출력 최소화 |
 
-## 도구 44종
+## 도구 45종
 
 아래 이름 앞에 `fract_`를 붙여 호출합니다. `fract_get_state`에서 노드 ID와 브랜치 ID, 재생 시각을 먼저 확인하세요. `verbose: true`는 파라미터와 색상도 보여 줍니다.
 
@@ -61,7 +55,7 @@ codex mcp add fract -- npx -y fract-mcp
 |---|---|
 | 문서와 소스 확인 | `get_state`, `list_looks`, `list_shader_catalog`, `load_sample` |
 | 노드 편집 | `add_node`, `remove_node`, `reorder_node`, `toggle_node`, `duplicate_node`, `set_node_mix` |
-| Flow | `set_branch_blend`, `set_flow_preview_mode`, `auto_arrange_flow`, `auto_arrange` |
+| Flow | `add_branch`, `set_branch_blend`, `set_flow_preview_mode`, `auto_arrange_flow`, `auto_arrange` |
 | 파라미터 | `set_param`, `set_shader_params`, `set_grid_stretch`, `set_tracking_hud`, `set_typography` |
 | 오디오와 LFO | `set_lfo`, `list_modulators`, `add_modulator`, `remove_modulator`, `connect_signal` |
 | 타임라인 | `seek`, `play_pause`, `set_still_duration`, `list_look_markers`, `add_look_marker`, `remove_look_marker` |
@@ -71,6 +65,7 @@ codex mcp add fract -- npx -y fract-mcp
 
 - `fract://state`, `fract://looks`, `fract://catalog` 리소스는 연결된 탭에서 매번 최신 JSON을 읽습니다. 카탈로그는 셰이더 33종과 Grid Stretch, TrackingHUD, Typography, 마스크의 키와 범위를 제공합니다.
 - `fract/cinematic-grade`, `fract/audio-reactive`, `fract/cyberpunk-hud` 프롬프트로 시작할 수 있습니다.
+- `fract_add_branch`를 인자 없이 호출하면 빈 병렬 브랜치가 만들어집니다. 응답의 `branchId`를 `fract_add_node`의 `chain`에 지정해 노드를 추가하세요. 브랜치의 마지막 노드를 삭제하면 브랜치도 사라집니다.
 - `reorder_node`의 `index`는 현재 체인에서 0부터 셉니다. 메인 체인의 기본 레이어를 삭제하면 해당 레이어가 꺼집니다. `set_branch_blend`에 `branchId`, `mode`, `opacity`를 주면 해당 분기가 메인 위에 합성됩니다. 불투명도를 0으로 지정하면 비교 전용으로 돌아갑니다.
 - `set_grid_stretch`, `set_tracking_hud`, `set_typography`는 인자 없이 읽고 `params`와 `enabled`로 변경합니다. `set_shader_params`의 `params`에는 숫자와 색상 키를 함께 넣을 수 있습니다. 범위를 벗어난 값은 일괄 변경 전체를 취소합니다. 기존 `set_param`은 숫자 값을 범위 안으로 조정합니다.
 - `set_still_duration`의 `seconds`에는 0.5~180 또는 `"match_audio"`를 지정합니다. 마커의 `at`은 초 단위이며 같은 시각의 마커를 교체합니다.
@@ -110,9 +105,11 @@ codex mcp add fract -- npx -y fract-mcp
 
 ## 개발
 
+로컬 빌드는 저장소 루트에서 `claude mcp add fract -- node packages/fract-mcp/dist/cli.js`로 등록합니다. 다른 작업 폴더에서 실행할 때는 CLI의 절대 경로를 사용하세요.
+
 ```bash
 cd packages/fract-mcp
-npm install
+npm ci
 npm run build      # tsc → dist/
 npm test           # 가짜 브리지로 도구와 리소스 검증 (node --test)
 ```

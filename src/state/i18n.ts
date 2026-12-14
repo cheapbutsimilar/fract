@@ -521,7 +521,8 @@ const DICT: Record<string, string> = {
   '로컬 모드에서는 packages/fract-mcp를 먼저 빌드하세요.': 'Build packages/fract-mcp first for local mode.',
   '클라이언트의 MCP 설정에 붙여 넣으세요.': 'Paste into your client’s MCP configuration.',
   'JSON 복사': 'Copy JSON',
-  'npm 배포 전 로컬 설정': 'Local setup before npm release',
+  'fract-mcp는 npm에 배포되어 있습니다.': 'fract-mcp is published on npm.',
+  '소스에서 직접 빌드하기': 'Build from source',
   '저장소 루트에서 빌드한 뒤 클라이언트에 로컬 서버를 등록하세요.': 'Build at the repository root, then register the local server with your client.',
   '다른 폴더에서 실행할 때는 cli.js의 절대 경로를 사용하세요. JSON 설정에는 command로 node를, args에 절대 경로를 넣으세요.':
     'Use an absolute path to cli.js outside the repository. For JSON clients, set command to node and put that absolute path in args.',

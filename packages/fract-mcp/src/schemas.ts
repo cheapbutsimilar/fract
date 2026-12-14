@@ -78,6 +78,7 @@ export const inputs = {
   'source.loadSample': z.strictObject({ file: name.optional(), index: z.int().min(0).max(200).optional(), lookId: id.optional() })
     .refine((p) => !!p.file || p.index !== undefined, 'Provide file or index'),
   'look.apply': z.strictObject({ lookId: id }),
+  'flow.addBranch': empty,
   'flow.addNode': z.strictObject({
     type: z.enum(['stretch', 'typo', 'hud', 'shader']), kind: shader.optional(), chain: id.optional(), after: id.optional(),
     pos: z.strictObject({ x: z.number(), y: z.number() }).optional(), enabled: flag.optional(),

@@ -114,9 +114,19 @@ try {
   await page.keyboard.press('Control+z');
   assert.equal(await page.evaluate((id) => window.__fract.store.getState().doc.pipeline.find((n) => n.id === id)?.shader.brush?.length ?? 0, added.nodeId), 0);
   await page.keyboard.press('Control+Shift+z');
-  const branch = await page.evaluate(() => window.__fract.store.getState().flowAddBranch());
+  const { branchId: branch } = await call('fract_add_branch');
+  assert.ok(branch.startsWith('br_'));
+  const readBranch = async () => (await call('fract_get_state')).chains.find((c) => c.id === branch);
+  assert.deepEqual((await readBranch()).nodes, []);
   const child = await call('fract_add_node', { chain: branch, type: 'shader', kind: 'bloom' });
   assert.equal(child.chain, branch);
+  const sibling = await call('fract_add_node', { chain: branch, type: 'shader', kind: 'rim' });
+  await call('fract_remove_node', { nodeId: sibling.nodeId });
+  assert.deepEqual((await readBranch()).nodes.map((n) => n.id), [child.nodeId]);
+  await call('fract_remove_node', { nodeId: child.nodeId });
+  assert.equal(await readBranch(), undefined);
+  await call('fract_undo');
+  assert.equal((await readBranch()).nodes[0].id, child.nodeId);
   assert.equal((await call('fract_set_param', { nodeId: 'stretch', key: 'enabled', value: false })).value, false);
   // 연결이 끊기면 새 세션으로 재접속한다.
   const previous = bridge.session;
@@ -172,7 +182,16 @@ try {
   await assert.rejects(bridge.session.call('constructor'), { code: 'METHOD_NOT_FOUND' });
   await assert.rejects(bridge.session.call('flow.setNodeMix', { nodeId: added.nodeId, mix: 7 }), { code: 'BAD_PARAMS' });
   const resource = async (key) => JSON.parse((await client.readResource({ uri: 'fract://' + key })).contents[0].text);
+  await page.evaluate(() => window.__fract.store.getState().setLang('ko'));
   const catalog = await tool('list_shader_catalog');
+  await page.evaluate(() => window.__fract.store.getState().setLang('en'));
+  // Typography's default word list is multilingual artwork, independent of the catalog language.
+  for (const item of [...catalog.shaders, ...catalog.engines, catalog.mask]) {
+    const { label, description, category, params, colors } = item;
+    assert.doesNotMatch(JSON.stringify({ label, description, category, colors }), /[가-힣]/);
+    for (const p of params) assert.doesNotMatch(JSON.stringify([p.description, p.options]), /[가-힣]/);
+  }
+  assert.equal(catalog.shaders.find((s) => s.kind === 'bloom').category, 'Light · Glow');
   const { inputs, blendModes } = await import('../packages/fract-mcp/dist/schemas.js');
   assert.deepEqual(catalog.shaders.map((s) => s.kind).sort(), [...inputs['flow.addNode'].shape.kind.unwrap().options].sort());
   assert.deepEqual(blendModes, await page.evaluate(async () => (await import('/src/state/types.ts')).BLEND_MODES));
@@ -323,11 +342,33 @@ try {
   const offline = await client.callTool({ name: 'fract_get_state', arguments: {} });
   assert.equal(offline.isError, true);
   assert.match(offline.content[0].text, /BRIDGE_DISCONNECTED/);
+  const alert = page.locator('[data-console-root] [role="alert"]');
   await page.getByLabel('Pairing token').fill('');
+  await connectBtn.click();
+  assert.equal(await alert.innerText(), 'No pairing token provided. Copy the URL from your client logs.');
   await page.getByLabel('Bridge endpoint').fill(pairing);
   assert.equal(await page.getByLabel('Bridge endpoint').inputValue(), bridge.url);
   assert.equal(await page.getByLabel('Pairing token').inputValue(), TOKEN);
 
+  // Chrome typically hides LNA failures behind 1006. Also cover explicit blocking errors.
+  const guidance = "Connection blocked or closed. If using Chrome on HTTPS, please allow 'Local Network Access' in browser permissions or check if the local bridge is running.";
+  for (const code of [1006, 'ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS', 4401, 4403, 4409, 4426]) {
+    await page.evaluate((code) => {
+      const original = window.WebSocket;
+      window.WebSocket = class {
+        constructor() {
+          window.WebSocket = original;
+          if (typeof code === 'string') throw new Error(code);
+          queueMicrotask(() => this.onclose(new CloseEvent('close', { code })));
+        }
+      };
+    }, code);
+    await connectBtn.click();
+    await page.locator('[data-console-root]').getByText('Error', { exact: true }).waitFor();
+    const message = await alert.innerText();
+    if (code === 1006 || typeof code === 'string') assert.equal(message, guidance);
+    else assert.match(message, { 4401: /pairing token/, 4403: /--allowed-origin/, 4409: /Another tab/, 4426: /Protocol version/ }[code]);
+  }
   assert.deepEqual(errors, []);
   console.log('MCP 브릿지 통합 테스트 통과');
 } finally {

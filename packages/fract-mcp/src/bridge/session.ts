@@ -44,12 +44,12 @@ export class BridgeSession {
 
   /** 브라우저에 RPC 요청을 보내고 응답을 기다린다 */
   call(method: string, params: unknown = {}, timeoutMs = 12_000): Promise<unknown> {
-    if (!this.alive) return Promise.reject(new BridgeError('BRIDGE_DISCONNECTED', 'FRACT 탭과의 연결이 없습니다'));
+    if (!this.alive) return Promise.reject(new BridgeError('BRIDGE_DISCONNECTED', 'No FRACT tab is connected.'));
     const id = this.seq++;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        reject(new BridgeError('BRIDGE_TIMEOUT', `FRACT 가 ${method} 에 ${timeoutMs}ms 안에 응답하지 않았습니다`));
+        reject(new BridgeError('BRIDGE_TIMEOUT', `FRACT did not respond to ${method} within ${timeoutMs} ms.`));
       }, timeoutMs);
       this.pending.set(id, { resolve, reject, timer, method, started: Date.now() });
       this.send({ id, method, params });
@@ -106,7 +106,7 @@ export class BridgeSession {
   }
 
   close(code = 1000, reason = 'bye'): void {
-    this.fail('FRACT 탭과의 연결이 닫혔습니다');
+    this.fail('The FRACT tab disconnected.');
     try {
       this.ws.close(code, reason);
     } catch {

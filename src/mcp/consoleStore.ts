@@ -69,7 +69,7 @@ export const useConsole = create<ConsoleState>()((set, get) => ({
     const { endpoint, token, status } = get();
     if (status === 'connecting' || status === 'connected') return;
     if (!token.trim()) {
-      set({ status: 'error', error: '토큰이 없습니다. fract-mcp 를 실행하고 출력된 페어링 URL 을 붙여 넣으세요.' });
+      set({ status: 'error', error: 'No pairing token provided. Copy the URL from your client logs.' });
       return;
     }
     set({ status: 'connecting', error: null });

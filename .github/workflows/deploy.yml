@@ -23,7 +23,17 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            packages/fract-mcp/package-lock.json
       - run: npm ci
+      - run: npm ci --prefix packages/fract-mcp
+      - run: npm run build --prefix packages/fract-mcp
+      - run: npm test --prefix packages/fract-mcp
+      # Use the runner's Chrome for MP4 decoding and WebCodecs.
+      - run: npm test
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
       - run: npm run build
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}

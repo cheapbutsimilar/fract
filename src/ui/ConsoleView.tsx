@@ -85,10 +85,11 @@ function ClientSetup() {
         </button>
       </div>
       <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs leading-relaxed text-fg2">
+        {!local && <span>{t('fract-mcp는 npm에 배포되어 있습니다.')} <code className="select-text text-fg">npx -y fract-mcp</code></span>}
         {local ? t('로컬 모드에서는 packages/fract-mcp를 먼저 빌드하세요.') : t('클라이언트를 선택하면 명령어 또는 설정 JSON이 복사됩니다.')}
         <details className="max-w-full open:w-full">
           <summary className="w-fit cursor-pointer text-fg underline decoration-line2 underline-offset-4 hover:text-accent">
-            {t('npm 배포 전 로컬 설정')}
+            {t('소스에서 직접 빌드하기')}
           </summary>
           <div className="mt-2 max-w-[680px] space-y-2 rounded-lg border border-line2 bg-app p-3">
             <p>{t('저장소 루트에서 빌드한 뒤 클라이언트에 로컬 서버를 등록하세요.')}</p>
@@ -283,7 +284,7 @@ export function ConsoleView() {
             {error && (
               <p role="alert" className="flex items-start gap-2 rounded-md border border-danger/40 bg-danger/10 px-2.5 py-2 text-[11.5px] text-danger">
                 <X size={13} className="mt-0.5 shrink-0" />
-                {error}
+                <span className="min-w-0 wrap-anywhere leading-relaxed">{error}</span>
               </p>
             )}
           </div>

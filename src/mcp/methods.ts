@@ -101,7 +101,7 @@ function getState(p: Args<'state.get'>): unknown {
   };
   if (nodeId) {
     const n = find(nodeId);
-    if (!n) throw new RpcError('NODE_NOT_FOUND', `노드 ${nodeId} 를 찾을 수 없습니다. fract_get_state 로 다시 확인하세요.`);
+    if (!n) throw new RpcError('NODE_NOT_FOUND', `Node ${nodeId} was not found. Check the IDs returned by fract_get_state.`);
     out.node = { ...detail(n), params: n.type === 'shader' ? n.shader?.p : d[n.type] };
   }
   return out;
@@ -128,10 +128,10 @@ async function loadSample(p: Args<'source.loadSample'>): Promise<unknown> {
   let file = typeof p.file === 'string' ? p.file : '';
   if (!file && typeof p.index === 'number') file = SAMPLES[p.index]?.file ?? '';
   const sample = SAMPLES.find((s) => s.file === file || s.file.replace(/\.[^.]+$/, '') === file);
-  if (!sample) throw new RpcError('SAMPLE_NOT_FOUND', `샘플을 찾을 수 없습니다: ${file || p.index}`);
+  if (!sample) throw new RpcError('SAMPLE_NOT_FOUND', `Sample not found: ${file || p.index}`);
   if (p.lookId) findLook(p.lookId);
   const loaded = await engine.loadUrl(`./samples/${sample.file}`, sample.file, { muted: sample.kind === 'video' });
-  if (!loaded) throw new RpcError('CANCELLED', '다른 소스가 선택되었습니다');
+  if (!loaded) throw new RpcError('CANCELLED', 'A different source was selected.');
   if (p.lookId) st.applyLook(p.lookId);
   return { ok: true, source: sourceSummary(), lookId: useStore.getState().lookId };
 }
@@ -289,6 +289,7 @@ const handlers: { [K in Method]: (p: Args<K>) => unknown } = {
   'looks.list': listLooks,
   'source.loadSample': loadSample,
   'look.apply': applyLook,
+  'flow.addBranch': () => ({ ok: true, branchId: state().flowAddBranch() }),
   'flow.addNode': addNode,
   'flow.removeNode': ({ nodeId }) => {
     const { node } = locate(current(), nodeId);

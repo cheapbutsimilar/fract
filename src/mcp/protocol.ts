@@ -56,10 +56,11 @@ export const CLOSE_CODES = {
 } as const;
 
 export const CLOSE_REASON: Record<number, string> = {
-  4401: '페어링 토큰이 맞지 않습니다. fract-mcp 를 다시 실행하고 새 URL 로 연결하세요.',
-  4403: '허용되지 않은 출처입니다. fract-mcp 의 --allowed-origin 을 확인하세요.',
-  4409: '이미 다른 탭이 연결되어 있습니다. 기존 탭에서 연결을 끊거나 fract-mcp 를 재시작하세요.',
-  4426: '프로토콜 버전이 맞지 않습니다. FRACT 와 fract-mcp 를 같은 버전으로 맞추세요.',
+  1006: "Connection blocked or closed. If using Chrome on HTTPS, please allow 'Local Network Access' in browser permissions or check if the local bridge is running.",
+  4401: 'Invalid pairing token. Restart fract-mcp and connect using the new pairing URL.',
+  4403: 'Origin not allowed. Check the --allowed-origin setting in fract-mcp.',
+  4409: 'Another tab is already connected. Disconnect it or restart fract-mcp.',
+  4426: 'Protocol version mismatch. Update FRACT and fract-mcp to compatible versions.',
 };
 
 /** MCP 도구 이름 → 브리지 메서드 (도구 이름이 바뀌어도 브릿지는 그대로) */
@@ -68,6 +69,7 @@ export const TOOL_METHODS = {
   fract_list_looks: 'looks.list',
   fract_load_sample: 'source.loadSample',
   fract_apply_look: 'look.apply',
+  fract_add_branch: 'flow.addBranch',
   fract_add_node: 'flow.addNode',
   fract_set_param: 'shader.setParam',
   fract_set_mask: 'mask.set',

@@ -6,7 +6,7 @@ export const PROTOCOL_VERSION = 1;
 export const BRIDGE_SUBPROTOCOL = 'fract-bridge.v1';
 export const BRIDGE_PATH = '/bridge';
 export const DEFAULT_PORT = 7317;
-export const SERVER_VERSION = '0.1.0';
+export const SERVER_VERSION = '0.2.0';
 
 export const CLOSE = {
   token: 4401,
@@ -49,6 +49,7 @@ export const TOOL_METHODS = {
   fract_list_looks: 'looks.list',
   fract_load_sample: 'source.loadSample',
   fract_apply_look: 'look.apply',
+  fract_add_branch: 'flow.addBranch',
   fract_add_node: 'flow.addNode',
   fract_remove_node: 'flow.removeNode',
   fract_reorder_node: 'flow.reorderNode',

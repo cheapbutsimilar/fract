@@ -194,6 +194,9 @@ export function deleteNode(doc: Doc, id: string): Doc {
   const loc = locate(doc, id);
   if (!loc) return doc;
   if (isCoreSingleton(loc.node) && loc.chain === MAIN) return updateNode(doc, id, (n) => ({ ...n, enabled: false }));
+  if (loc.chain !== MAIN && loc.chain !== LOOSE && chainNodes(doc, loc.chain)?.length === 1) {
+    return removeBranch(doc, loc.chain);
+  }
   const { doc: d } = detach(doc, id);
   const layout = { ...d.layout };
   delete layout[id];

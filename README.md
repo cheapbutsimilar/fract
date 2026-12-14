@@ -54,6 +54,8 @@ npm run dev        # http://localhost:5183
 
 ### 회귀 검사
 
+루트에서 `npm ci --prefix packages/fract-mcp`와 `npm run build --prefix packages/fract-mcp`로 브리지를 준비하세요. `npm test`는 Studio, Flow, MCP, UI, 미디어 검사를 차례로 실행합니다. 브리지 패키지 자체는 `npm test --prefix packages/fract-mcp`로 검사합니다.
+
 `npm run test:studio`는 헤드리스 Chromium에서 게스트 편집, 라이브러리, 그래프 복원, 추적과 MP4 전환 프레임을 확인합니다. Chromium 경로는 `CHROMIUM_PATH`로 지정할 수 있습니다. 시스템 Chromium이 없으면 `npx playwright install chromium`으로 준비하세요. 오디오 패널의 기본값(Sine Wave · 8.0s · 4스텝 · Level 100% / Treble 73%), 프레임 표시, 룩 드롭다운 휠 전환, 마커 트랙 드래그, 높이·좌우 폭 드래그와 저장·기본값 복귀, 방향키 1/5프레임 이동도 함께 검사합니다.
 
 `npm run test:flow`는 배치, 단축키, 드롭, Split View 경계선 드래그(비율·클램프·더블클릭 복귀·저장), LFO 연결, 추론 재사용, 모든 셰이더의 마스크 경로와 60fps MP4를 검사합니다. `FRACT_MOVIE`에 경로를 지정하면 검사용 영상을 남깁니다.
@@ -95,7 +97,7 @@ npm run dev        # http://localhost:5183
 상단 **MCP** 탭에서 Claude Code, Codex, Claude Desktop을 선택하면 명령어 또는 설정 JSON을 복사합니다. Cursor, Windsurf 등은 **Other**에서 설정 예시를 확인하세요. 클라이언트가 출력한 페어링 URL을 열거나 Endpoint에 붙여 넣고 **Connect**를 누르면 이 탭에 연결됩니다.
 
 - [fract-mcp](packages/fract-mcp)는 로컬 WebSocket(`127.0.0.1:7317`)과 stdio를 사용합니다. 브라우저는 Connect를 누를 때만 브리지 코드를 불러옵니다. 페어링 토큰은 URL fragment(`#mcp=…&t=…`)로 전달되며 앱이 즉시 주소창에서 지웁니다.
-- 도구 44개로 그래프, 셰이더, 마스크, 오디오 신호, 룩 마커, 문서 기록을 편집합니다. `fract_render_look_comparison`으로 최대 네 가지 룩을 비교하고 `fract_apply_look_recipe`로 선택한 구성을 한 번에 적용할 수 있습니다.
+- 도구 45개로 그래프, 셰이더, 마스크, 오디오 신호, 룩 마커, 문서 기록을 편집합니다. `fract_render_look_comparison`으로 최대 네 가지 룩을 비교하고 `fract_apply_look_recipe`로 선택한 구성을 한 번에 적용할 수 있습니다.
 - [설정 방법과 레시피 예시](packages/fract-mcp/README.md)에서 전체 도구와 리소스, 프롬프트를 확인하세요.
 
 ## 브라우저 지원

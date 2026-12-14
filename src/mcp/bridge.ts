@@ -18,6 +18,12 @@ import {
 const READY_TIMEOUT_MS = 8000;
 const MAX_RETRIES = 5;
 
+function connectionError(message: string, code?: number): string {
+  if (message.includes('ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS')) return CLOSE_REASON[1006];
+  if (code === undefined) return message;
+  return CLOSE_REASON[code] ?? (message || `Connection closed (code ${code}).`);
+}
+
 const brief = (v: unknown, max = 140): string => {
   if (v === undefined) return '';
   if (v && typeof v === 'object' && 'type' in v && v.type === 'image' && 'mimeType' in v) {
@@ -63,14 +69,14 @@ class Bridge implements BridgeApi {
   private open(): Promise<void> {
     const log = useConsole.getState().log;
     const status = useConsole.getState().setStatus;
-    status('connecting', { error: null, session: null, server: null });
+    status('connecting', { session: null, server: null });
     return new Promise((resolve, reject) => {
       let settled = false;
       let ws: WebSocket;
       try {
         ws = new WebSocket(this.endpoint, [BRIDGE_SUBPROTOCOL]);
       } catch (e) {
-        reject(new Error(e instanceof Error ? e.message : String(e)));
+        reject(new Error(connectionError(e instanceof Error ? e.message : String(e))));
         return;
       }
       this.ws = ws;
@@ -79,7 +85,7 @@ class Bridge implements BridgeApi {
         settled = true;
         this.ws = null;
         ws.close();
-        reject(new Error('fract-mcp 가 응답하지 않습니다 (8초). 서버가 실행 중인지, 포트가 맞는지 확인하세요.'));
+        reject(new Error('fract-mcp did not respond within 8 seconds. Check that the bridge is running on the configured port.'));
       }, READY_TIMEOUT_MS);
 
       ws.onopen = () => {
@@ -125,10 +131,7 @@ class Bridge implements BridgeApi {
         }
       };
 
-      ws.onerror = () => {
-        /* close 이벤트가 이유를 알려 준다 */
-      };
-
+      // Browsers usually hide the network error and follow it with close code 1006.
       ws.onclose = (ev) => {
         window.clearTimeout(timer);
         if (ws !== this.ws) {
@@ -139,7 +142,7 @@ class Bridge implements BridgeApi {
         this.server = null;
         status('disconnected', { session: null, server: null });
         this.ws = null;
-        const reason = CLOSE_REASON[ev.code] ?? (ev.reason || `연결이 닫혔습니다 (code ${ev.code})`);
+        const reason = connectionError(ev.reason, ev.code);
         if (!settled && !this.session) {
           settled = true;
           useConsole.setState({ status: 'error', error: reason });
@@ -148,18 +151,14 @@ class Bridge implements BridgeApi {
         }
         if (!settled) reject(new Error(reason));
         // 끊겼다 — 세션 토큰으로 조용히 다시 붙어 본다(탭 새로고침·절전 복귀)
-        if (ev.code === 4401 || ev.code === 4403 || ev.code === 4409 || ev.code === 4426) {
-          useConsole.setState({ status: 'error', error: reason });
-          return;
-        }
-        if (this.retries >= MAX_RETRIES) {
-          useConsole.setState({ status: 'error', error: 'fract-mcp 와의 연결이 끊겼습니다. 서버를 확인한 뒤 다시 연결하세요.' });
+        if (ev.code === 4401 || ev.code === 4403 || ev.code === 4409 || ev.code === 4426 || this.retries >= MAX_RETRIES) {
+          status('error', { error: reason });
           return;
         }
         const wait = Math.min(15000, 1000 * 2 ** this.retries);
         this.retries++;
-        useConsole.getState().setStatus('connecting', { error: null });
-        useConsole.getState().log({ kind: 'info', method: 'reconnect', detail: `${Math.round(wait / 1000)}초 뒤 재연결 (${this.retries}/${MAX_RETRIES})` });
+        status('connecting', { error: reason });
+        useConsole.getState().log({ kind: 'info', method: 'reconnect', detail: `Reconnecting in ${Math.round(wait / 1000)}s (${this.retries}/${MAX_RETRIES})` });
         this.retryTimer = window.setTimeout(() => {
           this.retryTimer = 0;
           void this.open().catch((e: Error) => {
@@ -181,8 +180,8 @@ class Bridge implements BridgeApi {
       if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(res));
     };
     if (!fn) {
-      log({ kind: 'error', method: req.method, detail: '허용되지 않은 메서드', ok: false });
-      reply({ id: req.id, ok: false, error: { code: 'METHOD_NOT_FOUND', message: `${req.method} 는 허용되지 않은 메서드입니다` } });
+      log({ kind: 'error', method: req.method, detail: 'Method not allowed', ok: false });
+      reply({ id: req.id, ok: false, error: { code: 'METHOD_NOT_FOUND', message: `Method not allowed: ${req.method}` } });
       return;
     }
     try {

@@ -142,7 +142,22 @@ try {
   assert.equal((await doc()).pipeline.at(-1).shader.sequence.clips[0].mediaId, seq.clips[1].mediaId);
   await button('Parallel branches').click();
   await page.locator('[data-flow-root]').waitFor();
-  assert.equal((await doc()).branches.filter(b => b.pipeline[0]?.shader?.mediaId).length, 2);
+  const branches = (await doc()).branches.filter(b => b.pipeline[0]?.shader?.mediaId);
+  assert.equal(branches.length, 2);
+  const [first, second] = branches;
+  await page.evaluate(({ id, pipeline }) => {
+    const s = window.__fract.store.getState();
+    s.flowSetPos('out:' + id, { x: 20, y: 50 });
+    s.modAdd('lfo', pipeline[0].id, 'mix', 0.5);
+    s.flowDelete(pipeline[0].id);
+  }, first);
+  const cleaned = await doc();
+  assert.ok(!cleaned.branches.some(b => b.id === first.id));
+  assert.deepEqual(cleaned.branches.find(b => b.id === second.id), second);
+  assert.ok(!('out:' + first.id in cleaned.layout));
+  assert.ok(!cleaned.mods.some(m => m.node === first.pipeline[0].id));
+  await page.evaluate(() => window.__fract.store.getState().undo());
+  assert.deepEqual((await doc()).branches.find(b => b.id === first.id), first);
   await page.getByTitle('Add Node', { exact: true }).waitFor();
   await page.evaluate(() => window.__fract.store.getState().setLang('ko'));
   await page.getByTitle('노드', { exact: true }).waitFor();

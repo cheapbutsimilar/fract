@@ -96,6 +96,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((e: unknown) => {
-  log(`fract-mcp 시작 실패: ${e instanceof Error ? e.message : String(e)}`);
+  log(`Failed to start fract-mcp: ${e instanceof Error ? e.message : String(e)}`);
   process.exit(1);
 });

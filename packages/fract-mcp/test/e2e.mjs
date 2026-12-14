@@ -65,9 +65,9 @@ test('사용 중인 포트는 임의 포트로 재시도하고 연결 대기는 
   }
 });
 
-test('tools/list — 44개 도구와 브리지 입력 스키마 일치', async () => {
+test('tools/list — 45개 도구와 브리지 입력 스키마 일치', async () => {
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 44);
+  assert.equal(tools.length, 45);
   assert.deepEqual(tools.map((t) => t.name).sort(), Object.keys(TOOL_METHODS).sort());
   assert.deepEqual(new Set(Object.values(TOOL_METHODS)), new Set(Object.keys(inputs)));
   for (const t of tools) {
@@ -132,6 +132,7 @@ test('도구 호출이 브릿지 메서드로 왕복한다', async () => {
       if (method === 'state.get') return { ok: true, app: '2.6.0', docVersion: 42, chains: [{ id: 'main', nodes: [] }] };
       if (method === 'looks.list') return { ok: true, total: 1, looks: [{ id: 'luminous-ascii' }] };
       if (method === 'shader.setParam') return { ok: true, nodeId: params.nodeId, key: params.key, value: params.value };
+      if (method === 'flow.addBranch') return { ok: true, branchId: 'br_new' };
       if (method === 'flow.addNode') return { ok: true, nodeId: 'sh_new', chain: 'main' };
       if (method === 'mask.set') return { ok: true, nodeId: params.nodeId, mask: params.mode };
       if (method === 'signal.connect') return { ok: true, modId: 'mod_1' };
@@ -152,6 +153,9 @@ test('도구 호출이 브릿지 메서드로 왕복한다', async () => {
   });
   assert.equal(param.isError, undefined);
   assert.deepEqual(calls.find((c) => c.method === 'shader.setParam').params, { nodeId: 'sh_1', key: 'cell', value: 12 });
+
+  const branch = await client.callTool({ name: 'fract_add_branch', arguments: {} });
+  assert.equal(JSON.parse(branch.content[0].text).branchId, 'br_new');
 
   const added = await client.callTool({
     name: 'fract_add_node',

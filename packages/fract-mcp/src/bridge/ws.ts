@@ -203,7 +203,7 @@ export class Bridge {
         if (r.kind === 'ready') session.ready = r.info;
       });
       ws.on('close', () => {
-        session.fail('FRACT 탭과의 연결이 닫혔습니다');
+        session.fail('The FRACT tab disconnected.');
         if (this.session === session) this.session = null;
       });
     });
@@ -219,7 +219,7 @@ export class Bridge {
       };
       const timer = setTimeout(() => {
         this.waiters = this.waiters.filter((w) => w !== ready);
-        reject(new Error('브라우저(FRACT 탭)가 연결되지 않았습니다'));
+        reject(new Error('Timed out waiting for a FRACT tab to connect.'));
       }, timeoutMs);
       this.waiters.push(ready);
     });
