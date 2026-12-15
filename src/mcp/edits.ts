@@ -46,6 +46,12 @@ export function patchShader(shader: ShaderState, params: Args<'shader.setParams'
   for (const [key, value] of Object.entries(params)) {
     if (key === 'mix') {
       next.mix = slider({ key, label: 'Mix', min: 0, max: 1, step: 0.01, def: 1 }, value, clamp);
+    } else if (key === 'text' && def.text) {
+      if (typeof value !== 'string' || value.length > 512) invalid('Expected up to 512 characters');
+      next.text = value;
+    } else if (key === 'mediaId' && shader.kind === 'gen-particles') {
+      if (typeof value !== 'string' || !/^[\w:-]{0,120}$/.test(value) || Object.hasOwn(Object.prototype, value)) invalid('Expected a media ID');
+      next.mediaId = value || undefined;
     } else if (def.colors.some((c) => c.key === key)) {
       if (typeof value !== 'string' || !/^#[0-9a-f]{6}$/i.test(value)) invalid(key + ' requires #rrggbb');
       next.c[key] = value.toLowerCase();

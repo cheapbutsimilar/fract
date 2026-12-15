@@ -42,7 +42,13 @@ export function catalog({ kind }: Args<'shader.catalog'>) {
     return {
       kind: k, label: english(def.label), description: english(def.blurb), category: FX_CAT_LABEL[def.cat], categoryId: def.cat,
       mix: { key: 'mix', min: 0, max: 1, step: 0.01, default: defaultShader(k).mix, description: 'Effect mix' },
-      params: def.params.map(slider),
+      params: [
+        ...def.params.map(slider),
+        ...(def.text ? [{ key: 'text', type: 'string', default: def.text.def, maxLength: 512,
+          description: english(def.text.label), min: null, max: null, step: null }] : []),
+        ...(k === 'gen-particles' ? [{ key: 'mediaId', type: 'string', default: '',
+          description: 'Library image ID for SVG / alpha silhouette', min: null, max: null, step: null }] : []),
+      ],
       colors: def.colors.map((c) => ({ key: c.key, type: 'color', default: c.def, description: english(c.label), min: null, max: null, step: null })),
       maskDefaults: DEFAULT_EFFECT_MASK[k] ?? { fxMask: MASK.off },
     };

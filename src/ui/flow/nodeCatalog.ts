@@ -31,7 +31,7 @@ const LAYER_KEYS = {
   hud: 'tracking hud track motion blob 트래킹 추적 모션',
 } as const;
 
-const CAT_ORDER: FxCat[] = ['light', 'color', 'print', 'distort', 'time', 'material', 'composite'];
+const CAT_ORDER = Object.keys(FX_CAT_LABEL) as FxCat[];
 
 function build(): CatalogGroup[] {
   const layers: CatalogGroup = {
@@ -52,14 +52,14 @@ function build(): CatalogGroup[] {
     const list = byCat.get(cat) ?? [];
     list.push({
       key: `sh:${k}`,
-      label: def.label,
+      label: T(def.label),
       blurb: T(def.blurb),
       spec: { type: 'shader', kind: k },
-      haystack: `${def.label} ${k} ${def.blurb} ${FX_CAT_LABEL[cat]}`.toLowerCase(),
+      haystack: `${T(def.label)} ${def.label} ${k} ${def.blurb} ${FX_CAT_LABEL[cat]}`.toLowerCase(),
     });
     byCat.set(cat, list);
   }
-  const fx = CAT_ORDER.filter((c) => byCat.has(c)).map((c) => ({ id: c, label: FX_CAT_LABEL[c], entries: byCat.get(c)! }));
+  const fx = CAT_ORDER.filter((c) => byCat.has(c)).map((c) => ({ id: c, label: T(FX_CAT_LABEL[c]), entries: byCat.get(c)! }));
   return [layers, ...fx];
 }
 

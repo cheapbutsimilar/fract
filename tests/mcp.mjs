@@ -205,7 +205,10 @@ try {
   assert.ok(Math.abs(signal.rms - Math.sqrt(0.125)) < 1e-5);
   assert.ok(signal.mid > signal.bass && signal.mid > signal.treble);
   assert.deepEqual(await resource('catalog'), catalog);
-  assert.equal(catalog.total, 33);
+  assert.equal(catalog.total, 36);
+  assert.deepEqual(catalog.shaders.filter(s => s.categoryId === 'generator').map(s => s.kind),
+    ['gen-mesh', 'gen-particles', 'gen-type']);
+  assert.match(catalog.shaders.find(s => s.kind === 'ascii').params.find(p => p.key === 'charset').options[5], /Alphanum/);
   assert.deepEqual(catalog.engines.map((e) => e.kind), ['stretch', 'hud', 'typo']);
   assert.equal(catalog.engines[1].params.find((p) => p.key === 'maxBlobs').max, 16);
   for (const { params } of [...catalog.shaders, ...catalog.engines, catalog.mask]) {
@@ -329,6 +332,22 @@ try {
   await tool('undo');
   assert.deepEqual((await snapshot()).doc, edited.doc);
   assert.equal((await snapshot()).stillSeconds, 4);
+
+  const generators = await tool('apply_look_recipe', {
+    nodes: [
+      { kind: 'gen-mesh', id: 'base', params: { palette: 1 } },
+      { kind: 'gen-particles', id: 'points', params: { count: 40000, text: 'ABC', blend: 1 } },
+      { kind: 'gen-type', id: 'type', params: { text: 'Type\nStudy', timing: 1 } },
+      { kind: 'ascii', id: 'ink', params: { charset: 5, threshold: .25, padding: .23, noiseAmt: .4, noiseSpeed: 2 } },
+    ],
+    modulators: [{ nodeId: 'type', key: 'progress', source: 'lfo', amount: 1 }],
+  });
+  await tool('set_shader_params', { nodeId: generators.nodeIds.type, params: { text: 'New\nType', overshoot: .45 } });
+  const gen = (await snapshot()).doc;
+  assert.equal(gen.pipeline[1].shader.p.count, 40000);
+  assert.equal(gen.pipeline[2].shader.text, 'New\nType');
+  assert.equal(gen.pipeline[3].shader.p.charset, 5);
+  await reject('set_shader_params', { nodeId: generators.nodeIds.points, params: { count: 40001 } });
 
   // ⑦ 콘솔 로그에 호출이 쌓이고, 상태 인스펙터에 문서가 보인다
   const logRows = await page.locator('[data-console-root] >> text=/fract|state.get|shader.setParam|mask.set/i').count();

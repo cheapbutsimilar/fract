@@ -18,6 +18,7 @@ export function mediaAt(shader: ShaderState, seconds: number) {
 }
 
 export function mediaIds(s?: ShaderState) {
+  if (s?.kind === 'gen-particles' && s.mediaId) return [s.mediaId];
   if (s?.kind !== 'overlay') return [];
   return s.sequence?.clips.map(c => c.mediaId) ?? (s.mediaId ? [s.mediaId] : []);
 }

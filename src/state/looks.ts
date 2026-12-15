@@ -6,11 +6,12 @@ import type { HudParams, ReactiveParams, ShaderKind, StretchParams, TypoParams }
 export type ShaderSpec = { shader: ShaderKind; p?: Record<string, number>; c?: Record<string, string>; mix?: number };
 export type NodeSpec = 'stretch' | 'typo' | 'hud' | ShaderSpec;
 
-export type LookCat = 'signature' | 'stretch' | 'track' | 'color' | 'print' | 'glitch' | 'optic' | 'combo';
+export type LookCat = 'generator' | 'signature' | 'stretch' | 'track' | 'color' | 'print' | 'glitch' | 'optic' | 'combo';
 
 /** 좌측 탐색기 칩 순서·라벨. ko 는 한글 검색어(라벨과 함께 검색 대상) */
 export const LOOK_CATS: { id: LookCat; label: string; ko: string }[] = [
   { id: 'signature', label: 'Signature', ko: '시그니처 대표 룩' },
+  { id: 'generator', label: 'Generator', ko: '생성기 모션 그래픽' },
   { id: 'stretch', label: 'Grid', ko: '그리드 스트레치 격자' },
   { id: 'track', label: 'Track', ko: '트래킹 추적 hud' },
   { id: 'color', label: 'Color', ko: '컬러 색 톤 그레이딩' },
@@ -58,6 +59,26 @@ export const LOOKS: LookSpec[] = [
       { shader: 'blend', p: { layer: 0, mode: 2, opacity: 0.55, maskMode: 0, pulse: 0.15 } },
       { shader: 'chroma', p: { mode: 0, amount: 0.45, k1: 0.18, k2: 0.04, zoom: 0.85, samples: 8, vignette: 0.35, pulse: 0.4 } },
     ],
+  },
+  {
+    id: 'gen-mesh', name: 'Mesh Gradient', cat: 'generator', signature: true,
+    tags: ['mesh', 'gradient', 'blue', '메시', '그라디언트'], nodes: [{ shader: 'gen-mesh' }],
+  },
+  {
+    id: 'gen-particles', name: 'Particle Morph', cat: 'generator', signature: true,
+    tags: ['particles', 'morph', 'text', '입자', '모핑'], nodes: [{ shader: 'gen-particles' }],
+  },
+  {
+    id: 'gen-type', name: 'Kinetic Type', cat: 'generator', signature: true,
+    tags: ['kinetic', 'typography', '타이포', '키네틱'], nodes: [{ shader: 'gen-type' }],
+  },
+  {
+    id: 'sparse-alphanum', name: 'Sparse Alphanum', cat: 'print', signature: true,
+    tags: ['ascii', 'numeric', 'terminal', '영숫자', '아스키', '숫자'],
+    nodes: [{ shader: 'ascii', mix: 1, p: {
+      charset: 5, colorMode: 1, cell: 18, threshold: .19, padding: .26, noiseAmt: .72, noiseSpeed: 2,
+      contrast: 1.14, bright: -.03, gamma: .85, pulse: 0, fxMask: 0, backdrop: 0,
+    }, c: { paper: '#040507', ink: '#e5eee5' } }],
   },
   {
     id: 'lego-brick',

@@ -23,9 +23,10 @@ export interface CDef {
 }
 
 /** 노드 추가 메뉴·LOOKS 필터에서 쓰는 이펙트 카테고리 */
-export type FxCat = 'light' | 'color' | 'print' | 'distort' | 'time' | 'material' | 'composite';
+export type FxCat = 'generator' | 'light' | 'color' | 'print' | 'distort' | 'time' | 'material' | 'composite';
 
 export const FX_CAT_LABEL: Record<FxCat, string> = {
+  generator: 'Generator',
   light: 'Light · Glow',
   color: 'Color · Tone',
   print: 'Print · Glyph',
@@ -42,6 +43,7 @@ export interface ShaderDef {
   cat: FxCat;
   params: PDef[];
   colors: CDef[];
+  text?: { label: string; def: string };
 }
 
 /** 확장 이펙트 모듈: 파라미터 정의 + GLSL */
@@ -77,7 +79,7 @@ export const tog = (key: string, label: string, def = 0): PDef => ({ key, label,
 
 // 색 전체를 교체하는 효과와 국소 광원·왜곡은 시작 혼합량을 다르게 둔다.
 export const DEFAULT_MIX: Record<FxCat, number> = {
-  light: 0.78, color: 0.72, print: 0.84, distort: 0.86,
+  generator: 1, light: 0.78, color: 0.72, print: 0.84, distort: 0.86,
   time: 0.76, material: 0.84, composite: 0.8,
 };
 

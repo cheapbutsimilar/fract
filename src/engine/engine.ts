@@ -2,6 +2,7 @@
 // React 는 이 루프에 관여하지 않는다. 엔진은 스토어의 Doc 을 getState() 로 읽고, 60Hz 값은 runtime 에만 쓴다.
 import { emitFrame, runtime } from '../state/runtime';
 import { tr } from '../state/i18n';
+import { hasGenerator } from '../state/graph';
 import { lookAt } from '../state/markers';
 import { useStore } from '../state/store';
 import type { Doc, ReactiveParams, SourceMeta } from '../state/types';
@@ -132,6 +133,19 @@ class Engine {
       if ((s.doc !== prev.doc || s.source !== prev.source) && this.image && useSubject.getState().status === 'idle' && wantsSubject(s.doc)) {
         void segmentSubject(this.image).catch(() => s.notify(tr('피사체를 분리할 수 없습니다. 다시 시도하세요.', s.lang)));
       }
+      // Keep auto-loaded or uploaded media. A source-less project still needs dimensions,
+      // a clock and a neutral texture for previews, branches and offline export.
+      if (!s.source && (s.doc !== prev.doc || prev.source) && hasGenerator(s.doc)) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1920;
+        canvas.height = 1080;
+        const request = this.sourceRequest;
+        void createImageBitmap(canvas).then(bitmap => {
+          const current = useStore.getState();
+          if (request !== this.sourceRequest || current.source || !hasGenerator(current.doc)) return bitmap.close();
+          this.installImage(bitmap, 'FRACT');
+        });
+      }
       if (s.zoom !== prev.zoom || s.view !== prev.view) this.layout(true);
       if (s.stillSeconds !== prev.stillSeconds && s.source?.kind === 'image') runtime.duration = s.stillSeconds;
       if (s.playing !== prev.playing) this.applyPlaying(s.playing);
@@ -233,6 +247,11 @@ class Engine {
       bmp.close();
       return false;
     }
+    this.installImage(bmp, name);
+    return true;
+  }
+
+  private installImage(bmp: ImageBitmap, name: string): void {
     this.releaseSource();
     this.image = bmp;
     this.srcW = bmp.width;
@@ -249,7 +268,6 @@ class Engine {
       hiLuma: this.analysis?.hiLuma,
     });
     this.afterSource({ id: ++sourceSeq, kind: 'image', name, w: bmp.width, h: bmp.height, duration: 0, hasAlpha });
-    return true;
   }
 
   private async loadVideo(file: File, request: number, opts?: { muted?: boolean }): Promise<boolean> {

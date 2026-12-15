@@ -43,12 +43,12 @@ export function ShaderOptions({ node }: { node: PipeNode }) {
       </Section>
       <EffectMask node={node} />
       {(def.params.length > 0 || def.colors.length > 0) && (
-        <Section title={def.label}>
+        <Section title={t(def.label)}>
           {def.params.map((d) =>
             d.options ? (
               <Select<number>
                 key={d.key}
-                label={d.label}
+                label={t(d.label)}
                 value={Math.round(st.p[d.key] ?? d.def)}
                 options={d.options.map((o, i) => ({ value: i, label: t(o) }))}
                 onChange={(v) => a.setShaderParam(node.id, d.key, v)}
@@ -75,7 +75,7 @@ export function ShaderOptions({ node }: { node: PipeNode }) {
             ),
           )}
           {def.colors.map((c) => (
-            <ColorRow key={c.key} label={c.label} value={st.c[c.key] ?? c.def} onChange={(v) => a.setShaderColor(node.id, c.key, v)} />
+            <ColorRow key={c.key} label={t(c.label)} value={st.c[c.key] ?? c.def} onChange={(v) => a.setShaderColor(node.id, c.key, v)} />
           ))}
         </Section>
       )}

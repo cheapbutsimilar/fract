@@ -1,7 +1,7 @@
 // ASCII / Glyph Matrix — 셀 밝기를 5x7 비트맵 글리프로 치환. 글리프는 셰이더 안 정수 비트맵(외부 텍스처 없음).
 import { FX } from '../engine/glsl';
 import { col, f, sel, tog, type FxModule } from './params';
-import { LIB_A, glyphArray, patternGlyph, type Glyph } from './libA';
+import { ALPHANUM, LIB_A, glyphArray, patternGlyph, type Glyph } from './libA';
 
 // 밀도 순 램프 " .:-=+*#%@"
 const RAMP: Glyph[] = [
@@ -47,16 +47,18 @@ const MATRIX: Glyph[] = [
   ['###..', '...##', '.....', '###..', '...##', '.....', '####.'],
 ];
 
-const ALL = [...RAMP, ...BLOCKS, ...BINARY, ...MATRIX];
+const ALL = [...RAMP, ...BLOCKS, ...BINARY, ...MATRIX, ...ALPHANUM];
 const OFF_BLOCKS = RAMP.length;
 const OFF_BIN = OFF_BLOCKS + BLOCKS.length;
 const OFF_MAT = OFF_BIN + BINARY.length;
+const OFF_ALPHA = OFF_MAT + MATRIX.length;
 
 const MAIN = `${FX}
 ${LIB_A}
 uniform float u_charset;
 uniform float u_colorMode;
 uniform float u_cell;
+uniform float u_threshold, u_padding, u_noiseAmt, u_noiseSpeed;
 uniform float u_contrast;
 uniform float u_bright;
 uniform float u_gamma;
@@ -125,7 +127,26 @@ void main() {
              texture(u_tex, cuv + vec2(-q.x, q.y)).rgb + texture(u_tex, cuv + vec2(q.x, q.y)).rgb) * 0.25;
 
   float e = edgeAt(cuv, csz / u_res) * (u_edges * 0.01);
-  float l = clamp(cellLevel(cc) + e * 0.9, 0.0, 1.0);
+  float toneLevel = cellLevel(cc);
+  float l = clamp(toneLevel + e * 0.9, 0.0, 1.0);
+
+  // Independent, staggered sample-and-hold per cell. Zero speed freezes the grain.
+  float density = l;
+  bool skip = toneLevel < u_threshold;
+  if (u_noiseAmt > 0.0) {
+    float tick = floor(u_time * u_noiseSpeed + hash12(cell+91.71));
+    vec2 seed = cell + tick*vec2(13.17, 7.31);
+    float jitter = hash12(seed+4.51)*2.0-1.0;
+    float keep = smoothstep(u_threshold, 1.001, l);
+    skip = skip || hash12(seed+31.8) < u_noiseAmt * (1.0-keep);
+    density = clamp(l + jitter*u_noiseAmt*.24, 0., 1.);
+  }
+  if (skip) {
+    o = vec4(mix(base,u_paper,u_mix),1.);
+    return;
+  }
+  local = (local-.5) / max(.1,1.-u_padding) + .5;
+  bool margin = any(lessThan(local,vec2(0))) || any(greaterThanEqual(local,vec2(1)));
 
   // 매트릭스 레인: 열마다 다른 속도로 내려오는 헤드 + 꼬리 감쇠
   float colH = hash12(vec2(cell.x, 17.0));
@@ -138,23 +159,27 @@ void main() {
 
   float inten = 1.0;
   float on = 0.0;
-  if (braille) {
+  if (margin) {
+    on = 0.;
+  } else if (braille) {
     // 점자: 이 픽셀이 속한 2x4 도트의 밝기만 보고 그 도트를 켜고 끈다 → 도트가 또렷한 정사각형으로 남는다
     int dx = int(floor(local.x * 2.0));
     int dy = 3 - int(floor(local.y * 4.0));
     vec2 dotUv = (cell + vec2((float(dx) + 0.5) * 0.5, 1.0 - (float(dy) + 0.5) * 0.25)) * csz / u_res;
     float dl = clamp(cellLevel(texture(u_tex, dotUv).rgb) + e * 0.9, 0.0, 1.0);
     float thr = (float(dotOrder(dx, dy)) + 0.5) / 8.0;
-    on = step(thr, dl);
+    on = step(thr, dl + (density - l));
     inten = smoothstep(0.02, 0.18, dl);
   } else {
     int g = 0;
     bool full = false;
     if (cs == 0) {
-      g = int(floor(l * float(${OFF_BLOCKS} - 1) + 0.5));
+      g = int(floor(density * float(${OFF_BLOCKS} - 1) + 0.5));
     } else if (cs == 1) {
-      g = ${OFF_BLOCKS} + int(floor(l * 4.0 + 0.5));
+      g = ${OFF_BLOCKS} + int(floor(density * 4.0 + 0.5));
       full = true;
+    } else if (cs == 5) {
+      g = ${OFF_ALPHA} + int(floor(density * ${ALPHANUM.length - 1}.0 + 0.5));
     } else if (cs == 2) {
       float flick = floor(u_time * (1.0 + hash12(cell + 9.1) * 3.0) * (0.3 + u_rain));
       g = ${OFF_BIN} + int(hash12(cell + flick * 1.37) > 0.5);
@@ -172,8 +197,9 @@ void main() {
       gx = int(floor(local.x * 5.0));
       gy = int(floor((1.0 - local.y) * 7.0));
     } else {
-      gx = int(floor(local.x * 6.0));
-      gy = int(floor((1.0 - local.y) * 8.0));
+      float center = cs == 5 || u_padding > 0.0 ? 0.5 : 0.0;
+      gx = int(floor(local.x * 6.0 - center));
+      gy = int(floor((1.0 - local.y) * 8.0 - center));
     }
     on = glyphBit(g, gx, gy);
   }
@@ -192,7 +218,9 @@ void main() {
   }
   paper = mix(paper, cc * 0.3, u_backdrop);
   // 윤곽선은 글리프·도트 격자 위에 잉크를 더해 실루엣을 살린다
-  float a = clamp(on * inten * rainK + e * 0.45, 0.0, 1.6);
+  bool spaced = cs == 5 || u_padding > 0.0;
+  if (spaced && on == 0.) paper = u_paper;
+  float a = clamp(on * inten * rainK + e * 0.45 * (spaced ? on : 1.), 0.0, 1.6);
   vec3 c = mix(paper, ink, min(a, 1.0)) + ink * max(a - 1.0, 0.0);
   o = vec4(mix(base, clamp(c, 0.0, 1.0), u_mix), 1.0);
 }`;
@@ -204,9 +232,13 @@ export const ascii: FxModule = {
     blurb: '셀 밝기를 문자·블록·바이너리·매트릭스 글리프로',
     cat: 'print',
     params: [
-      sel('charset', 'Charset', ['ASCII Ramp', 'Blocks', 'Binary 0/1', 'Matrix Glyph', 'Braille (⣿⠿⠇⠃)']),
+      sel('charset', 'Charset', ['ASCII Ramp', 'Blocks', 'Binary 0/1', 'Matrix Glyph', 'Braille (⣿⠿⠇⠃)', 'Alphanum (Numeric + Symbols)']),
       sel('colorMode', 'Color', ['Source Color', 'Mono Ink', 'Matrix Green']),
       f('cell', 'Cell Size', 4, 48, 11, 0.5, 'px'),
+      f('threshold', 'Black Cutoff', 0, 1, 0),
+      f('padding', 'Cell Padding', 0, 0.7, 0),
+      f('noiseAmt', 'Noise Amount', 0, 1, 0),
+      f('noiseSpeed', 'Noise Speed', 0, 30, 0, 0.1, 'Hz'),
       f('contrast', 'Contrast', 0.5, 3, 1.1),
       f('bright', 'Brightness', -0.5, 0.5, -0.2),
       f('gamma', 'Gamma', 0.4, 2.5, 0.92),

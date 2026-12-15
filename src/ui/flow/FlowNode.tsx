@@ -42,10 +42,10 @@ export const PipeCard = memo(function PipeCard({
   const [open, setOpen] = useState(true);
   const setNode = useStore((s) => s.setNode);
   const t = useT();
-  const mediaId = node.shader?.mediaId;
+  const mediaId = node.shader?.kind === 'overlay' ? node.shader.mediaId : undefined;
   const name = useLibrary(s => mediaId && s.items.find(i => i.id === mediaId)?.name);
   const sequence = node.shader?.sequence;
-  const title = sequence ? 'Sequence · ' + sequence.clips.length : name || nodeTitle(node);
+  const title = sequence ? 'Sequence · ' + sequence.clips.length : name || t(nodeTitle(node));
   return (
     <NodeFrame
       id={node.id}

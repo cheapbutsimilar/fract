@@ -5,6 +5,9 @@ export type CoreShaderKind = 'rim' | 'shadow' | 'threshold' | 'dualbit' | 'chrom
 
 /** 2.0 확장 이펙트 (src/fx/<kind>.ts 에 GLSL + 파라미터 정의) */
 export type ExtShaderKind =
+  | 'gen-mesh'
+  | 'gen-particles'
+  | 'gen-type'
   | 'ascii'
   | 'halftone'
   | 'dither'
@@ -48,6 +51,7 @@ export interface ShaderState {
   /** 원본 크기와 무관한 정규화된 좌표. 각 셰이더가 독립적인 스트로크를 가진다. */
   brush?: number[][];
   mediaId?: string;
+  text?: string;
   /** 원본과의 블렌드 0..1 */
   mix: number;
   /** 숫자 파라미터 (shaderDefs 의 key) */

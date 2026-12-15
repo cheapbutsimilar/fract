@@ -293,7 +293,7 @@ try {
     } finally { r.dispose(); }
   });
   console.log(render);
-  assert.equal(render.count, 33);
+  assert.equal(render.count, 36);
   assert.ok(render.lfo);
   assert.deepEqual(render.luma, [34,0]);
   assert.deepEqual(render.inverted, [221,0]);

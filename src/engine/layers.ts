@@ -1,3 +1,4 @@
+import { T } from '../state/i18n';
 import { mediaIds } from '../state/media';
 import { allNodes, outputNodes } from '../state/graph';
 import { useLibrary, mediaFile, type SavedMedia } from '../state/library';
@@ -147,10 +148,19 @@ export async function exportLayers(doc: Doc) {
       const layer = layers.get(id);
       await layer?.ready;
       if (!layer?.media || layer.error) throw new Error('Overlay unavailable · ' + (layer?.item.name ?? id));
-      if (layer.media instanceof HTMLVideoElement) videos.add(layer.media);
+      if (layer.media instanceof HTMLVideoElement) {
+        if (n.shader?.kind === 'gen-particles') throw new Error(T('실루엣용 정지 이미지를 선택하세요'));
+        videos.add(layer.media);
+      }
     }
   }
   return videos;
+}
+
+/** Silhouettes use the same decoder and export readiness barrier as overlays. */
+export function layerImage(id?: string) {
+  const image = id && layers.get(id)?.media;
+  return image instanceof HTMLImageElement ? image : undefined;
 }
 
 export class LayerTextures {

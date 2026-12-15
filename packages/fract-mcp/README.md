@@ -63,11 +63,13 @@ codex mcp add fract -- npx -y fract-mcp
 | 룩과 렌더링 | `apply_look`, `apply_look_recipe`, `render_still`, `render_look_comparison`, `save_my_look` |
 | 문서와 기록 | `export_document_json`, `import_document_json`, `undo`, `redo` |
 
-- `fract://state`, `fract://looks`, `fract://catalog` 리소스는 연결된 탭에서 매번 최신 JSON을 읽습니다. 카탈로그는 셰이더 33종과 Grid Stretch, TrackingHUD, Typography, 마스크의 키와 범위를 제공합니다.
+- `fract://state`, `fract://looks`, `fract://catalog` 리소스는 연결된 탭에서 매번 최신 JSON을 읽습니다. 카탈로그는 생성기를 포함한 셰이더 36종과 Grid Stretch, TrackingHUD, Typography, 마스크의 키와 범위를 제공합니다.
 - `fract/cinematic-grade`, `fract/audio-reactive`, `fract/cyberpunk-hud` 프롬프트로 시작할 수 있습니다.
 - `fract_add_branch`를 인자 없이 호출하면 빈 병렬 브랜치가 만들어집니다. 응답의 `branchId`를 `fract_add_node`의 `chain`에 지정해 노드를 추가하세요. 브랜치의 마지막 노드를 삭제하면 브랜치도 사라집니다.
 - `reorder_node`의 `index`는 현재 체인에서 0부터 셉니다. 메인 체인의 기본 레이어를 삭제하면 해당 레이어가 꺼집니다. `set_branch_blend`에 `branchId`, `mode`, `opacity`를 주면 해당 분기가 메인 위에 합성됩니다. 불투명도를 0으로 지정하면 비교 전용으로 돌아갑니다.
 - `set_grid_stretch`, `set_tracking_hud`, `set_typography`는 인자 없이 읽고 `params`와 `enabled`로 변경합니다. `set_shader_params`의 `params`에는 숫자와 색상 키를 함께 넣을 수 있습니다. 범위를 벗어난 값은 일괄 변경 전체를 취소합니다. 기존 `set_param`은 숫자 값을 범위 안으로 조정합니다.
+- 생성기 종류는 `gen-mesh`, `gen-particles`, `gen-type`입니다. 입자와 타이포의 `text`는 최대 512자입니다. `timing: 1`로 전환하면 `progress`를 직접 설정하거나 LFO를 연결할 수 있습니다. 입자 모양에 `to: 3`과 이미지 라이브러리의 `mediaId`를 지정하면 업로드한 SVG 또는 알파 실루엣으로 변합니다.
+- 영숫자 ASCII의 예시는 `{"kind":"ascii","mix":1,"mask":{"mode":"off"},"params":{"charset":5,"colorMode":1,"cell":20,"threshold":0.2,"padding":0.25,"noiseAmt":0.7,"noiseSpeed":2}}`입니다.
 - `set_still_duration`의 `seconds`에는 0.5~180 또는 `"match_audio"`를 지정합니다. 마커의 `at`은 초 단위이며 같은 시각의 마커를 교체합니다.
 - `export_document_json`의 `json` 문자열을 그대로 `import_document_json`에 전달합니다. 그래프, 마커, 정지 이미지 길이가 포함됩니다. 원본 미디어 파일은 별도입니다. `save_my_look`은 활성 라이브러리에 썸네일과 함께 새 항목을 저장하고, 로그인 중이면 라이브러리 동기화가 적용됩니다.
 

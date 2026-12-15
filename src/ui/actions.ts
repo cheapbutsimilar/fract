@@ -60,7 +60,7 @@ interface RotStep {
 }
 
 /**
- * Inspire 순환 — presets.ts 의 INSPIRE_PAIRS(미디어 38개 ↔ 룩 1:1 큐레이션)가 그대로 순서가 된다.
+ * Inspire 순환 — 38개 샘플과 룩의 순서는 유지하고 사이에 생성기를 넣는다.
  * 진입 영상(v4) 다음에 이미지 한 장, 영상 한 편씩 번갈아 나오고, 남은 이미지로 끝까지 돈 뒤 처음으로 돌아간다.
  * 없는 샘플·없는 룩은 건너뛰어 표가 조금 틀어져도 순환이 깨지지 않는다.
  */
@@ -69,6 +69,8 @@ function buildRotation(): RotStep[] {
   const looks = new Set(LOOKS.map((l) => l.id));
   const out = INSPIRE_PAIRS.filter((p) => known.has(p.file) && looks.has(p.look))
     .map((p) => ({ file: p.file, look: p.look }));
+  // Generator steps keep the current media, canvas size and timeline.
+  LOOKS.filter(l => l.cat === 'generator').forEach((l, i) => out.splice(2 + 3*i, 0, { file: '', look: l.id }));
   return out.length ? out : [{ file: ENTRY_SAMPLE_FILE, look: ENTRY_LOOK_ID }];
 }
 
@@ -99,9 +101,9 @@ export async function inspire(): Promise<void> {
     rotationIdx = (rotationIdx + 1) % ROTATION.length;
     const step = ROTATION[rotationIdx];
     userMedia = true;
-    if (!await loadSampleFile(step.file)) return;
+    if (step.file && !await loadSampleFile(step.file)) return;
     st.applyLook(step.look);
-    st.notify(LOOKS.find((l) => l.id === step.look)?.name ?? step.look);
+    st.notify(tr(LOOKS.find((l) => l.id === step.look)?.name ?? step.look, st.lang));
   } catch (e) {
     console.error(e);
     st.notify(tr('샘플을 불러오지 못했습니다', st.lang));

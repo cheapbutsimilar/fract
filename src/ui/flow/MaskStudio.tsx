@@ -317,7 +317,7 @@ function Body({
         <div className="min-w-0">
           <div className="kx-label">Mask Editor</div>
           <h2 className="truncate text-[14px] font-medium tracking-tight">
-            {SHADER_DEFS[shader.kind].label} · {node.id.slice(0, 10)}
+            {t(SHADER_DEFS[shader.kind].label)} · {node.id.slice(0, 10)}
           </h2>
         </div>
         <div className="flex items-center gap-2">
