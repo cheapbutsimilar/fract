@@ -553,7 +553,39 @@ export const bindLang = (fn: () => Lang): void => {
   getter = fn;
 };
 
-export const tr = (ko: string, lang: Lang): string => (lang === 'ko' ? ko : (DICT[ko] ?? ko));
+// 이펙트 정의는 영어 라벨을 그대로 쓰고, 한국어 UI 에서만 아래 표로 옮긴다(없으면 영어 그대로).
+const KO_LABELS: Record<string, string> = {
+  'ASCII / Glyph Matrix': '아스키 / 문자 매트릭스',
+  Charset: '문자 세트',
+  Alphanum: '영숫자',
+  'ASCII Ramp': '아스키 명암',
+  Blocks: '블록',
+  'Binary 0/1': '이진수 0/1',
+  'Matrix Glyph': '매트릭스 문자',
+  'Braille (⛿⠿⠇⠃)': '점자 (⛿⠿⠇⠃)',
+  Color: '색상',
+  'Source Color': '원본 색상',
+  'Mono Ink': '단색 잉크',
+  'Matrix Green': '매트릭스 그린',
+  'Cell Size': '셀 크기',
+  'Black Cutoff': '암부 컷오프',
+  'Cell Padding': '셀 여백',
+  'Noise Amount': '노이즈 강도',
+  'Noise Speed': '노이즈 속도',
+  Contrast: '대비',
+  Brightness: '밝기',
+  Gamma: '감마',
+  Invert: '반전',
+  'Trace Edges': '윤곽 강조',
+  'Auto Levels': '자동 레벨',
+  'Matrix Rain': '매트릭스 비',
+  Backdrop: '원본 배경',
+  'Audio Pulse': '오디오 펄스',
+  Ink: '잉크',
+  Paper: '바탕색',
+};
+
+export const tr = (ko: string, lang: Lang): string => (lang === 'ko' ? (KO_LABELS[ko] ?? ko) : (DICT[ko] ?? ko));
 
 /** 현재 언어(스토어가 bindLang 으로 알려 준다) */
 export const getLang = (): Lang => getter();

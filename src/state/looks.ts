@@ -55,11 +55,12 @@ export const LOOKS: LookSpec[] = [
     tags: ['ascii', 'glyph', 'matrix', 'hud', 'tracking', 'subject', 'lframe', '아스키', '문자 매트릭스', '추적', '시그니처'],
     hud: { mode: 'subject', threshold: 0.98, minArea: 0.48, maxBlobs: 8, smoothing: 0.68, shape: 'lframe' },
     nodes: [
-      // Mix 0.84 + Luma Range 0.22~1.00 — 어두운 영역은 원본을 남기고 밝은 쪽에만 글리프를 얹는다
+      // Mix 0.84 + Luma Range 0.22~1.00 — 어두운 영역은 원본을 남기고 밝은 쪽에만 글리프를 얹는다.
+      // Alphanum 문자셋 + 셀 여백·노이즈·암부 컷오프 — 성긴 영숫자 매트릭스가 배경을 막지 않게 흩어진다.
       {
         shader: 'ascii',
         mix: 0.84,
-        p: { charset: 0, colorMode: 0, cell: 11, contrast: 0.95, bright: -0.34, gamma: 0.9, autolevel: 1, rain: 0.32, backdrop: 0.08, pulse: 0.3, fxMask: 1, fxMin: 0.22, fxMax: 1 },
+        p: { charset: 5, colorMode: 0, cell: 11, threshold: 0.18, padding: 0.2, noiseAmt: 0.6, noiseSpeed: 3, contrast: 1.1, bright: -0.2, gamma: 0.92, autolevel: 1, rain: 0.32, backdrop: 0.08, pulse: 0.3, fxMask: 1, fxMin: 0.22, fxMax: 1 },
       },
       'hud',
     ],

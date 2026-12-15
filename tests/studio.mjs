@@ -51,7 +51,7 @@ try {
       file: s.source?.name,
       lookId: s.lookId,
       chain: s.doc.pipeline.map((n) => `${n.type}:${n.enabled}`),
-      ascii: { kind: shader?.shader?.kind, mix: shader?.shader?.mix, fxMask: shader?.shader?.p.fxMask, fxMin: shader?.shader?.p.fxMin, fxMax: shader?.shader?.p.fxMax },
+      ascii: { kind: shader?.shader?.kind, mix: shader?.shader?.mix, fxMask: shader?.shader?.p.fxMask, fxMin: shader?.shader?.p.fxMin, fxMax: shader?.shader?.p.fxMax, charset: shader?.shader?.p.charset, threshold: shader?.shader?.p.threshold },
       hud: hud && { mode: s.doc.hud.mode, threshold: s.doc.hud.threshold, minArea: s.doc.hud.minArea, maxBlobs: s.doc.hud.maxBlobs, smoothing: s.doc.hud.smoothing, shape: s.doc.hud.shape },
     };
   });
@@ -59,7 +59,7 @@ try {
     file: '05-bokeh-bloom.jpg',
     lookId: 'tracking-ascii',
     chain: ['shader:true', 'hud:true', 'stretch:false', 'typo:false'],
-    ascii: { kind: 'ascii', mix: 0.84, fxMask: 1, fxMin: 0.22, fxMax: 1 },
+    ascii: { kind: 'ascii', mix: 0.84, fxMask: 1, fxMin: 0.22, fxMax: 1, charset: 5, threshold: 0.18 },
     hud: { mode: 'subject', threshold: 0.98, minArea: 0.48, maxBlobs: 8, smoothing: 0.68, shape: 'lframe' },
   });
   await page.evaluate(async () => (await import('/src/state/store.ts')).useStore.getState().ui({ playing: false, zoom: 0.25 }));
@@ -254,6 +254,7 @@ try {
   await page.reload();
   await page.waitForFunction(async () => (await import('/src/state/store.ts')).useStore.getState().source);
   // 게스트 새로고침은 저장본 없이 첫 화면(문자 매트릭스 + HUD)으로 돌아온다
+  await page.waitForFunction(async () => (await import('/src/state/store.ts')).useStore.getState().source?.name);
   assert.deepEqual(
     await page.evaluate(async () => {
       const s = (await import('/src/state/store.ts')).useStore.getState();
@@ -274,12 +275,12 @@ try {
   const result = await page.evaluate(async () => {
     const { useStore } = await import('/src/state/store.ts');
     const { engine } = await import('/src/engine/engine.ts');
-    const { onFrame } = await import('/src/state/runtime.ts');
+    const { onFrame, runtime } = await import('/src/state/runtime.ts');
     const { renderMp4 } = await import('/src/engine/export.ts');
     const { buildLook, LOOKS, defaultHud } = await import('/src/state/presets.ts');
     const { SAMPLES, INSPIRE_PAIRS } = await import('/src/state/presets.ts');
     const { lookFile } = await import('/src/state/lookFile.ts');
-    const { SHADER_ORDER, defaultShader } = await import('/src/state/shaderDefs.ts');
+    const { SHADER_ORDER, SHADER_DEFS, defaultShader } = await import('/src/state/shaderDefs.ts');
     const { putMarker } = await import('/src/state/markers.ts');
     const { Tracker, toGray } = await import('/src/engine/tracker.ts');
     const { analyze } = await import('/src/engine/quadtree.ts');
@@ -314,6 +315,20 @@ try {
     const reeded = buildLook(LOOKS.find((l) => l.id === 'reeded-glass')).pipeline.find((n) => n.shader).shader;
     if (reeded.p.fxMask !== 1) throw Error('reeded mask');
     if (!SHADER_ORDER.every((k) => defaultShader(k).mix < 1)) throw Error('mix');
+    // Alphanum 자료: 문자셋 6종 + 암부 컷오프가 켜져 있어도 어두운 셈을 검은 판으로 덮지 않는다
+    const charset = SHADER_DEFS.ascii.params.find((p) => p.key === 'charset');
+    if (charset.options.length !== 6 || charset.options[5] !== 'Alphanum') throw Error('ascii charset');
+    const { tr } = await import('/src/state/i18n.ts');
+    if (tr('Alphanum', 'ko') !== '영숫자' || tr('Black Cutoff', 'ko') !== '암부 컷오프') throw Error('ko label');
+    const { ascii: asciiFx } = await import('/src/fx/ascii.ts');
+    // 컸오프는 원본 휘도로 판단하고(자동 레벨과 무관), 셈을 비울 때 종이(검은 판) 대신 원본을 남긴다
+    if (!asciiFx.source.main.includes('raw < u_threshold')) throw Error('cutoff guard');
+    if (!asciiFx.source.main.includes("o = vec4(base, 1.0);\n    return;")) throw Error('cutoff leaves source');
+    if (!asciiFx.source.main.includes('if (spaced && on < 0.5)')) throw Error('spaced empty leaves source');
+    for (const key of ['threshold', 'padding', 'noiseAmt', 'noiseSpeed']) {
+      if (!asciiFx.def.params.some((p) => p.key === key)) throw Error('ascii param ' + key);
+    }
+
     const sampleFrame = engine.sample(160);
     const subjects = new Tracker().detect(toGray(sampleFrame), sampleFrame.width, sampleFrame.height, defaultHud());
     if (!subjects.some(b => b.x < 0.53 && b.x + b.w > 0.53 && b.y < 0.66 && b.y + b.h > 0.66 && b.w < 0.4)) {
@@ -402,6 +417,7 @@ try {
       offline.push(sample(video));
     }
     URL.revokeObjectURL(video.src);
+
     return { looks: LOOKS.length, effects: SHADER_ORDER.length, live, offline, frames: movie.frames };
   });
   console.log(result);
