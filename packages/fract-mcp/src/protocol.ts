@@ -6,7 +6,7 @@ export const PROTOCOL_VERSION = 1;
 export const BRIDGE_SUBPROTOCOL = 'fract-bridge.v1';
 export const BRIDGE_PATH = '/bridge';
 export const DEFAULT_PORT = 7317;
-export const SERVER_VERSION = '0.2.0';
+export const SERVER_VERSION = '0.3.0';
 
 export const CLOSE = {
   token: 4401,

@@ -1,6 +1,6 @@
 {
   "name": "fract-mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "MCP server that lets AI agents drive a live FRACT studio tab (bridge over 127.0.0.1)",
   "type": "module",
   "license": "AGPL-3.0-or-later",
