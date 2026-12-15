@@ -23,7 +23,7 @@ npm run dev        # http://localhost:5183
 ## 기능
 
 - **Grid Stretch & Swiss Typo** — Sobel 엣지와 명암/알파 분산 기반 쿼드트리로 화면을 나누고 셀 단위로 픽셀을 늘립니다. 시드 잠금, 셀 클릭(원본 고정 / 방향 반전 / 추가 분할), 와이어프레임·인덱스·단어 자동 배치(한/영/일 커스텀 단어장), 하이라이트 바.
-- **Signature Looks** — Inspire(I)가 38개 샘플 미디어(영상 4편 + 이미지 34장)에 그 색감·피사체에 맞춰 손으로 고른 룩을 1:1로 짝지어 함께 보여 줍니다(Luminous ASCII · LEGO Brick · Disco Sparkle · Pixel Mosaic · Crosshatch Print · Diagonal Print 등). 같은 순서로 돌면 같은 결과가 나오고, 매체마다 영상과 이미지가 번갈아 나옵니다.
+- **Signature Looks** — 첫 화면은 `Tracking ASCII`(05-bokeh-bloom 위에 문자 매트릭스 + TrackingHUD)로 시작합니다. Inspire(I)는 38개 샘플 미디어(영상 4편 + 이미지 34장)에 그 색감·피사체에 맞춰 손으로 고른 룩을 1:1로 짝지어 함께 보여 줍니다(Luminous ASCII · LEGO Brick · Disco Sparkle · Pixel Mosaic · Crosshatch Print · Diagonal Print 등). 같은 순서로 돌면 같은 결과가 나오고, 매체마다 영상과 이미지가 번갈아 나옵니다.
 - **Tracking HUD** — 배경과의 명암 차이로 피사체를 추정하고, 움직임 에너지와 Shi–Tomasi 코너를 추적합니다. 밝기와 엣지 모드도 사용할 수 있습니다. EMA와 히스테리시스로 위치와 ID를 안정화합니다. 사각·L-프레임·크로스헤어·타원·레티클 스타일, 직선·곡선·번개·직각·45° 모따기 연결선, 블룸.
 - **셰이더 33종** — 코어 8종(Rim Light, Shadow + Reflection, Color Threshold, Dual Bitmap, Liquid Chrome, Thermal Heat Trace, Acid Negative, Night Vision & CRT 98)에 더해 ASCII·하프톤·디더·픽셀소트·데이터모시·유리 굴절·색수차·블룸·블렌드·글리치·듀오톤·만화경·스케치, 그리고 **Pixel Art / Mosaic · LEGO · Disco** 머티리얼을 지원합니다. 노출·대비, 레벨·커브, 색상·채도, 컬러 그레이딩, 미디어 합성, 변형·타일, 블러·그레인, 피드백, 노이즈 변위도 추가할 수 있습니다.
 - **오디오 / 모션** — MP3·WAV 또는 영상 자체 오디오의 FFT(24밴드)를 글로우·스트레치·HUD 펄스에 매핑합니다. 오디오가 없으면 사인/스텝 LFO로 4~8초 루프를 만듭니다(기본값 Sine Wave · 8.0s · 4스텝, Shader Glow=Level 100% · Stretch Strength=Treble 73%). 드로어 상단 경계선을 끌면 높이가, 재생 열과 매핑 열의 경계선을 끌면 좌우 폭이 바뀌고(더블클릭 또는 Home으로 기본값, 마지막 크기는 기기에 저장), 상단 가운데에 현재/끝 프레임을 Export FPS 기준으로 표시합니다.
@@ -41,7 +41,7 @@ npm run dev        # http://localhost:5183
 - Audio / Motion(`A`) → Look Markers에서 기본 그래프, 내장 룩 또는 My Looks를 선택합니다. 초 단위 시각을 입력하거나 비워 두고 현재 위치에서 `+ Marker`를 누릅니다. 예를 들어 0초에 Tracker Mono, 2초에 Duo Pop을 추가하면 2초부터 Duo Pop으로 즉시 전환됩니다. MP4도 같은 경계를 사용합니다.
 - 첫 마커 전에는 기본 그래프가 적용됩니다. 마커는 추가 당시 그래프를 복사하며 내부 마커는 제외합니다. 구간을 누르면 해당 위치로 이동하고 같은 시각에 다시 추가하면 교체됩니다. ×로 지우거나 Markers on을 눌러 마커를 잠시 끄고 기본 그래프를 편집할 수 있습니다. 길이 밖의 마커는 보존됩니다.
 - 스크러버 위의 마커 전용 트랙에서 마커를 좌우로 끌면 그 시각이 바뀝니다(끄는 동안 시각이 실시간으로 보이고, 놓을 때 한 번에 반영). 마커 룩 드롭다운은 열지 않고 휠 올리기/내리기로 이전·다음 룩을 고릅니다.
-- Looks → My Looks에서 이름을 입력해 저장합니다. 미리보기, 정지 이미지 길이, 노드와 분기, 배치, 와이어, 펜, 설정과 마커가 포함됩니다. 저장한 룩을 적용하거나 덮어쓰고, 복제, 이름 변경, 삭제, JSON 내보내기와 가져오기를 할 수 있습니다. JSON에는 원본 미디어가 포함되지 않습니다.
+- Looks 상단의 `+ 룩 저장`을 누르면 지금 화면(썸네일 + 노드·설정·마커)이 `My Looks`에 바로 들어갑니다. 이름은 `Custom Look #1`처럼 차례로 붙고, 탭을 옮겨 이름을 칠 필요가 없습니다. 이름을 직접 정하거나 기존 항목을 덮어쓸 때는 `My Looks` 안의 이름 입력 폼을 씁니다. 저장한 룩을 적용하거나 복제, 이름 변경, 삭제, JSON 내보내기와 가져오기를 할 수 있습니다. JSON에는 원본 미디어가 포함되지 않습니다.
 - 상단 파일 아이콘(Media Library)에서 업로드한 이미지, 영상, 오디오를 다시 열거나 이름을 바꾸고 삭제합니다. 게스트 라이브러리는 브라우저의 IndexedDB에 저장되며 작업 중인 그래프는 로그인한 경우에만 계정별로 localStorage에 자동 저장됩니다. 사이트 데이터를 지우면 로컬 사본도 지워집니다.
 
 ### 선택 사항 — Supabase 설정

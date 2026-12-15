@@ -1,35 +1,9 @@
 import { useRef, useState } from 'react';
-import { engine } from '../engine/engine';
-import { onFrame } from '../state/runtime';
 import { saveEntry, serializeLook, useLibrary, type SavedLook } from '../state/library';
+import { saveCurrentLook } from './lookSave';
 import { useStore, useT } from '../state/store';
 import { Btn } from './controls';
 import { deleteEntry, renameEntry } from './LibraryControls';
-
-// WebGL 기본 프레임버퍼가 해제되기 전, 실제로 렌더된 프레임을 작게 복사한다.
-function capture(): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const off = onFrame(() => {
-      off();
-      clearTimeout(timer);
-      const canvas = document.createElement('canvas');
-      const src = engine.canvas;
-      const k = 288 / Math.max(src.width, src.height);
-      canvas.width = Math.max(1, Math.round(src.width * k));
-      canvas.height = Math.max(1, Math.round(src.height * k));
-      try {
-        canvas.getContext('2d')!.drawImage(src, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
-      } catch (err) {
-        reject(err);
-      }
-    });
-    const timer = window.setTimeout(() => {
-      off();
-      reject();
-    }, 4000);
-  });
-}
 
 function download(item: SavedLook) {
   const blob = new Blob([JSON.stringify(serializeLook(item))], { type: 'application/json' });
@@ -47,29 +21,15 @@ export function MyLooks({ items }: { items: SavedLook[] }) {
   const [busy, setBusy] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const { notify, ui, mutate } = useStore.getState();
+  // 캡처는 여기서 직접 하지 않고 lookSave 로 넘긴다 — 이 폼의 썸네일 규칙은 + 룩 저장과 같다
   const save = async (existing?: SavedLook) => {
-    const { doc, stillSeconds: seconds } = useStore.getState();
-    const { owner } = useLibrary.getState();
     if (existing && !window.confirm(t('현재 작업으로 덮어쓸까요?') + ' ' + existing.name)) return;
     setBusy(true);
     try {
-      const thumbnail = await capture();
-      const id = await saveEntry(
-        {
-          ...existing,
-          kind: 'look',
-          name: existing?.name ?? name.trim(),
-          doc,
-          seconds,
-          thumbnail,
-        },
-        undefined,
-        false,
-        owner,
-      );
+      const id = await saveCurrentLook({ existing, name: existing ? existing.name : name.trim() });
       if (id) {
         ui({ lookId: id });
-        setName('');
+        if (!existing) setName('');
       }
     } catch {
       notify(t('미리보기를 캡처하지 못했습니다'));

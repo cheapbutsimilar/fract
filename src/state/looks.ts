@@ -43,7 +43,27 @@ export interface LookSpec {
 export const DEFAULT_LOOK_ID = 'swiss-stretch';
 
 export const LOOKS: LookSpec[] = [
-  // ── Signature · Inspire 가 바로 보여 주는 대표 룩 ─────────────────────
+  // ── Signature · Inspire 가 바로 보여 주는 대표 룩 ─────────────────
+  {
+    // 12-16 첫 화면 확정: 성진이 직접 맞춘 문자 매트릭스 + 추적 HUD 조합(05-bokeh-bloom).
+    // Flow 체인은 아스키 → TrackingHUD 두 노드만 켜고 Grid Stretch·Swiss Typo 는 꺼 둔다.
+    id: 'tracking-ascii',
+    name: 'Tracking ASCII',
+    cat: 'signature',
+    signature: true,
+    sample: '05-bokeh-bloom.jpg',
+    tags: ['ascii', 'glyph', 'matrix', 'hud', 'tracking', 'subject', 'lframe', '아스키', '문자 매트릭스', '추적', '시그니처'],
+    hud: { mode: 'subject', threshold: 0.98, minArea: 0.48, maxBlobs: 8, smoothing: 0.68, shape: 'lframe' },
+    nodes: [
+      // Mix 0.84 + Luma Range 0.22~1.00 — 어두운 영역은 원본을 남기고 밝은 쪽에만 글리프를 얹는다
+      {
+        shader: 'ascii',
+        mix: 0.84,
+        p: { charset: 0, colorMode: 0, cell: 11, contrast: 0.95, bright: -0.34, gamma: 0.9, autolevel: 1, rain: 0.32, backdrop: 0.08, pulse: 0.3, fxMask: 1, fxMin: 0.22, fxMax: 1 },
+      },
+      'hud',
+    ],
+  },
   {
     id: 'luminous-ascii',
     name: 'Luminous ASCII',

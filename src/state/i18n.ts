@@ -227,6 +227,9 @@ const DICT: Record<string, string> = {
   '검색어 지우기': 'Clear search',
   '일치하는 룩이 없습니다': 'No matching looks',
   '필터 초기화': 'Reset filters',
+  '지금 화면을 My Looks에 저장': 'Save the current view to My Looks',
+  '커스텀 룩': 'Custom Look',
+  'My Looks에 저장했습니다': 'Saved to My Looks',
 
   // ── Inspector · panels ──────────────────────────────────────────────
   'Quadtree 다시 분할': 'Re-split quadtree',

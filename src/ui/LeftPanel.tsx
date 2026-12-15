@@ -1,5 +1,6 @@
 import { MyLooks } from './MyLooks';
 import { useLibrary } from '../state/library';
+import { nextLookName, saveCurrentLook } from './lookSave';
 import { NodePalette } from './flow/NodePalette';
 import { PanelLeftClose, Search, X } from 'lucide-react';
 import { memo, useMemo, useState } from 'react';
@@ -69,6 +70,26 @@ export function LeftPanel() {
   const t = useT();
   const [q, setQ] = useState('');
   const [cat, setCat] = useState<CatFilter>('all');
+  const [saving, setSaving] = useState(false);
+  const notify = useStore((s) => s.notify);
+
+  // 현재 화면을 바로 My Looks 에 넣는다 — 탭을 옮겨 이름을 치지 않아도 된다.
+  const quickSave = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const id = await saveCurrentLook({ name: nextLookName() });
+      if (id) {
+        setQ('');
+        setCat('mine');
+        notify(t('My Looks에 저장했습니다'));
+      }
+    } catch {
+      notify(t('미리보기를 캡처하지 못했습니다'));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const items = useLibrary(s => s.items);
   const mine = items.filter(i => i.kind === 'look');
@@ -104,16 +125,28 @@ export function LeftPanel() {
         )}
         {nodes ? <NodePalette /> : (
           <>
-            <header className="flex h-11 shrink-0 items-center justify-between px-4">
-              <h2 className="flex items-baseline gap-2 text-[13px] font-medium tracking-tight">
+            <header className="flex h-11 shrink-0 items-center justify-between gap-2 px-4">
+              <h2 className="flex items-baseline gap-2 truncate text-[13px] font-medium tracking-tight">
                 Looks
                 <span className="font-mono text-[10.5px] font-normal text-fg3" aria-live="polite" data-testid="look-count">
                   {cat === 'mine' ? saved.length : filtered ? `${list.length} / ${LOOKS.length}` : LOOKS.length}
                 </span>
               </h2>
-              {!flow && <IconBtn title={t('탐색기 접기')} onClick={() => ui({ leftOpen: false })}>
-                <PanelLeftClose size={15} strokeWidth={1.6} />
-              </IconBtn>}
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => void quickSave()}
+                  disabled={saving}
+                  title={t('지금 화면을 My Looks에 저장')}
+                  className="flex h-6 items-center rounded-md border border-line px-1.5 text-[10.5px] font-medium text-fg2 transition-colors hover:border-accent hover:text-accent disabled:opacity-50"
+                >
+                  {'+ '}
+                  {t('룩 저장')}
+                </button>
+                {!flow && <IconBtn title={t('탐색기 접기')} onClick={() => ui({ leftOpen: false })}>
+                  <PanelLeftClose size={15} strokeWidth={1.6} />
+                </IconBtn>}
+              </div>
             </header>
             <div className="px-4 pb-3">
               <label className="flex h-8 items-center gap-2 rounded-lg border border-line bg-s2 px-2.5 focus-within:border-line2">

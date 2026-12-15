@@ -44,7 +44,8 @@ try {
   // ① 페어링 URL 로 진입 — 토큰은 주소창에서 지워지고 MCP 탭이 열린다
   const pairing = `${appUrl}#${new URLSearchParams({ mcp: bridge.url, t: TOKEN })}`;
   await page.goto(pairing);
-  await page.waitForFunction(() => window.__fract?.store.getState().source?.kind === 'video');
+  // 첫 진입 샘플은 05-bokeh-bloom.jpg(이미지)
+  await page.waitForFunction(() => window.__fract?.store.getState().source);
   await page.locator('[data-console-root]').waitFor();
   assert.ok(!page.url().includes('t='), '주소창에서 토큰이 지워져야 한다');
   assert.equal(await page.getByRole('tab', { name: 'MCP', exact: true }).getAttribute('aria-selected'), 'true');
@@ -252,7 +253,7 @@ try {
   await reject('add_modulator', { source: 'bass', nodeId, key: 'tint' });
   await tool('play_pause', { playing: false });
   await tool('seek', { seconds: 0.5 });
-  assert.equal(await page.evaluate(() => window.__fract.engine.video.seeking), false);
+  assert.equal(await page.evaluate(() => window.__fract.engine.video?.seeking ?? false), false);
   const { source } = await tool('load_sample', { index: 0 });
   assert.equal((await tool('play_pause', { playing: false })).playing, false);
   await tool('set_still_duration', { seconds: 7 });

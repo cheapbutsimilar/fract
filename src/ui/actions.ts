@@ -51,8 +51,8 @@ export const AUDIO_ACCEPT = 'audio/mpeg,audio/wav,audio/*,.mp3,.wav';
 
 let inspiring = false;
 
-/** 진입 화면에 바로 까는 대표 샘플 — 프리즘 버스트 60fps 소스 영상 */
-export const ENTRY_SAMPLE_FILE = 'v4-prism-burst.mp4';
+/** 진입 화면에 바로 까는 대표 샘플 — 문자 매트릭스 + 추적 HUD 가 가장 잘 맞는 보케 인물 사진 */
+export const ENTRY_SAMPLE_FILE = '05-bokeh-bloom.jpg';
 
 interface RotStep {
   file: string;
@@ -135,14 +135,14 @@ export function fmtTime(t: number): string {
 let entryRun: Promise<void> | null = null;
 
 /**
- * 소스가 없을 때 대표 샘플(영상)을 올려 첫 화면을 바로 살린다(룩은 저장본이 있으면 건드리지 않는다).
+ * 진입 자동 샘플 — 소스가 없을 때 대표 이미지를 올려 첫 화면을 바로 살린다(룩은 저장본이 있으면 건드리지 않는다).
  * 여러 번 불려도 한 번만 실행된다.
  */
 export function ensureEntryMedia(): Promise<void> {
   if (entryRun) return entryRun;
   if (userMedia || useStore.getState().source) return Promise.resolve();
   entryRun = (async () => {
-    // 진입 샘플은 영상 고정 — 저장본이 있어도 사용자가 올린 미디어가 없으면 영상부터 보여 준다
+    // 진입 샘플은 이미지 고정 — 저장본이 있어도 사용자가 올린 미디어가 없으면 대표 이미지부터 보여 준다
     const s = findSample(ENTRY_SAMPLE_FILE) ?? SAMPLES[0];
     try {
       if (await loadSampleFile(s.file)) syncRotation(s.file);

@@ -40,6 +40,28 @@ try {
   await button('Continue as guest').click();
   await page.waitForFunction(async () => (await import('/src/state/store.ts')).useStore.getState().source);
   assert.equal(await page.evaluate(async () => (await import('/src/engine/engine.ts')).engine.error), null);
+
+  // ── 첫 화면: 05-bokeh-bloom + 문자 매트릭스(0.84 · Luma 0.22–1.00) + TrackingHUD ──
+  const entry = await page.evaluate(async () => {
+    const { useStore } = await import('/src/state/store.ts');
+    const s = useStore.getState();
+    const shader = s.doc.pipeline.find((n) => n.shader);
+    const hud = s.doc.pipeline.find((n) => n.type === 'hud');
+    return {
+      file: s.source?.name,
+      lookId: s.lookId,
+      chain: s.doc.pipeline.map((n) => `${n.type}:${n.enabled}`),
+      ascii: { kind: shader?.shader?.kind, mix: shader?.shader?.mix, fxMask: shader?.shader?.p.fxMask, fxMin: shader?.shader?.p.fxMin, fxMax: shader?.shader?.p.fxMax },
+      hud: hud && { mode: s.doc.hud.mode, threshold: s.doc.hud.threshold, minArea: s.doc.hud.minArea, maxBlobs: s.doc.hud.maxBlobs, smoothing: s.doc.hud.smoothing, shape: s.doc.hud.shape },
+    };
+  });
+  assert.deepEqual(entry, {
+    file: '05-bokeh-bloom.jpg',
+    lookId: 'tracking-ascii',
+    chain: ['shader:true', 'hud:true', 'stretch:false', 'typo:false'],
+    ascii: { kind: 'ascii', mix: 0.84, fxMask: 1, fxMin: 0.22, fxMax: 1 },
+    hud: { mode: 'subject', threshold: 0.98, minArea: 0.48, maxBlobs: 8, smoothing: 0.68, shape: 'lframe' },
+  });
   await page.evaluate(async () => (await import('/src/state/store.ts')).useStore.getState().ui({ playing: false, zoom: 0.25 }));
   await button('Media Library').click();
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button('+ Upload').click()]);
@@ -84,7 +106,7 @@ try {
   await lookSelect.hover();
   await page.mouse.wheel(0, 120);
   await page.waitForTimeout(80);
-  assert.equal(await lookSelect.inputValue(), 'luminous-ascii');
+  assert.equal(await lookSelect.inputValue(), 'tracking-ascii');
   await page.mouse.wheel(0, -120);
   await page.waitForTimeout(80);
   assert.equal(await lookSelect.inputValue(), '');
@@ -189,6 +211,20 @@ try {
     s.flowAddBranch();
     s.modAdd('bass', node, 'mix', 0.2);
   });
+  // ── Looks 상단 `+ 룩 저장`: 탭을 옮기거나 이름을 치지 않고 바로 My Looks 에 쌓인다 ──
+  await button('+ Save Look').click();
+  await page.getByRole('button', { name: 'Custom Look #1 Apply' }).waitFor();
+  assert.equal(await page.getByTestId('look-count').textContent(), '1');
+  const quick = await page.evaluate(async () => {
+    const { useLibrary } = await import('/src/state/library.ts');
+    const item = useLibrary.getState().items.find((i) => i.kind === 'look');
+    return { name: item?.name, thumb: item?.thumbnail?.length ?? 0, fx: item?.doc.pipeline.find((n) => n.shader)?.shader?.kind };
+  });
+  assert.equal(quick.name, 'Custom Look #1');
+  assert.equal(quick.fx, 'ascii');
+  assert.ok(quick.thumb > 3000, '원클릭 저장에 실시간 썸네일이 들어간다');
+  await button('Delete').click();
+  await page.getByRole('button', { name: 'Custom Look #1 Apply' }).waitFor({ state: 'detached' });
   await mine();
   await page.getByLabel('Look name').fill('Test');
   await button('Save Look').click();
@@ -217,6 +253,14 @@ try {
   await button('Duplicate').waitFor();
   await page.reload();
   await page.waitForFunction(async () => (await import('/src/state/store.ts')).useStore.getState().source);
+  // 게스트 새로고침은 저장본 없이 첫 화면(문자 매트릭스 + HUD)으로 돌아온다
+  assert.deepEqual(
+    await page.evaluate(async () => {
+      const s = (await import('/src/state/store.ts')).useStore.getState();
+      return { lookId: s.lookId, file: s.source?.name, past: s.past.length };
+    }),
+    { lookId: 'tracking-ascii', file: '05-bokeh-bloom.jpg', past: 0 },
+  );
   await mine();
   await page.getByRole('button', { name: /Test.*Apply/ }).click();
   const restored = await page.evaluate(async () => (await import('/src/state/store.ts')).useStore.getState().doc);
