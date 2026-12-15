@@ -32,7 +32,6 @@ const matches = (l: LookSpec, terms: string[]) => terms.every((t) => HAYSTACK[l.
 
 // 썸네일은 엔진이 소스당 한 번만 만든 정적 dataURL 이다. 여기서는 <img> 만 그린다(라이브 렌더·스피너 없음).
 const LookCard = memo(function LookCard({ look, thumb, active }: { look: LookSpec; thumb?: string; active: boolean }) {
-  const t = useT();
   const applyLook = useStore((s) => s.applyLook);
   return (
     <button
@@ -55,7 +54,7 @@ const LookCard = memo(function LookCard({ look, thumb, active }: { look: LookSpe
         )}
         {active && <i className="absolute left-1.5 top-1.5 block h-1.5 w-1.5 rounded-full bg-accent" />}
       </div>
-      <div className={cx('mt-1.5 truncate text-[11.5px]', active ? 'text-fg' : 'text-fg2 group-hover:text-fg')}>{t(look.name)}</div>
+      <div className={cx('mt-1.5 truncate text-[11.5px]', active ? 'text-fg' : 'text-fg2 group-hover:text-fg')}>{look.name}</div>
     </button>
   );
 });
@@ -146,7 +145,7 @@ export function LeftPanel() {
                       cat === c.id ? 'border-fg/80 bg-fg text-app' : 'border-line text-fg3 hover:border-line2 hover:text-fg2',
                     )}
                   >
-                    {t(c.label)}
+                    {c.label}
                     <span className={cx('font-mono text-[9.5px]', cat === c.id ? 'text-app/60' : 'text-fg3/70')}>{c.n}</span>
                   </button>
                 ))}

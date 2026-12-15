@@ -11,12 +11,11 @@ const node = z.strictObject({ nodeId: id });
 const stroke = z.array(unit).min(2).max(4096).refine((a) => a.length % 2 === 0, 'Expected x,y pairs');
 const shader = z.enum([
   'rim', 'shadow', 'threshold', 'dualbit', 'chrome', 'thermal', 'acid', 'crt',
-  'gen-mesh', 'gen-particles', 'gen-type',
   'ascii', 'halftone', 'dither', 'pixelsort', 'mosh', 'glass', 'chroma', 'bloom', 'blend',
   'glitch', 'duotone', 'kaleido', 'sketch', 'mosaic', 'lego', 'disco', 'exposure', 'levels',
   'hueSat', 'grade', 'overlay', 'transform', 'blurGrain', 'feedback', 'displace',
 ]);
-const params = z.record(id, z.union([z.number(), z.string().max(512), flag])).refine((p) => Object.keys(p).length > 0);
+const params = z.record(id, z.union([z.number(), color, flag])).refine((p) => Object.keys(p).length > 0);
 const maskParams = z.record(id, z.number());
 const mask = z.strictObject({
   mode: z.enum(['off', 'luma', 'color', 'track', 'shape', 'subject']),
@@ -74,7 +73,7 @@ const seconds = z.number().min(0.5).max(180);
 export const inputs = {
   'state.get': z.strictObject({ nodeId: id.optional(), verbose: flag.optional() }),
   'looks.list': z.strictObject({
-    query: z.string().optional(), cat: z.enum(['signature', 'generator', 'stretch', 'track', 'color', 'print', 'glitch', 'optic', 'combo']).optional(),
+    query: z.string().optional(), cat: z.enum(['signature', 'stretch', 'track', 'color', 'print', 'glitch', 'optic', 'combo']).optional(),
   }),
   'source.loadSample': z.strictObject({ file: name.optional(), index: z.int().min(0).max(200).optional(), lookId: id.optional() })
     .refine((p) => !!p.file || p.index !== undefined, 'Provide file or index'),

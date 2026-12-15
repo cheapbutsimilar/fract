@@ -74,7 +74,7 @@ export function ModSection({ node }: { node: PipeNode }) {
               <div className="flex items-center gap-1.5">
                 <i className="block h-2 w-2 shrink-0 rounded-full" style={{ background: SIG_COLOR[m.src] }} />
                 <span className="flex-1 truncate font-mono text-[10px] text-fg">
-                  {SRC_LABEL[m.src].toUpperCase()} → {T(label)}{!t && ' · OFF'}
+                  {SRC_LABEL[m.src].toUpperCase()} → {label}{!t && ' · OFF'}
                 </span>
                 <button
                   type="button"

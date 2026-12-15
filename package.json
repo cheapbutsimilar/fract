@@ -1,7 +1,7 @@
 {
   "name": "fract",
   "private": true,
-  "version": "2.8.0",
+  "version": "2.7.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,7 +9,6 @@
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "test": "npm run test:studio && npm run test:flow && npm run test:mcp && npm run test:ui && npm run test:media",
-    "test:generators": "node tests/generators.mjs",
     "test:media": "node tests/media.mjs",
     "test:studio": "node tests/studio.mjs",
     "test:sync": "node tests/sync.mjs",

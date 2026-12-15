@@ -118,7 +118,7 @@ function Markers() {
         <optgroup label="Looks">
           {LOOKS.map((l) => (
             <option key={l.id} value={l.id}>
-              {t(l.name)}
+              {l.name}
             </option>
           ))}
         </optgroup>

@@ -20,7 +20,6 @@ const node = z
         kind: z.enum(SHADER_ORDER),
         mix: unit,
         mediaId: id.optional(),
-        text: z.string().max(512).optional(),
         sequence: z.object({
           fps: z.int().min(1).max(120), start: z.int().min(0).max(1000000), loop: z.boolean(),
           clips: z.array(z.object({ mediaId: id, frames: z.int().min(1).max(1000000) })).min(1),

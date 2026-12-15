@@ -6,38 +6,36 @@ import { MASK, MASK_LABELS, maskControls } from '../fx/params';
 import { updateNode } from '../state/graph';
 import { saveEntry, useLibrary } from '../state/library';
 import { useStore, useT } from '../state/store';
-import { SHADER_DEFS } from '../state/shaderDefs';
-import type { PipeNode } from '../state/types';
+import type { PipeNode, ShaderState } from '../state/types';
 import { Btn, Section, Select, Slider, Toggle } from './controls';
 import { openMaskStudio } from './flow/MaskStudio';
 
-function MediaPicker({ id, mediaId, silhouette = false }: { id: string; mediaId?: string; silhouette?: boolean }) {
-  const choose = (key: string) => useStore.getState().mutate((d) => updateNode(d, id, (n) => {
-    const s = n.shader;
-    if (!s || s.kind !== (silhouette ? 'gen-particles' : 'overlay')) return n;
-    const p = silhouette && key && s.p.from !== 3 ? { ...s.p, to: 3 } : s.p;
-    return { ...n, shader: { ...s, mediaId: key || undefined, p } };
-  }), { fresh: true });
+function patch(id: string, changes: Partial<ShaderState>) {
+  useStore.getState().mutate((d) => updateNode(d, id, (n) =>
+    n.shader ? { ...n, shader: { ...n.shader, ...changes } } : n), { fresh: true });
+}
+
+function MediaPicker({ id, mediaId }: { id: string; mediaId?: string }) {
   const items = useLibrary((s) => s.items);
   const t = useT();
   const input = useRef<HTMLInputElement>(null);
-  const accepted = silhouette ? /^image\// : /^(image|video)\//;
-  const options = items.filter((i) => i.kind === 'media' && accepted.test(i.mime))
+  const options = items.filter((i) => i.kind === 'media' && /^(image|video)\//.test(i.mime))
     .map((i) => ({ label: i.name, value: i.id }));
   const missing = mediaId && !options.some((i) => i.value === mediaId);
   return (
-    <Section title={silhouette ? t('Silhouette') : 'Overlay Media'}>
-      <Select label={silhouette ? t('SVG / Alpha') : 'Layer'} value={mediaId ?? ''} options={[
-        { label: t('None'), value: '' },
-        ...(missing ? [{ label: t('Missing media'), value: mediaId }] : []),
+    <Section title="Overlay Media">
+      <Select label="Layer" value={mediaId ?? ''} options={[
+        { label: 'None', value: '' },
+        ...(missing ? [{ label: 'Missing media', value: mediaId }] : []),
         ...options,
-      ]} onChange={choose} />
-      <input hidden ref={input} type="file" accept={silhouette ? 'image/*,.svg' : 'image/*,video/*'} aria-label={silhouette ? t('Upload silhouette') : 'Upload overlay'} onChange={async (e) => {
+      ]} onChange={(v) => patch(id, { mediaId: v || undefined })} />
+      <input hidden ref={input} type="file" accept="image/*,video/*" aria-label="Upload overlay" onChange={async (e) => {
         const file = e.target.files?.[0];
         e.target.value = '';
-        if (!file || !accepted.test(file.type)) return;
+        if (!file || !/^(image|video)\//.test(file.type)) return;
         const key = await saveEntry({ kind: 'media', name: file.name, size: file.size, mime: file.type }, file);
-        if (key) choose(key);
+        if (key) useStore.getState().mutate((d) => updateNode(d, id, (n) =>
+          n.shader?.kind === 'overlay' ? { ...n, shader: { ...n.shader, mediaId: key } } : n), { fresh: true });
       }} />
       <Btn onClick={() => input.current?.click()}>+ {t('라이브러리에 추가')}</Btn>
     </Section>
@@ -49,7 +47,6 @@ export function EffectMask({ node }: { node: PipeNode }) {
   const still = useStore((s) => s.source?.kind === 'image');
   const status = useSubject((s) => s.status);
   const st = node.shader!;
-  const text = SHADER_DEFS[st.kind].text;
   const mode = st.p.fxMask ?? MASK.off;
   const set = (key: string, v: number) => useStore.getState().setShaderParam(node.id, key, v);
   const choose = (next: number) => {
@@ -61,12 +58,6 @@ export function EffectMask({ node }: { node: PipeNode }) {
   };
   return (
     <>
-      {text && <Section title={t(text.label)}>
-        <textarea className="w-full resize-y rounded-md border border-line bg-s2 p-2 text-xs text-fg select-text"
-          aria-label={t(text.label)} rows={st.kind === 'gen-type' ? 3 : 1} maxLength={512}
-          value={st.text ?? text.def} onChange={e => useStore.getState().setNode(node.id, { shader: { ...st, text: e.target.value } })} />
-      </Section>}
-      {st.kind === 'gen-particles' && <MediaPicker id={node.id} mediaId={st.mediaId} silhouette />}
       {st.kind === 'overlay' && (st.sequence
         ? <Btn onClick={() => useStore.getState().ui({ view: 'media', shaderSel: node.id })}>{t('시퀀스 편집')}</Btn>
         : <MediaPicker id={node.id} mediaId={st.mediaId} />)}

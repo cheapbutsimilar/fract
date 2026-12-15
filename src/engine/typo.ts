@@ -211,28 +211,3 @@ export function typoToSvg(L: TypoLayout): string {
   }
   return out;
 }
-
-/** Static line atlas for Kinetic Type. The GPU applies the wipe, scale and stagger at frame time. */
-export function drawHeadline(ctx: CanvasRenderingContext2D, text: string, pairing: number): number {
-  const lines = text.split(/\r?\n/);
-  const { width, height } = ctx.canvas;
-  const row = height / lines.length;
-  ctx.fillStyle = '#fff';
-  ctx.textBaseline = 'alphabetic';
-  for (const [i, line] of lines.entries()) {
-    if (!line.trim()) continue;
-    const serif = pairing !== 2 && (i + pairing) % 2 === 1;
-    ctx.font = serif ? 'italic 100px Georgia, "Times New Roman", serif' : `850 100px ${FONT_SANS}`;
-    ctx.letterSpacing = serif ? '-3px' : '-5px';
-    const m = ctx.measureText(line);
-    const w = m.actualBoundingBoxLeft + m.actualBoundingBoxRight;
-    const h = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
-    const k = Math.min(width * .88 / Math.max(1, w), row * .89 / Math.max(1, h));
-    ctx.save();
-    ctx.translate(width * .06, (i + .5) * row);
-    ctx.scale(k, k);
-    ctx.fillText(line, m.actualBoundingBoxLeft, (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
-    ctx.restore();
-  }
-  return lines.length;
-}

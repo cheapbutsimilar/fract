@@ -1,6 +1,6 @@
 // Flow 2.0 그래프 연산 (순수 함수). Doc 의 메인 체인(pipeline)·분기(branches)·떠 있는 노드(loose)·와이어(mods)·좌표(layout)를 다룬다.
 // 모든 함수는 새 Doc 을 반환한다 — store.mutate 로 감싸 undo/redo·자동 저장 대상이 된다.
-import { defaultShader, SHADER_DEFS } from './shaderDefs';
+import { defaultShader } from './shaderDefs';
 import type { Branch, Doc, ModSource, NodePos, NodeType, PipeNode, ShaderKind } from './types';
 
 export const MAIN = 'main';
@@ -52,14 +52,6 @@ export function chains(doc: Doc): ChainRef[] {
 
 export function outputNodes(doc: Doc): PipeNode[] {
   return [...doc.pipeline, ...doc.branches.flatMap((b) => b.blend?.opacity ? b.pipeline : [])];
-}
-
-export function isGenerator(n: PipeNode): boolean {
-  return !!n.shader && SHADER_DEFS[n.shader.kind].cat === 'generator';
-}
-
-export function hasGenerator(doc: Doc): boolean {
-  return outputNodes(doc).some(n => n.enabled && isGenerator(n));
 }
 
 export function allNodes(doc: Doc): PipeNode[] {

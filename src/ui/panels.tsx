@@ -330,7 +330,7 @@ export function ShaderPanel({ nodeId }: { nodeId?: string }) {
                 )}
               >
                 <i className={cx('block h-1.5 w-1.5 rounded-full', n.enabled ? 'bg-accent' : 'bg-white/20')} />
-                {i + 1} · {t(SHADER_DEFS[n.shader!.kind].label)}
+                {i + 1} · {SHADER_DEFS[n.shader!.kind].label}
               </button>
             ))}
           </div>
@@ -342,8 +342,8 @@ export function ShaderPanel({ nodeId }: { nodeId?: string }) {
       >
         <div className="flex flex-col gap-2.5">
           {EFFECT_GROUPS.map((g) => (
-            <div key={g.cat} role="group" aria-label={t(FX_CAT_LABEL[g.cat])}>
-              <div className="mb-1 text-[10px] uppercase tracking-[0.08em] text-fg3">{t(FX_CAT_LABEL[g.cat])}</div>
+            <div key={g.cat} role="group" aria-label={FX_CAT_LABEL[g.cat]}>
+              <div className="mb-1 text-[10px] uppercase tracking-[0.08em] text-fg3">{FX_CAT_LABEL[g.cat]}</div>
               <div className="grid grid-cols-2 gap-1.5">
                 {g.kinds.map((k) => (
                   <button
@@ -357,7 +357,7 @@ export function ShaderPanel({ nodeId }: { nodeId?: string }) {
                       k === st.kind ? 'border-accent/70 bg-accent/10 text-fg' : 'border-line text-fg2 hover:border-line2 hover:text-fg',
                     )}
                   >
-                    {t(SHADER_DEFS[k].label)}
+                    {SHADER_DEFS[k].label}
                   </button>
                 ))}
               </div>
@@ -368,12 +368,12 @@ export function ShaderPanel({ nodeId }: { nodeId?: string }) {
         <Slider label="Mix" value={st.mix} min={0} max={1} def={DEFAULT_MIX[def.cat]} onChange={(v) => a.setShaderMix(node.id, v)} />
       </Section>
       <div id="inspector-mask"><EffectMask key={node.id} node={node} /></div>
-      <Section title={t(def.label)}>
+      <Section title={def.label}>
         {def.params.map((d) =>
           d.options ? (
             <Select<number>
               key={d.key}
-              label={t(d.label)}
+              label={d.label}
               value={Math.round(st.p[d.key] ?? d.def)}
               options={d.options.map((o, i) => ({ value: i, label: t(o) }))}
               onChange={(v) => a.setShaderParam(node.id, d.key, v)}
@@ -400,7 +400,7 @@ export function ShaderPanel({ nodeId }: { nodeId?: string }) {
           ),
         )}
         {def.colors.map((c) => (
-          <ColorRow key={c.key} label={t(c.label)} value={st.c[c.key] ?? c.def} onChange={(v) => a.setShaderColor(node.id, c.key, v)} />
+          <ColorRow key={c.key} label={c.label} value={st.c[c.key] ?? c.def} onChange={(v) => a.setShaderColor(node.id, c.key, v)} />
         ))}
       </Section>
       {st.kind === 'rim' && (
@@ -597,7 +597,7 @@ export function LayersPanel() {
           >
             <span className="w-4 font-mono text-[10px] text-fg3">{i + 1}</span>
             <span className={cx('flex-1 truncate text-[12px]', n.enabled ? 'text-fg' : 'text-fg3')}>
-              {n.type === 'shader' && n.shader ? t(SHADER_DEFS[n.shader.kind].label) : NODE_LABEL[n.type]}
+              {n.type === 'shader' && n.shader ? SHADER_DEFS[n.shader.kind].label : NODE_LABEL[n.type]}
             </span>
             <IconBtn title={t('위로 (먼저 적용)')} disabled={i === 0} onClick={() => a.moveNode(n.id, i - 1)}>
               <ArrowUp size={13} />

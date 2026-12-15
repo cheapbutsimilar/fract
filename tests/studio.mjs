@@ -269,7 +269,7 @@ try {
     if (disco.fxMin !== 0.3 || disco.fxMax !== 1 || disco.fxFeather !== 0.1) throw Error('disco mask ' + disco.fxMin);
     const reeded = buildLook(LOOKS.find((l) => l.id === 'reeded-glass')).pipeline.find((n) => n.shader).shader;
     if (reeded.p.fxMask !== 1) throw Error('reeded mask');
-    if (!SHADER_ORDER.every((k) => k.startsWith('gen-') ? defaultShader(k).mix === 1 : defaultShader(k).mix < 1)) throw Error('mix');
+    if (!SHADER_ORDER.every((k) => defaultShader(k).mix < 1)) throw Error('mix');
     const sampleFrame = engine.sample(160);
     const subjects = new Tracker().detect(toGray(sampleFrame), sampleFrame.width, sampleFrame.height, defaultHud());
     if (!subjects.some(b => b.x < 0.53 && b.x + b.w > 0.53 && b.y < 0.66 && b.y + b.h > 0.66 && b.w < 0.4)) {

@@ -155,7 +155,7 @@ export function paramMenu(src: ModSource, nodeId: string): MenuItem[] {
     const wired = doc.mods.some((m) => m.src === src && m.node === nodeId && m.key === t.key);
     return {
       key: `p:${t.key}`,
-      label: T(t.label),
+      label: t.label,
       hint: wired ? T('연결됨') : `${fmt(t.min)}–${fmt(t.max)}`,
       disabled: wired,
       onSelect: () => {

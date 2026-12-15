@@ -1,14 +1,12 @@
 // WebGL2 렌더러. React 와 무관하며, 프리뷰·썸네일·내보내기가 각각 인스턴스를 하나씩 쓴다.
 // 파이프라인: 소스 → [stretch | shader | typo | hud …(순서 자유)] → 프레젠트(Before/After 분할)
 import { SHADER_DEFS, type ShaderDef } from '../state/shaderDefs';
-import { hasGenerator, isGenerator } from '../state/graph';
 import { tr } from '../state/i18n';
 import { useStore } from '../state/store';
 import { BLEND_MODES, type Branch, type Doc, type PipeNode, type ShaderKind, type ShaderState } from '../state/types';
 import { compile, freeTarget, hexToRgb, makeTarget, makeTexture, type GL, type Program, type Target } from './gl';
 import type { Balance } from './balance';
-import { GeneratorTextures } from './generators';
-import { Masks, needsTracking, withMask } from './masks';
+import { Masks, withMask } from './masks';
 import { MASK } from '../fx/params';
 import { useSubject } from './subject';
 import { mediaAt } from '../state/media';
@@ -17,14 +15,12 @@ import { drawHud } from './hud';
 import { hasMods, modValue, type Signals } from './mods';
 import { packCells, type Cell } from './quadtree';
 import * as S from './shaders';
-import { Tracker, type Track } from './tracker';
+import type { Track } from './tracker';
 import { drawTypo, layoutTypo, type TypoLayout } from './typo';
 
 // Auto-balance restores detail from the base image. A replacement source must not inherit that image.
 function replacesBase(n: PipeNode, time: number) {
   const s = n.shader;
-  if (n.enabled && s?.kind === 'ascii' && !s.p.fxMask && s.mix === 1 && (s.p.charset === 5 || s.p.threshold > 0 || s.p.padding > 0)) return true;
-  if (n.enabled && s && isGenerator(n)) return !s.p.blend && !s.p.fxMask && s.mix === 1;
   return n.enabled && s?.kind === 'overlay' && !s.p.mode && !s.p.fxMask && s.mix === 1 &&
     (s.p.opacity ?? 1) === 1 && !!mediaAt(s, time);
 }
@@ -131,15 +127,6 @@ export class Renderer {
   private pCells!: Program;
   private masks!: Masks;
   private layers!: LayerTextures;
-  private generators!: GeneratorTextures;
-  // Retain a procedural source across downstream ping-pong passes (e.g. Blend → Original).
-  private generated: Target | null = null;
-  private generatedChain = false;
-  private trackInput = false;
-  private tracking: Target | null = null;
-  private detectors = new Map<string, { tracker: Tracker; time: number; doc: Doc; used: boolean }>();
-  private trackPixels = new Uint8Array(160 * 160 * 4);
-  private trackGray = new Uint8Array(160 * 160);
   private fx = new Map<ShaderKind, Fx>();
 
   private srcTex!: WebGLTexture;
@@ -242,9 +229,6 @@ export class Renderer {
     this.composite = null;
     this.masks = new Masks(gl);
     this.layers = new LayerTextures(gl);
-    this.generators = new GeneratorTextures(gl);
-    this.generated = this.tracking = null;
-    this.detectors.clear();
     this.history.clear();
     this.base = null;
     this.pp = [];
@@ -386,9 +370,6 @@ export class Renderer {
     this.canvas.width = w;
     this.canvas.height = h;
     freeTarget(gl, this.base);
-    freeTarget(gl, this.generated);
-    freeTarget(gl, this.tracking);
-    this.generated = this.tracking = null;
     freeTarget(gl, this.composite);
     this.composite = null;
     for (const t of [...this.pp, ...this.half, ...this.quarter]) freeTarget(gl, t);
@@ -414,12 +395,10 @@ export class Renderer {
 
   /** 폰트 로드 등으로 2D 오버레이를 다시 그려야 할 때 */
   invalidateOverlays(): void {
-    this.generators.invalidateFonts();
     this.typoKey = [-1, null, 0, 0];
   }
 
   clearHistory(): void {
-    this.detectors.clear();
     for (const h of this.history.values()) {
       freeTarget(this.gl, h.a);
       freeTarget(this.gl, h.b);
@@ -631,11 +610,11 @@ export class Renderer {
     gl.uniform1f(p.u('u_level'), f.signals.level);
     gl.uniform1f(p.u('u_motionSig'), f.signals.motion);
     gl.uniform2f(p.u('u_trackXY'), f.signals.trackX, f.signals.trackY);
-    gl.uniform1f(p.u('u_hasAlpha'), !this.generatedChain && this.hasAlpha ? 1 : 0);
-    gl.uniform1f(p.u('u_autoKey'), this.generatedChain ? 0.5 : this.autoKey);
-    gl.uniform1f(p.u('u_autoDark'), !this.generatedChain && this.autoDark ? 1 : 0);
-    gl.uniform1f(p.u('u_autoLo'), this.generatedChain ? 0 : this.autoLo);
-    gl.uniform1f(p.u('u_autoHi'), this.generatedChain ? 1 : this.autoHi);
+    gl.uniform1f(p.u('u_hasAlpha'), this.hasAlpha ? 1 : 0);
+    gl.uniform1f(p.u('u_autoKey'), this.autoKey);
+    gl.uniform1f(p.u('u_autoDark'), this.autoDark ? 1 : 0);
+    gl.uniform1f(p.u('u_autoLo'), this.autoLo);
+    gl.uniform1f(p.u('u_autoHi'), this.autoHi);
     for (const d of def.params) gl.uniform1f(p.u(`u_${d.key}`), d.options ? (st.p[d.key] ?? d.def) : val(d.key, st.p[d.key] ?? d.def, d.min, d.max));
     for (const c of def.colors) {
       const rgb = hexToRgb(st.c[c.key] ?? c.def);
@@ -666,7 +645,7 @@ export class Renderer {
       this.begin(fx.pre, this.half[0]);
       this.fxUniforms(fx.pre, st, def, f, node.id);
       this.tex(0, cur);
-      this.tex(1, this.generatedChain ? this.generated!.tex : this.srcTex);
+      this.tex(1, this.srcTex);
       this.tex(5, this.penTex);
       this.draw();
       // 블러 반경도 와이어(모듈레이션)를 거친다 — 셰이더 uniform 과 같은 값이어야 코어 글로우·림·그림자가 같이 움직인다
@@ -707,27 +686,7 @@ export class Renderer {
       target = this.dst(cur);
     }
 
-    let generated;
-    if (st.kind === 'gen-type') {
-      generated = this.generators.headline(node.id, st, this.w, this.h);
-    } else if (st.kind === 'gen-particles') {
-      const count = modValue(f.doc.mods, node.id, 'count', st.p.count ?? 24000, 10000, 40000, f.signals);
-      generated = this.generators.particles(node.id, st, this.w, this.h, count,
-        (program) => this.fxUniforms(program, st, def, f, node.id));
-      this.gl.bindVertexArray(this.vao);
-    }
-    const replace = def.cat === 'generator' && replacesBase(node, f.time);
-    if (replace) {
-      this.generated ??= makeTarget(this.gl, this.w, this.h);
-      if (cur !== this.generated.tex) target = this.generated;
-      this.generatedChain = false;
-    }
     this.begin(main, target);
-    if (generated) {
-      this.gl.uniform1i(main.u('u_generated'), 7);
-      this.gl.uniform1f(main.u('u_lines'), generated.lines);
-      this.tex(7, generated.tex);
-    }
     this.fxUniforms(main, st, def, f, node.id);
     if (masked) this.masks.bind(main, st, node.id, f, this.w / this.h);
     if (media) {
@@ -736,22 +695,12 @@ export class Renderer {
       this.tex(7, media.tex);
     }
     this.tex(0, cur);
-    this.tex(1, this.generatedChain ? this.generated!.tex : this.srcTex);
+    this.tex(1, this.srcTex);
     this.tex(2, maskTex);
     this.tex(3, blurTex);
     this.tex(4, prev);
     this.tex(5, this.penTex);
     this.draw();
-    if (replace) {
-      this.generatedChain = true;
-      // Two adjacent generators must not sample from the active draw framebuffer.
-      if (target !== this.generated) {
-        this.begin(this.pCopy, this.generated);
-        this.gl.uniform1i(this.pCopy.u('u_tex'), 0);
-        this.tex(0, target.tex);
-        this.draw();
-      }
-    }
     return target.tex;
   }
 
@@ -780,67 +729,12 @@ export class Renderer {
     return target.tex;
   }
 
-  // Only read back a small image when tracking the generated chain. Each HUD or mask
-  // sees its own input (including intervening effects), with independent motion history.
-  private generatedTracks(cur: WebGLTexture, id: string, f: FrameInput): Track[] {
-    const gl = this.gl;
-    const scale = 160 / Math.max(this.w, this.h);
-    const sample = this.tracking ??= makeTarget(gl, Math.max(2, Math.round(this.w * scale)), Math.max(2, Math.round(this.h * scale)));
-    let entry = this.detectors.get(id);
-    if (!entry || entry.doc.hud !== f.doc.hud || entry.time > f.time) {
-      entry = { tracker: new Tracker(), time: -1, doc: f.doc, used: true };
-      this.detectors.set(id, entry);
-    }
-    entry.used = true;
-    const { tracker } = entry;
-    const { hud } = f.doc;
-    const dt = f.time - entry.time;
-    if (dt >= 1 / 30 - 1e-6 || entry.doc !== f.doc) {
-      this.begin(this.pCopy, sample);
-      gl.uniform1i(this.pCopy.u('u_tex'), 0);
-      this.tex(0, cur);
-      this.draw();
-      const { w, h } = sample;
-      const data = this.trackPixels;
-      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data);
-      const gray = this.trackGray.subarray(0, w * h);
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-        const j = ((h - 1 - y) * w + x) * 4;
-        gray[y * w + x] = (data[j] * 54 + data[j + 1] * 183 + data[j + 2] * 19) >> 8;
-      }
-      const blobs = tracker.detect(gray, w, h, hud);
-      if (dt === 0 || dt > .25) tracker.prime(blobs);
-      else {
-        tracker.update(blobs);
-        tracker.step(dt, hud.smoothing);
-      }
-      entry.time = f.time;
-      entry.doc = f.doc;
-    }
-    return tracker.visible(hud.maxBlobs);
-  }
-
-  private finishLayers() {
-    this.masks.finish();
-    this.layers.finish();
-    this.generators.finish();
-    for (const [id, entry] of this.detectors) {
-      if (!entry.used) this.detectors.delete(id);
-      entry.used = false;
-    }
-  }
-
   private runNode(cur: WebGLTexture, node: PipeNode, f: FrameInput, seen: Set<string>): WebGLTexture {
     this.curNode = node.id;
-    if (this.trackInput && needsTracking(node)) {
-      f = { ...f, tracks: this.generatedTracks(cur, node.id, f) };
-    }
     if (node.type === 'stretch') return this.runStretch(cur, f);
     if (node.type === 'typo') return this.runTypo(cur, f);
     if (node.type === 'hud') return this.runHud(cur, f);
-    const result = this.runShader(cur, node, f, seen);
-    if (result !== cur && (isGenerator(node) || node.shader?.kind === 'ascii')) this.trackInput = true;
-    return result;
+    return this.runShader(cur, node, f, seen);
   }
 
   render(f: FrameInput): void {
@@ -848,7 +742,7 @@ export class Renderer {
     if (this.contextLost()) return;
     const gl = this.gl;
     const bg = hexToRgb(f.doc.bg);
-    if (!this.base || (!this.hasSource && !hasGenerator(f.doc))) {
+    if (!this.hasSource || !this.base) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, this.w, this.h);
       gl.clearColor(bg[0], bg[1], bg[2], 1);
@@ -860,9 +754,8 @@ export class Renderer {
     this.begin(this.pPrep, this.base);
     gl.uniform1i(this.pPrep.u('u_tex'), 0);
     gl.uniform3f(this.pPrep.u('u_bg'), bg[0], bg[1], bg[2]);
-    this.tex(0, this.hasSource ? this.srcTex : this.black);
+    this.tex(0, this.srcTex);
     this.draw();
-    this.generatedChain = this.trackInput = false;
 
     // 전체 효과 OFF: 파이프라인(셰이더·타이포·HUD·스트레치)을 건너뛰고 원본만 그린다.
     // 노드 상태·히스토리는 그대로 두므로 다시 켜면 곧바로 원래 결과로 돌아온다.
@@ -885,12 +778,12 @@ export class Renderer {
     for (const branch of f.doc.branches) {
       if (!branch.blend?.opacity) continue;
       this.saveComposite(cur);
-      this.generatedChain = this.trackInput = false;
       let layer = this.base.tex;
       for (const node of branch.pipeline) if (node.enabled) layer = this.runNode(layer, node, f, seen);
       cur = this.blendBranch(layer, branch.blend);
     }
-    this.finishLayers();
+    this.masks.finish();
+    this.layers.finish();
     if (this.history.size > seen.size) {
       for (const [id, h] of this.history) {
         if (seen.has(id)) continue;
@@ -947,7 +840,7 @@ export class Renderer {
    */
   renderTaps(f: FrameInput, list: TapChain[], maxCols = 8): Map<string, TapRect> {
     const out = new Map<string, TapRect>();
-    if (this.contextLost() || (!this.hasSource && !hasGenerator(f.doc)) || !this.base) return out;
+    if (this.contextLost() || !this.hasSource || !this.base) return out;
     const gl = this.gl;
     const composite = list.some((ch) => ch.out === 'output' && f.doc.branches.some((b) => b.blend?.opacity));
     const slots = 1 + Number(composite) + list.reduce((a, c) => a + c.pipeline.length, 0);
@@ -966,7 +859,7 @@ export class Renderer {
     this.begin(this.pPrep, this.base);
     gl.uniform1i(this.pPrep.u('u_tex'), 0);
     gl.uniform3f(this.pPrep.u('u_bg'), bg[0], bg[1], bg[2]);
-    this.tex(0, this.hasSource ? this.srcTex : this.black);
+    this.tex(0, this.srcTex);
     this.draw();
 
     let slot = 0;
@@ -975,7 +868,6 @@ export class Renderer {
     const seen = new Set<string>();
     for (const ch of list) {
       let cur = this.base.tex;
-      this.generatedChain = this.trackInput = false;
       let rect = srcRect;
       let balance = f.doc.autoBalance;
       for (const node of ch.pipeline) {
@@ -993,7 +885,8 @@ export class Renderer {
     }
     if (composite) out.set('output', this.copyTile(this.composite!.tex, slot++, cols, balanceOutput(f)));
     this.curNode = null;
-    this.finishLayers();
+    this.masks.finish();
+    this.layers.finish();
     if (this.history.size > seen.size) {
       for (const [id, h] of this.history) {
         if (seen.has(id)) continue;

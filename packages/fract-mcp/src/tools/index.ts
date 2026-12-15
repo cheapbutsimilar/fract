@@ -24,7 +24,7 @@ const descriptions: Record<keyof typeof TOOL_METHODS, string> = {
   fract_set_flow_preview_mode: 'Set the Flow output preview mode without switching tabs.',
   fract_list_shader_catalog: 'Read exact shader, mask, Grid Stretch, TrackingHUD and Typography schemas. Optionally filter by shader kind.',
   fract_set_param: 'Set one parameter, color, kind, mix or enabled flag. Slider values are clamped.',
-  fract_set_shader_params: 'Apply sliders, mix, generator text, silhouette mediaId and #rrggbb colors in one undo step. See fract://catalog.',
+  fract_set_shader_params: 'Apply a batch of sliders, mix and #rrggbb colors in one undo step. See fract://catalog.',
   fract_set_grid_stretch: 'Read Grid Stretch with no arguments or update quadtree paths, stretch settings and enabled state.',
   fract_set_tracking_hud: 'Read TrackingHUD with no arguments or update detection, boxes, lines, labels and enabled state.',
   fract_set_typography: 'Read Typography with no arguments or update words, grid, colors, bars and enabled state.',

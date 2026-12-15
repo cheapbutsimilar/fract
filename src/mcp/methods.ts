@@ -41,7 +41,6 @@ function nodeSummary(n: PipeNode): Record<string, unknown> {
       enabled: n.enabled,
       mix: round(n.shader.mix),
       mediaId: n.shader.mediaId,
-      text: n.shader.text,
       sequence: n.shader.sequence,
       mask: MASK_LABELS[mask] ?? 'Off',
       ...(mask === MASK.shape ? { shape: ['Ellipse', 'Rectangle', 'Brush'][n.shader.p.fxShape ?? 0] } : {}),
@@ -188,7 +187,7 @@ function setParam({ nodeId, key, value }: Args<'shader.setParam'>) {
   } else {
     const next = editShader(doc, nodeId, (s) => patchShader(s, { [key]: value }, true));
     const shader = locate(next, nodeId).node.shader!;
-    value = key === 'mix' ? shader.mix : key === 'text' || key === 'mediaId' ? shader[key] ?? '' : shader.p[key] ?? shader.c[key];
+    value = key === 'mix' ? shader.mix : shader.p[key] ?? shader.c[key];
     commit(next);
   }
   return { ok: true, nodeId, key, value };

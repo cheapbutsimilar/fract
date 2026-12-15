@@ -306,12 +306,7 @@ export const useStore = create<State>()((set, get) => ({
         const next = G.updateNode(d, id, (n) => {
           if (!n.shader) return n;
           const p = Object.fromEntries(Object.entries(n.shader.p).filter(([k]) => k === 'fxMask' || Object.hasOwn(MASK_PARAMS, k)));
-          // A new source starts unmasked even when switching away from a luma-masked effect.
-          if (SHADER_DEFS[kind].cat === 'generator' && SHADER_DEFS[n.shader.kind].cat !== 'generator') p.fxMask = 0;
-          const shader = defaultShader(kind, {
-            p, brush: n.shader.brush, text: n.shader.text,
-            mediaId: kind === 'overlay' || (kind === 'gen-particles' && kind === n.shader.kind) ? n.shader.mediaId : undefined,
-          });
+          const shader = defaultShader(kind, { p, brush: n.shader.brush, mediaId: kind === 'overlay' ? n.shader.mediaId : undefined });
           return { ...n, enabled: true, shader };
         });
         return { ...next, mods: next.mods.filter((m) => m.node !== id || m.key === 'mix' || Object.hasOwn(MASK_PARAMS, m.key)) };
@@ -361,11 +356,10 @@ export const useStore = create<State>()((set, get) => ({
     if (!spec) return;
     const s = get();
     s.mutate((d) => buildLook(spec, d), { fresh: true });
-    const pipeline = get().doc.pipeline;
-    const first = pipeline.find((n) => n.enabled);
+    const first = get().doc.pipeline.find((n) => n.enabled);
     set({
       lookId: id,
-      shaderSel: spec.cat === 'generator' ? pipeline.find(G.isGenerator)?.id ?? null : null,
+      shaderSel: null,
       cellMenu: null,
       tab: s.tab === null ? null : first ? (first.type as TabId) : s.tab,
     });

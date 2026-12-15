@@ -1,7 +1,7 @@
 // 내보내기: PNG/JPG(오프스크린 고해상도), 편집 가능한 SVG, 프레임 순차 렌더 + WebCodecs + mp4-muxer MP4.
 // 화면 녹화가 아니라 고정 시간 간격(1/60s)으로 한 프레임씩 그려 인코더에 넣으므로 프레임 드랍이 없다.
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
-import { hasGenerator, outputNodes } from '../state/graph';
+import { outputNodes } from '../state/graph';
 import { runtime } from '../state/runtime';
 import { useStore, type ExportFps } from '../state/store';
 import type { Doc } from '../state/types';
@@ -81,10 +81,6 @@ function assertAlive(r: Renderer): void {
 }
 
 async function prepareEffects(doc: Doc) {
-  if (hasGenerator(doc)) {
-    await document.fonts.load("850 100px 'Inter Variable'");
-    await document.fonts.ready;
-  }
   if (engine.image && outputNodes(doc).some((n) => n.enabled && n.shader?.p.fxMask === MASK.subject)) {
     await segmentSubject(engine.image);
   }
@@ -96,7 +92,7 @@ function stillFrame(doc: Doc, tracks: Track[]): FrameInput {
   return {
     doc,
     time: runtime.time,
-    loop: (runtime.time % doc.reactive.loopSec) / doc.reactive.loopSec,
+    loop: runtime.loop,
     bass: rv.bass,
     treble: rv.treble,
     reactGlow: rv.glow,
@@ -107,7 +103,7 @@ function stillFrame(doc: Doc, tracks: Track[]): FrameInput {
     tracks,
     split: -1,
     liveStroke: null,
-    signals: { ...engine.signals, lfo: lfoValue(runtime.time, doc.lfo) },
+    signals: engine.signals,
   };
 }
 
@@ -185,10 +181,9 @@ export async function exportImage(format: 'png' | 'jpg', scale: number): Promise
   const r = makeRenderer(w, h);
   try {
     const doc = lookAt(st.doc, runtime.time);
-    const hudOn = outputNodes(doc).some(needsTracking);
-    const frame = stillFrame(doc, hudOn ? engine.tracker.visible(doc.hud.maxBlobs) : []);
     await prepareEffects(doc);
-    r.render(frame);
+    const hudOn = outputNodes(doc).some(needsTracking);
+    r.render(stillFrame(doc, hudOn ? engine.tracker.visible(doc.hud.maxBlobs) : []));
     assertAlive(r);
     const blob = await new Promise<Blob | null>((res) =>
       r.canvas.toBlob(res, format === 'png' ? 'image/png' : 'image/jpeg', 0.94),
@@ -251,28 +246,6 @@ export async function exportSvg(): Promise<void> {
   const doc = lookAt(st.doc, runtime.time);
   const W = engine.srcW;
   const H = engine.srcH;
-  // Keep generated/bitmap glyph artwork lossless, including branch-only compositions and
-  // HUDs that track their actual inputs. Do not embed the hidden original in a generator SVG.
-  const exact = hasGenerator(doc) || outputNodes(doc).some(({ enabled, shader }) =>
-    enabled && shader?.kind === 'ascii' && (shader.p.charset === 5 || shader.p.padding || shader.p.threshold || shader.p.noiseAmt));
-  if (exact) {
-    const { w, h } = imageSize(1);
-    const r = makeRenderer(w, h);
-    try {
-      const frame = stillFrame(doc, engine.tracker.visible(doc.hud.maxBlobs));
-      await prepareEffects(doc);
-      r.render(frame);
-      assertAlive(r);
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-  <image id="shader-raster" width="${W}" height="${H}" href="${r.canvas.toDataURL('image/png')}"/>
-</svg>`;
-      download(new Blob([svg], { type: 'image/svg+xml' }), `${baseName()}.svg`);
-      st.notify(T('SVG 저장 완료'));
-    } finally {
-      r.dispose();
-    }
-    return;
-  }
   const snap = engine.snapshot(2048);
   if (!snap) throw new Error(T('내보낼 소스가 없습니다'));
   const on = (t: string): boolean => doc.pipeline.some((n) => n.type === t && n.enabled);
@@ -636,7 +609,7 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
   const { signal } = opts;
   const st = useStore.getState();
   const timeline = st.doc;
-  const fps = Math.max(1, Math.round(opts.fps ?? 60));
+  const fps = Math.max(1, Math.round(opts.fps ?? 30));
   const total = Math.max(1, Math.round(opts.seconds * fps));
   const { w: W, h: H } = mp4Size(opts.maxSide);
   const bitrate = Math.round(Math.max(4e6, Math.min(45e6, W * H * fps * 0.11)));

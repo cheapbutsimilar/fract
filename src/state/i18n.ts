@@ -22,11 +22,6 @@ export const writeLang = (l: Lang): void => {
 
 /** 한국어 원문 → 영어. 값이 없으면 원문(한국어)을 그대로 쓴다 */
 const DICT: Record<string, string> = {
-  '실루엣용 정지 이미지를 선택하세요': 'Select a still image for the silhouette',
-  'SVG 저장 완료': 'SVG saved',
-  '여러 색이 소용돌이치며 흐르는 그라디언트': 'A flowing gradient of swirling color fields',
-  '입자가 도형과 글자, 투명 이미지의 윤곽 사이를 이동합니다': 'Morph particles between shapes, glyphs and alpha silhouettes',
-  '산세리프와 세리프가 줄마다 시차를 두고 나타납니다': 'Staggered line reveals with contrasting sans and serif type',
   '피사체를 분리할 수 없습니다. 다시 시도하세요.': 'Could not segment the subject. Please try again.',
   '정지 이미지에서만 사용할 수 있습니다': 'Available for still images only',
   '피사체 분리 중…': 'Segmenting subject…',
@@ -555,32 +550,7 @@ export const bindLang = (fn: () => Lang): void => {
   getter = fn;
 };
 
-// Effect definitions use English labels, also exposed verbatim in the MCP catalog.
-const KO_LABELS: Record<string, string> = {
-  Generator: '생성기', 'Mesh Gradient': '메시 그라디언트', 'Particle Morph': '입자 모핑', 'Kinetic Type': '키네틱 타이포',
-  'Source Blend': '소스 합성', Normal: '일반', Screen: '스크린', Add: '더하기', Multiply: '곱하기',
-  Palette: '팔레트', 'Obsidian / Electric Blue': '흑요석 / 일렉트릭 블루', 'Lavender / Coral': '라벤더 / 코랄',
-  'Monochrome Slate': '슬레이트 흑백', Custom: '사용자 지정', 'Custom · Deep': '사용자 지정 · 어두운 색',
-  'Custom · Body': '사용자 지정 · 기본색', 'Custom · Accent': '사용자 지정 · 강조색', 'Custom · Light': '사용자 지정 · 밝은 색',
-  Speed: '속도', Scale: '크기', Warp: '왜곡', Animation: '애니메이션', Timeline: '타임라인',
-  'Manual / LFO': '수동 / LFO', Progress: '진행률', 'Start Shape': '시작 모양', 'End Shape': '끝 모양',
-  Sphere: '구', Torus: '고리', 'Text Glyphs': '글자', 'SVG / Alpha': 'SVG / 알파', 'Particle Text': '입자 텍스트',
-  Silhouette: '실루엣', 'Upload silhouette': '실루엣 업로드', None: '없음', 'Missing media': '미디어 없음',
-  Particles: '입자 수', 'Point Size': '입자 크기', 'Curl Turbulence': '소용돌이 강도', 'Depth of Field': '피사계 심도',
-  Near: '가까운 입자', Far: '먼 입자', Headline: '제목 텍스트', 'Font Pairing': '서체 조합',
-  'Sans / Serif': '산세리프 / 세리프', 'Serif / Sans': '세리프 / 산세리프', 'Sans Only': '산세리프만',
-  'Line Stagger': '줄 간 시차', Overshoot: '반동', 'Mask Wipe': '마스크 방향', Up: '위로', Right: '오른쪽으로',
-  Ink: '잉크', Accent: '강조색', Paper: '배경색', 'Sparse Alphanum': '성긴 영숫자',
-  'ASCII / Glyph Matrix': '아스키 / 문자 매트릭스', Color: '색상', Charset: '문자 세트', 'ASCII Ramp': '아스키 명암', Blocks: '블록', 'Binary 0/1': '이진수 0/1',
-  'Matrix Glyph': '매트릭스 문자', 'Braille (⣿⠿⠇⠃)': '점자 (⣿⠿⠇⠃)', 'Alphanum (Numeric + Symbols)': '영숫자 (숫자 + 기호)',
-  'Source Color': '원본 색상', 'Mono Ink': '단색 잉크', 'Matrix Green': '매트릭스 그린', 'Cell Size': '셀 크기',
-  'Black Cutoff': '암부 임계값', 'Cell Padding': '셀 여백', 'Noise Amount': '노이즈 강도', 'Noise Speed': '노이즈 속도',
-  Contrast: '대비', Brightness: '밝기', Gamma: '감마', Invert: '반전', 'Trace Edges': '윤곽 강조',
-  'Auto Levels': '자동 레벨', 'Matrix Rain': '매트릭스 비', Backdrop: '원본 배경', 'Audio Pulse': '오디오 펄스',
-};
-
-export const tr = (ko: string, lang: Lang): string => lang === 'ko'
-  ? (Object.hasOwn(KO_LABELS, ko) ? KO_LABELS[ko] : ko) : (DICT[ko] ?? ko);
+export const tr = (ko: string, lang: Lang): string => (lang === 'ko' ? ko : (DICT[ko] ?? ko));
 
 /** 현재 언어(스토어가 bindLang 으로 알려 준다) */
 export const getLang = (): Lang => getter();

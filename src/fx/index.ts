@@ -3,7 +3,6 @@ import type { ExtShaderKind } from '../state/types';
 import type { FxModule } from './params';
 import { exposure, levels, hueSat, grade } from './adjustments';
 import { overlay, transform, blurGrain, feedback, displace } from './spatial';
-import { mesh, particles, kineticType } from './generators';
 import { ascii } from './ascii';
 import { halftone } from './halftone';
 import { dither } from './dither';
@@ -39,7 +38,6 @@ export const EXT_FX: Record<ExtShaderKind, FxModule> = {
   lego,
   disco,
   exposure, levels, hueSat, grade, overlay, transform, blurGrain, feedback, displace,
-  'gen-mesh': mesh, 'gen-particles': particles, 'gen-type': kineticType,
 };
 
 export const EXT_ORDER = Object.keys(EXT_FX) as ExtShaderKind[];
