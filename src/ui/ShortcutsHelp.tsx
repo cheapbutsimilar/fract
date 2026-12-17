@@ -26,8 +26,8 @@ function Group({ title, rows }: { title: string; rows: Row[] }) {
         <div key={r.label} className="flex items-center justify-between gap-4 rounded-md px-1 py-1 hover:bg-s2/60">
           <span className="text-[12px] text-fg2">{r.label}</span>
           <span className="flex shrink-0 items-center gap-1">
-            {r.keys.map((k) => (
-              <Key key={k}>{k}</Key>
+            {r.keys.map((k, i) => (
+              <Key key={i}>{k}</Key>
             ))}
           </span>
         </div>
@@ -54,14 +54,16 @@ function HelpDialog({ onClose, t }: { onClose: () => void; t: (s: string) => str
   }, []);
 
   const global: Row[] = [
-    { keys: ['Space'], label: t('재생 / 일시정지') },
+    { keys: ['Space'], label: t('누르는 동안 원본 보기') },
+    { keys: ['\\'], label: t('탐색기 너비 전환') },
+    { keys: ['Shift', 'S', '/', 'S'], label: t('Shuffle — 현재 효과 설정 섞기') },
+    { keys: ['Shift', 'R'], label: t('Remix — 효과 1~3개 조합') },
+    { keys: ['K'], label: t('재생 / 일시정지') },
     { keys: ['←', '→'], label: t('1프레임 뒤 / 앞') },
     { keys: ['Shift', '←/→'], label: t('5프레임 뒤 / 앞') },
     { keys: ['Ctrl/⌘', 'Z'], label: t('실행 취소') },
-    { keys: ['Ctrl/⌘', 'Shift', 'Z'], label: t('다시 실행') },
+    { keys: ['Ctrl/⌘', 'Shift', 'Z', '/', 'Ctrl/⌘ Y'], label: t('다시 실행') },
     { keys: ['I'], label: t('Inspire — 샘플과 룩 함께 바꾸기') },
-    { keys: ['S'], label: t('Shuffle — 룩 · 시드 섞기') },
-    { keys: ['\\'], label: t('Before / After 비교') },
     { keys: ['B'], label: t('전체 효과 켜기 / 끄기 (Bypass)') },
     { keys: ['A'], label: t('Audio / Motion 패널') },
     { keys: ['?'], label: t('이 단축키 안내') },

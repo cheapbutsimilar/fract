@@ -18,6 +18,7 @@ npm run dev        # http://localhost:5183
 | `npm run dev` | 개발 서버 (포트 5183) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run build` | 타입체크 후 `dist/` 에 정적 빌드 |
+| `npm run build:cards` | Chromium에서 내장 샘플과 WebGL 셰이더로 `public/effects/`의 288×216 미리보기 갱신 |
 | `npm run preview` | 빌드 결과 미리보기 |
 
 ## 기능
@@ -37,6 +38,9 @@ npm run dev        # http://localhost:5183
 - **내보내기** — PNG 1×/2×/4×, JPG, 편집 가능한 SVG(그리드선 + 타이포 + 슬라이스), 60fps MP4(오디오 포함).
 
 ### 룩과 타임라인
+
+- 왼쪽 **Looks**는 현재 소스에 적용한 프리셋, **Effects**는 기본 샘플로 렌더한 개별 효과를 보여 줍니다. Effects에서 카드를 선택하면 현재 셰이더 레이어의 종류가 바뀝니다. 카테고리와 검색어는 탐색기를 접었다 펴도 유지됩니다.
+- **Shuffle**은 켜진 효과의 수치만 바꾸고 **Remix**는 기존 룩에서 효과 1~3개가 조합된 구성을 골라 변주합니다. 각 작업은 한 번에 실행 취소할 수 있습니다. 분할 비교와 원본 미리보기는 내보내기에 반영되지 않습니다.
 
 - Output → Canvas에서 Adaptive Auto-Balance를 전환합니다. 소스를 열 때 축소 프레임의 알파 가중 휘도 분포를 계산합니다. 영상은 프레임마다 밝기가 흔들리지 않도록 같은 프로필을 사용합니다.
 - Audio / Motion(`A`) → Look Markers에서 기본 그래프, 내장 룩 또는 My Looks를 선택합니다. 초 단위 시각을 입력하거나 비워 두고 현재 위치에서 `+ Marker`를 누릅니다. 예를 들어 0초에 Tracker Mono, 2초에 Duo Pop을 추가하면 2초부터 Duo Pop으로 즉시 전환됩니다. MP4도 같은 경계를 사용합니다.
@@ -75,9 +79,11 @@ npm run dev        # http://localhost:5183
 
 | 키 | 동작 |
 | --- | --- |
-| `Space` | 재생 / 정지 |
+| `Space` | 누르는 동안 원본 보기 (상단 분할 비교 버튼으로 Before / After 조절) |
+| `K` | 재생 / 정지 |
 | `I` / `S` | Inspire / Shuffle |
-| `\` | Before / After |
+| `\` | 탐색기 너비 전환 (72px / 전체) |
+| `Shift+S` / `Shift+R` | Shuffle (현재 효과 설정 섞기) / Remix (효과 1~3개 조합) |
 | `A` | Audio / Motion 드로어 |
 | `B` | 전체 효과 ON / OFF (원본 보기) |
 | `1` / `2` / `3` / `4` | Studio / Flow / MCP / 미디어 |
@@ -85,7 +91,7 @@ npm run dev        # http://localhost:5183
 | `Shift + ←` / `Shift + →` | 5프레임 뒤로 / 앞으로 |
 | `Tab` | Flow에서 Graph Only → Split View → Backdrop |
 | `R` / `F` | Flow에서 Auto Arrange / 전체 그래프 맞춤 |
-| `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / Redo |
+| `Ctrl/⌘+Z` / `Ctrl/⌘+Shift+Z` 또는 `Ctrl/⌘+Y` | Undo / Redo |
 
 `npm run test:sync`는 두 브라우저 세션에서 Supabase SDK를 실행하고 Auth, Postgres REST, Storage 응답을 모의 처리합니다. 운영 프로젝트의 공급자 로그인과 RLS 정책은 별도로 확인해야 합니다.
 

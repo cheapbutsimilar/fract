@@ -33,7 +33,7 @@ export interface LookSpec {
   typo?: Partial<TypoParams>;
   hud?: Partial<HudParams>;
   reactive?: Partial<Pick<ReactiveParams, 'glow' | 'stretch' | 'hud'>>;
-  /** 시그니처 룩: Inspire 가 우선 골라 보여 주고, Shuffle 변주에서 값을 흔들지 않는다 */
+  /** 시그니처 룩: Inspire 가 우선 골라 보여 준다 */
   signature?: boolean;
   /** Inspire 가 이 룩과 함께 불러올 샘플 파일(public/samples) */
   sample?: string;
