@@ -139,6 +139,47 @@ export const LOOKS: LookSpec[] = [
       { shader: 'halftone', p: { mode: 0, shape: 5, cell: 7, angle: 30, gain: 0.05, soft: 0.2, contrast: 1.45, pulse: 0.2 }, c: { ink: '#182a4a', paper: '#f3ecdc' } },
     ],
   },
+  // 단일 이펙트 룩 — 현재 소스로 4:3 카드를 만들고, 같은 설정으로 열어 편집한다.
+  {
+    id: 'magpie', name: 'Magpie', cat: 'track',
+    tags: ['tracking', 'zoom', 'boxes', 'hud', '추적', '상자', '확대'],
+    nodes: [{ shader: 'magpie', mix: 1 }],
+  },
+  {
+    id: 'afterglow', name: 'Afterglow', cat: 'optic',
+    tags: ['rim light', 'echo', 'glow', 'molten', '림라이트', '잔상', '글로우'],
+    nodes: [{ shader: 'afterglow', mix: 0.92 }],
+  },
+  {
+    id: 'slipstream', name: 'Slipstream', cat: 'optic',
+    tags: ['radial', 'light', 'streaks', 'fibers', '방사형', '빛줄기'],
+    nodes: [{ shader: 'slipstream', mix: 1 }],
+  },
+  {
+    id: 'codeveil', name: 'Codeveil', cat: 'glitch',
+    tags: ['code', 'block', 'glitch', 'terminal', '코드', '블록', '글리치'],
+    nodes: [{ shader: 'codeveil', mix: 0.96 }],
+  },
+  {
+    id: 'opaline', name: 'Opaline', cat: 'optic',
+    tags: ['contour', 'ridgeline', 'gold wire', '등고선', '능선', '금빛'],
+    nodes: [{ shader: 'opaline', mix: 1 }],
+  },
+  {
+    id: 'tremor', name: 'Tremor', cat: 'glitch',
+    tags: ['wave', 'distortion', 'chevron', '파형', '왜곡', '진동'],
+    nodes: [{ shader: 'tremor', mix: 1 }],
+  },
+  {
+    id: 'risograph', name: 'Risograph', cat: 'print',
+    tags: ['riso', 'halftone', 'overprint', 'soy ink', '리소그래프', '망점', '중첩 인쇄'],
+    nodes: [{ shader: 'risograph', mix: 1 }],
+  },
+  {
+    id: 'linocut', name: 'Linocut', cat: 'print',
+    tags: ['woodblock', 'relief', 'carving', 'hatching', '리노컷', '목판화', '해칭'],
+    nodes: [{ shader: 'linocut', mix: 1 }],
+  },
   // ── Grid · 키네틱 스트레치 ─────────────────────────────────────────
   {
     id: 'swiss-stretch',

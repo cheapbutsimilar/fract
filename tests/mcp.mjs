@@ -206,7 +206,14 @@ try {
   assert.ok(Math.abs(signal.rms - Math.sqrt(0.125)) < 1e-5);
   assert.ok(signal.mid > signal.bass && signal.mid > signal.treble);
   assert.deepEqual(await resource('catalog'), catalog);
-  assert.equal(catalog.total, 33);
+  assert.equal(catalog.total, 41);
+  const effects = ['magpie', 'afterglow', 'slipstream', 'codeveil', 'opaline', 'tremor', 'risograph', 'linocut'];
+  const presets = (await resource('looks')).looks;
+  for (const kind of effects) {
+    const single = await tool('list_shader_catalog', { kind });
+    assert.deepEqual(single.shaders, [catalog.shaders.find(s => s.kind === kind)]);
+    assert.deepEqual(presets.find(l => l.id === kind)?.nodes, [kind]);
+  }
   assert.deepEqual(catalog.engines.map((e) => e.kind), ['stretch', 'hud', 'typo']);
   assert.equal(catalog.engines[1].params.find((p) => p.key === 'maxBlobs').max, 16);
   for (const { params } of [...catalog.shaders, ...catalog.engines, catalog.mask]) {
@@ -330,6 +337,28 @@ try {
   await tool('undo');
   assert.deepEqual((await snapshot()).doc, edited.doc);
   assert.equal((await snapshot()).stillSeconds, 4);
+
+  // 새 이펙트의 선택값·수치·색상을 한 레시피로 편집하고, JSON 및 한 단계 undo/redo를 확인한다.
+  const params = [
+    { count: 10, mode: 5 }, { echoes: 8, preset: 2 }, { fibers: 1600, direction: 2 },
+    { character: 2, colorMode: 3 }, { lines: 320, colorMode: 4 }, { waveform: 2, amount: 0.125 },
+    { inks: 1, inkC: '#ffaa00' }, { angle: 55, paper: '#ffffee', ink: '#112233' },
+  ];
+  await tool('apply_look_recipe', { nodes: effects.map((kind, i) => ({ kind, params: params[i], enabled: false })) });
+  const effectsDoc = (await snapshot()).doc;
+  effects.forEach((kind, i) => {
+    const shader = effectsDoc.pipeline[i].shader;
+    assert.equal(shader.kind, kind);
+    for (const [key, value] of Object.entries(params[i])) assert.equal(shader.p[key] ?? shader.c[key], value);
+  });
+  const effectsJson = (await tool('export_document_json')).json;
+  await tool('undo');
+  assert.deepEqual((await snapshot()).doc, edited.doc);
+  await tool('redo');
+  assert.deepEqual((await snapshot()).doc, effectsDoc);
+  await tool('apply_look', { lookId: 'magpie' });
+  await tool('import_document_json', { json: effectsJson });
+  assert.deepEqual((await snapshot()).doc, effectsDoc);
 
   // ⑦ 콘솔 로그에 호출이 쌓이고, 상태 인스펙터에 문서가 보인다
   const logRows = await page.locator('[data-console-root] >> text=/fract|state.get|shader.setParam|mask.set/i').count();

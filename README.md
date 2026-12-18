@@ -25,7 +25,8 @@ npm run dev        # http://localhost:5183
 - **Grid Stretch & Swiss Typo** — Sobel 엣지와 명암/알파 분산 기반 쿼드트리로 화면을 나누고 셀 단위로 픽셀을 늘립니다. 시드 잠금, 셀 클릭(원본 고정 / 방향 반전 / 추가 분할), 와이어프레임·인덱스·단어 자동 배치(한/영/일 커스텀 단어장), 하이라이트 바.
 - **Signature Looks** — 첫 화면은 `Tracking ASCII`(05-bokeh-bloom 위에 문자 매트릭스 + TrackingHUD)로 시작합니다. Inspire(I)는 38개 샘플 미디어(영상 4편 + 이미지 34장)에 그 색감·피사체에 맞춰 손으로 고른 룩을 1:1로 짝지어 함께 보여 줍니다(Luminous ASCII · LEGO Brick · Disco Sparkle · Pixel Mosaic · Crosshatch Print · Diagonal Print 등). 같은 순서로 돌면 같은 결과가 나오고, 매체마다 영상과 이미지가 번갈아 나옵니다.
 - **Tracking HUD** — 배경과의 명암 차이로 피사체를 추정하고, 움직임 에너지와 Shi–Tomasi 코너를 추적합니다. 밝기와 엣지 모드도 사용할 수 있습니다. EMA와 히스테리시스로 위치와 ID를 안정화합니다. 사각·L-프레임·크로스헤어·타원·레티클 스타일, 직선·곡선·번개·직각·45° 모따기 연결선, 블룸.
-- **셰이더 33종** — 코어 8종(Rim Light, Shadow + Reflection, Color Threshold, Dual Bitmap, Liquid Chrome, Thermal Heat Trace, Acid Negative, Night Vision & CRT 98)에 더해 ASCII·하프톤·디더·픽셀소트·데이터모시·유리 굴절·색수차·블룸·블렌드·글리치·듀오톤·만화경·스케치, 그리고 **Pixel Art / Mosaic · LEGO · Disco** 머티리얼을 지원합니다. 노출·대비, 레벨·커브, 색상·채도, 컬러 그레이딩, 미디어 합성, 변형·타일, 블러·그레인, 피드백, 노이즈 변위도 추가할 수 있습니다.
+- **셰이더 41종** — 코어 8종(Rim Light, Shadow + Reflection, Color Threshold, Dual Bitmap, Liquid Chrome, Thermal Heat Trace, Acid Negative, Night Vision & CRT 98)에 더해 ASCII·하프톤·디더·픽셀소트·데이터모시·유리 굴절·색수차·블룸·블렌드·글리치·듀오톤·만화경·스케치, 그리고 **Pixel Art / Mosaic · LEGO · Disco** 머티리얼을 지원합니다. 노출·대비, 레벨·커브, 색상·채도, 컬러 그레이딩, 미디어 합성, 변형·타일, 블러·그레인, 피드백, 노이즈 변위도 추가할 수 있습니다.
+- **단일 효과 룩** — Looks에서 Magpie(장식용 확대 상자), Afterglow(림 라이트와 잔상), Slipstream(방사형 빛줄기), Codeveil(코드 글리치), Opaline(등고선), Tremor(파형 왜곡), Risograph(2·3도 망점 인쇄), Linocut(목판화)을 검색하세요. 현재 소스로 만든 4:3 카드를 누르면 해당 효과를 바로 편집할 수 있습니다.
 - **ASCII 문자 세트 6종** — 아스키 명암·블록·0/1·매트릭스·점자에 **Alphanum**(영숫자 + 기호, `c a b 7 + 2 4 0 …`)을 더했습니다. Alphanum은 `Cell Padding`으로 글리프 사이를 띄우고, `Noise Amount`·`Noise Speed`로 셀마다 글리프를 흩어 성기게 만들며, `Black Cutoff`로 어두운 셀을 아예 비웁니다. 컸오프는 **원본 휘도**로 판단해서 `Auto Levels`·대비가 켜져 있어도 검은 배경이 글리프로 메워지지 않고, 비운 셀은 검은 판 대신 원본을 그대로 남깁니다.
 - **오디오 / 모션** — MP3·WAV 또는 영상 자체 오디오의 FFT(24밴드)를 글로우·스트레치·HUD 펄스에 매핑합니다. 오디오가 없으면 사인/스텝 LFO로 4~8초 루프를 만듭니다(기본값 Sine Wave · 8.0s · 4스텝, Shader Glow=Level 100% · Stretch Strength=Treble 73%). 드로어 상단 경계선을 끌면 높이가, 재생 열과 매핑 열의 경계선을 끌면 좌우 폭이 바뀌고(더블클릭 또는 Home으로 기본값, 마지막 크기는 기기에 저장), 상단 가운데에 현재/끝 프레임을 Export FPS 기준으로 표시합니다.
 - **Flow 뷰** — Nodes 팔레트에서 클릭하거나 빈 곳에 드롭하면 미연결 카드가 생깁니다. 선 위에 드롭하거나 선의 `+`를 누르면 해당 위치에 삽입됩니다. 하단 Insert on Main은 메인 체인 끝에 삽입합니다. 오른쪽 위 버튼으로 그래프, 좌우 분할, 배경 미리보기를 순환합니다. Split View에서는 경계선을 드래그해 프리뷰와 캔버스 비율을 20~75% 안에서 조절하고(더블클릭 또는 Home으로 50%), 마지막 비율은 기기에 저장됩니다.
@@ -55,7 +56,11 @@ npm run dev        # http://localhost:5183
 
 ### 회귀 검사
 
-루트에서 `npm ci --prefix packages/fract-mcp`와 `npm run build --prefix packages/fract-mcp`로 브리지를 준비하세요. `npm test`는 Studio, Flow, MCP, UI, 미디어 검사를 차례로 실행합니다. 브리지 패키지 자체는 `npm test --prefix packages/fract-mcp`로 검사합니다.
+루트에서 `npm ci --prefix packages/fract-mcp`와 `npm run build --prefix packages/fract-mcp`로 브리지를 준비하세요. `npm test`는 Studio, Flow, MCP, UI, 미디어, 셰이더 픽셀 검사를 차례로 실행합니다. 브리지 패키지 자체는 `npm test --prefix packages/fract-mcp`로 검사합니다.
+
+`npm run test:effects`는 WebGL2에서 단일 효과 룩 8종의 Mix, 슬라이더 양 끝값, 선택 모드와 잉크·종이 색상을 검사합니다. `FRACT_CARDS=/tmp/fract-cards npm run test:effects`로 실행하면 샘플 05를 적용한 480×360 WebP 카드도 저장합니다.
+
+`FRACT_BENCH=1 npm run test:effects`는 Chromium의 기본 GPU 설정에서 원본과 각 룩의 480×360 프리뷰를 측정합니다. 20프레임을 예열한 뒤 90프레임의 평균 FPS와 프레임 간격의 95백분위수를 출력합니다. 출력에 표시된 WebGL 렌더러 이름으로 하드웨어 가속 여부를 확인하세요.
 
 `npm run test:studio`는 헤드리스 Chromium에서 게스트 편집, 라이브러리, 그래프 복원, 추적과 MP4 전환 프레임을 확인합니다. Chromium 경로는 `CHROMIUM_PATH`로 지정할 수 있습니다. 시스템 Chromium이 없으면 `npx playwright install chromium`으로 준비하세요. 오디오 패널의 기본값(Sine Wave · 8.0s · 4스텝 · Level 100% / Treble 73%), 프레임 표시, 룩 드롭다운 휠 전환, 마커 트랙 드래그, 높이·좌우 폭 드래그와 저장·기본값 복귀, 방향키 1/5프레임 이동도 함께 검사합니다.
 

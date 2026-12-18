@@ -14,6 +14,7 @@ const shader = z.enum([
   'ascii', 'halftone', 'dither', 'pixelsort', 'mosh', 'glass', 'chroma', 'bloom', 'blend',
   'glitch', 'duotone', 'kaleido', 'sketch', 'mosaic', 'lego', 'disco', 'exposure', 'levels',
   'hueSat', 'grade', 'overlay', 'transform', 'blurGrain', 'feedback', 'displace',
+  'magpie', 'afterglow', 'slipstream', 'codeveil', 'opaline', 'tremor', 'risograph', 'linocut',
 ]);
 const params = z.record(id, z.union([z.number(), color, flag])).refine((p) => Object.keys(p).length > 0);
 const maskParams = z.record(id, z.number());
