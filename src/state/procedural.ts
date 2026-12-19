@@ -124,6 +124,8 @@ export const initialSources: SourceSettings = {
   hypnotic: defaultHypnotic,
 };
 
+const presetKeys = ['motif', 'palette', 'color1', 'color2', 'color3', 'color4', 'tiles'] as const;
+
 export function editHypnotic(current: HypnoticOptions, patch: Partial<HypnoticOptions>): HypnoticOptions {
   const preset = patch.preset && patch.preset !== 'Custom' ? presets[patch.preset] : undefined;
   const base = preset
@@ -131,8 +133,7 @@ export function editHypnotic(current: HypnoticOptions, patch: Partial<HypnoticOp
     : current;
   const palette = patch.palette ?? (preset ? base.palette : undefined);
   const next = { ...base, ...(palette && palettePatch(palette)), ...patch };
-  const keys = ['motif', 'palette', 'color1', 'color2', 'color3', 'color4', 'tiles'] as const;
-  if (!patch.preset && keys.some(key => next[key] !== current[key])) next.preset = 'Custom';
+  if (!patch.preset && presetKeys.some(key => next[key] !== current[key])) next.preset = 'Custom';
   return next;
 }
 
@@ -167,24 +168,24 @@ export function randomizeSource(s: SourceSettings, remix = false): SourceSetting
   }
   if (s.mode === 'hypnotic') {
     const f = hypnoticSchema.shape;
-    return {
-      ...s,
-      hypnotic: {
-        ...s.hypnotic,
-        ...(style && { preset: 'Custom', motif: pick(f.motif.options), gloss: range(0.1, 1), relief: range(0.25, 2) }),
-        ...(colors && palettePatch(pick(f.palette.options.slice(0, -1)))),
-        ...(motion && {
-          tiles: Math.round(range(8, 48)),
-          twist: range(-2, 2),
-          mirror: pick([0, 0, 0, 4, 6, 8, 12]),
-          gap: range(0, 0.55),
-          variety: range(0, 1),
-          spin: range(-0.7, 0.7),
-          tempo: range(0.4, 2),
-          zoomSpeed: range(-1.5, 1.5),
-        }),
-      },
+    const next: HypnoticOptions = {
+      ...s.hypnotic,
+      ...(style && { preset: 'Custom', motif: pick(f.motif.options), gloss: range(0.1, 1), relief: range(0.25, 2) }),
+      ...(colors && palettePatch(pick(f.palette.options.slice(0, -1)))),
+      ...(motion && {
+        tiles: Math.round(range(8, 48)),
+        twist: range(-2, 2),
+        mirror: pick([0, 0, 0, 4, 6, 8, 12]),
+        gap: range(0, 0.55),
+        variety: range(0, 1),
+        spin: range(-0.7, 0.7),
+        tempo: range(0.4, 2),
+        zoomSpeed: range(-1.5, 1.5),
+      }),
     };
+    // A locked Style group still lets Shuffle/Remix change palette or tiles, so detect Custom from the result.
+    if (presetKeys.some(key => next[key] !== s.hypnotic[key])) next.preset = 'Custom';
+    return { ...s, hypnotic: next };
   }
   return s;
 }

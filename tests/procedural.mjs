@@ -175,8 +175,45 @@ try {
   assert.equal(await preset.inputValue(), 'Custom');
   await preset.selectOption('Amethyst Facets');
   assert.equal((await settings()).hypnotic.motif, 'Facets');
-  // The ASCII lock checks above left all three groups locked.
+  const presetFields = ['motif', 'palette', 'color1', 'color2', 'color3', 'color4', 'tiles'];
+  const samePreset = (a, b) => presetFields.every(key => a[key] === b[key]);
+  // The ASCII lock checks above left all three groups locked, so Shuffle must change nothing.
   assert.equal((await settings()).locks.scene, true);
+  await rpc('randomize_source', { remix: false });
+  assert.equal((await settings()).hypnotic.preset, 'Amethyst Facets');
+  // Style lock on: Shuffle/Remix still change palette or tiles, which must switch the preset to Custom.
+  await rpc('set_procedural_source', {
+    mode: 'hypnotic',
+    params: { preset: 'Amethyst Facets' },
+    locks: { scene: true, palette: false, motion: false },
+  });
+  const lockedStyle = (await settings()).hypnotic;
+  let shuffledHypnotic = lockedStyle;
+  for (let attempt = 0; attempt < 20 && samePreset(shuffledHypnotic, lockedStyle); attempt++) {
+    await controls.getByRole('button', { name: /^Shuffle/ }).click();
+    shuffledHypnotic = (await settings()).hypnotic;
+  }
+  assert.equal(samePreset(shuffledHypnotic, lockedStyle), false);
+  assert.equal(shuffledHypnotic.preset, 'Custom');
+  assert.equal(shuffledHypnotic.motif, lockedStyle.motif);
+  assert.equal(await preset.inputValue(), 'Custom');
+  await preset.selectOption('Amethyst Facets');
+  assert.equal(await preset.inputValue(), 'Amethyst Facets');
+  assert.deepEqual((await settings()).hypnotic, lockedStyle);
+  let remixedHypnotic = lockedStyle;
+  for (let attempt = 0; attempt < 20 && remixedHypnotic.tiles === lockedStyle.tiles; attempt++) {
+    await controls.getByRole('button', { name: /^Remix/ }).click();
+    remixedHypnotic = (await settings()).hypnotic;
+  }
+  assert.notEqual(remixedHypnotic.tiles, lockedStyle.tiles);
+  assert.equal(remixedHypnotic.preset, 'Custom');
+  assert.equal(remixedHypnotic.motif, lockedStyle.motif);
+  assert.equal(remixedHypnotic.palette, lockedStyle.palette);
+  assert.equal(await preset.inputValue(), 'Custom');
+  await preset.selectOption('Amethyst Facets');
+  assert.equal(await preset.inputValue(), 'Amethyst Facets');
+  assert.deepEqual((await settings()).hypnotic, lockedStyle);
+  // Unlocking Style still yields Custom after Shuffle.
   await button('Scene / Style').click();
   await rpc('randomize_source', { remix: false });
   assert.equal(await preset.inputValue(), 'Custom');
