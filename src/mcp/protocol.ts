@@ -1,3 +1,5 @@
+import { TOOL_METHODS } from '../../packages/fract-mcp/src/protocol';
+
 // FRACT ↔ fract-mcp 브릿지 프로토콜 (버전 1).
 // 서버(packages/fract-mcp)는 이 파일의 구조를 zod 로 검증한다 — 여기 상수를 바꾸면 PROTOCOL_VERSION 도 올린다.
 export const PROTOCOL_VERSION = 1;
@@ -63,20 +65,5 @@ export const CLOSE_REASON: Record<number, string> = {
   4426: 'Protocol version mismatch. Update FRACT and fract-mcp to compatible versions.',
 };
 
-/** MCP 도구 이름 → 브리지 메서드 (도구 이름이 바뀌어도 브릿지는 그대로) */
-export const TOOL_METHODS = {
-  fract_get_state: 'state.get',
-  fract_list_looks: 'looks.list',
-  fract_load_sample: 'source.loadSample',
-  fract_set_procedural_source: 'set_procedural_source',
-  fract_randomize_source: 'randomize_source',
-  fract_apply_look: 'look.apply',
-  fract_add_branch: 'flow.addBranch',
-  fract_add_node: 'flow.addNode',
-  fract_set_param: 'shader.setParam',
-  fract_set_mask: 'mask.set',
-  fract_connect_signal: 'signal.connect',
-  fract_auto_arrange: 'flow.autoArrange',
-} as const;
-
+export { TOOL_METHODS };
 export type ToolName = keyof typeof TOOL_METHODS;

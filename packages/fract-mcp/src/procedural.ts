@@ -102,6 +102,7 @@ export const hypnoticSchema = z.strictObject({
     'Wavy Neon',
     'Lotus Bloom',
     'Crystal Shards',
+    'Custom',
   ]),
   motif: z.enum([
     'Facets',

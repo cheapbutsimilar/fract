@@ -8,6 +8,8 @@ import { useStore, useT } from '../state/store';
 import { inspire, loadSample, MEDIA_ACCEPT, pickFiles } from './actions';
 import { Btn, cx, IconBtn } from './controls';
 
+let orbitDragged = false;
+
 /** 엔진이 소유한 단일 <canvas> 를 이 위치에 붙인다 (Studio 스테이지 / Flow 출력 노드 공용) */
 export function CanvasHost({ className }: { className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -23,31 +25,40 @@ export function CanvasHost({ className }: { className?: string }) {
   useEffect(() => {
     if (!orbit) return;
     const canvas = engine.canvas;
-    const pointers = new Map<number, PointerEvent>();
+    const pointers = new Map<number, { x: number; y: number; id: number; distance: number; moved: boolean }>();
     const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
     const adjust = (dx: number, dy: number, scale = 1) => {
       const s = useStore.getState().sources;
       const p = s.ascii3d;
-      const turn = ((p.turn + dx * 270 / canvas.clientWidth + 540) % 360) - 180;
-      void engine.setSources({ ...s, ascii3d: { ...p, turn, tilt: clamp(p.tilt - dy * 160 / canvas.clientHeight, -60, 60),
-        zoom: clamp(p.zoom * scale, 0.5, 1.8) } });
+      const turn = ((p.turn + dx * 270 / Math.max(1, canvas.clientWidth) + 540) % 360) - 180;
+      const tilt = clamp(p.tilt - dy * 160 / Math.max(1, canvas.clientHeight), -60, 60);
+      const zoom = clamp(p.zoom * scale, 0.5, 1.8);
+      void engine.setSources({ ...s, ascii3d: { ...p, turn, tilt, zoom } });
     };
     const down = (e: PointerEvent) => {
       if (e.button !== 0) return;
+      if (!pointers.size) orbitDragged = false;
       canvas.setPointerCapture(e.pointerId);
-      pointers.set(e.pointerId, e);
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, id: e.pointerId, distance: 0, moved: false });
     };
     const move = (e: PointerEvent) => {
       const prev = pointers.get(e.pointerId);
       if (!prev) return;
-      pointers.set(e.pointerId, e);
-      const other = [...pointers.values()].find(v => v.pointerId !== e.pointerId);
+      const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+      prev.distance += Math.hypot(dx, dy);
+      if (prev.distance > 4) prev.moved = true;
+      const other = [...pointers.values()].find(v => v.id !== e.pointerId);
       if (other) {
-        const distance = (v: PointerEvent) => Math.hypot(other.clientX - v.clientX, other.clientY - v.clientY);
-        adjust(0, 0, distance(e) / Math.max(1, distance(prev)));
-      } else adjust(e.clientX - prev.clientX, e.clientY - prev.clientY);
+        const distance = (x: number, y: number) => Math.hypot(other.x - x, other.y - y);
+        adjust(0, 0, distance(e.clientX, e.clientY) / Math.max(1, distance(prev.x, prev.y)));
+      } else adjust(dx, dy);
+      prev.x = e.clientX;
+      prev.y = e.clientY;
     };
-    const up = (e: PointerEvent) => pointers.delete(e.pointerId);
+    const up = (e: PointerEvent) => {
+      if (pointers.get(e.pointerId)?.moved) orbitDragged = true;
+      pointers.delete(e.pointerId);
+    };
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       e.stopPropagation();
@@ -59,10 +70,12 @@ export function CanvasHost({ className }: { className?: string }) {
     canvas.style.cursor = 'grab';
     canvas.addEventListener('pointerdown', down, opts);
     canvas.addEventListener('pointermove', move, opts);
+    canvas.addEventListener('pointerup', up, opts);
     canvas.addEventListener('lostpointercapture', up, opts);
     canvas.addEventListener('wheel', wheel, { ...opts, passive: false });
     return () => {
       controller.abort();
+      orbitDragged = false;
       canvas.style.touchAction = canvas.style.cursor = '';
     };
   }, [orbit]);
@@ -351,6 +364,7 @@ export function Stage() {
     useStore.getState().addStroke(s);
   };
   const onClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (orbitDragged) { orbitDragged = false; return; }
     if (tool !== 'select') return;
     const st = useStore.getState();
     if (!st.doc.pipeline.some((n) => n.type === 'stretch' && n.enabled)) return;

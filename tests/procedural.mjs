@@ -56,6 +56,27 @@ try {
   assert.equal((await settings()).mode, 'media');
   await settle();
   if (dir) await page.screenshot({ path: dir + '/studio.png' });
+  // Studio's cell menu only activates with Stretch enabled.
+  await rpc('set_procedural_source', { mode: 'ascii3d' });
+  await rpc('flow.toggleNode', { nodeId: 'stretch', enabled: true });
+  await settle();
+  const { x, y } = await page.evaluate(() => {
+    const r = window.__fract.engine.canvas.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  const cellMenu = () => page.evaluate(() => window.__fract.store.getState().cellMenu);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 6, y, { steps: 3 });
+  await page.mouse.up();
+  assert.notEqual((await settings()).ascii3d.turn, 0);
+  assert.equal(await cellMenu(), null);
+  await page.mouse.click(x, y);
+  assert.ok(await cellMenu());
+  await page.keyboard.press('Escape');
+  await rpc('flow.toggleNode', { nodeId: 'stretch', enabled: false });
+  await rpc('set_procedural_source', { mode: 'ascii3d', params: { turn: 0 } });
+  await rpc('set_procedural_source', { mode: 'media' });
   await page.keyboard.press('4');
   await radio('3D ASCII').click();
   assert.equal((await settings()).duration, 5);
@@ -138,9 +159,28 @@ try {
   assert.ok((await glyphCount()) > 100);
   await rpc('set_procedural_source', { mode: 'ascii3d', params: { scene: 'SVG' } });
   assert.ok((await glyphCount()) > 10);
+  const svgInput = controls.getByLabel('Load SVG');
+  const svg = (await settings()).ascii3d.svg;
+  await svgInput.setInputFiles({ name: 'star.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg) });
+  await page.waitForFunction(input => input.value === '', await svgInput.elementHandle());
   await assert.rejects(rpc('set_procedural_source', { mode: 'ascii3d', params: { zoom: 8 } }));
   await radio('Hypnotic').click();
   await checkScene('amethyst');
+  const preset = controls.getByLabel('Starter Preset', { exact: true });
+  const original = (await settings()).hypnotic;
+  await preset.selectOption('Custom');
+  assert.deepEqual((await settings()).hypnotic, { ...original, preset: 'Custom' });
+  await preset.selectOption(original.preset);
+  await controls.getByLabel('Tile Motif', { exact: true }).selectOption('Rings');
+  assert.equal(await preset.inputValue(), 'Custom');
+  await preset.selectOption('Amethyst Facets');
+  assert.equal((await settings()).hypnotic.motif, 'Facets');
+  // The ASCII lock checks above left all three groups locked.
+  assert.equal((await settings()).locks.scene, true);
+  await button('Scene / Style').click();
+  await rpc('randomize_source', { remix: false });
+  assert.equal(await preset.inputValue(), 'Custom');
+  await preset.selectOption('Amethyst Facets');
   const movie = await page.evaluate(async () => {
     const { renderMp4 } = await import('/src/engine/export.ts');
     const { engine } = window.__fract;

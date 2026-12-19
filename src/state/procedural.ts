@@ -58,7 +58,7 @@ export function palettePatch(palette: HypnoticOptions['palette']): Partial<Hypno
   return { palette, ...Object.fromEntries(colorKeys.map((k, i) => [k, palettes[palette][i]])) };
 }
 
-export const presets: Record<HypnoticOptions['preset'], Partial<HypnoticOptions>> = {
+export const presets: Record<Exclude<HypnoticOptions['preset'], 'Custom'>, Partial<HypnoticOptions>> = {
   'Amethyst Facets': { motif: 'Facets', palette: 'Amethyst' },
   'Honey Lattice': { motif: 'Honeycomb', palette: 'Ember', tiles: 28, twist: 0.18, gap: 0.25, gloss: 0.42 },
   'Toy Vortex': { motif: 'Blocks', palette: 'Toy Box', tiles: 14, twist: 1.2, variety: 0.86, relief: 1.6 },
@@ -125,11 +125,15 @@ export const initialSources: SourceSettings = {
 };
 
 export function editHypnotic(current: HypnoticOptions, patch: Partial<HypnoticOptions>): HypnoticOptions {
-  const base = patch.preset
-    ? { ...defaultHypnotic, ...presets[patch.preset], photo: current.photo, blend: current.blend }
+  const preset = patch.preset && patch.preset !== 'Custom' ? presets[patch.preset] : undefined;
+  const base = preset
+    ? { ...defaultHypnotic, ...preset, photo: current.photo, blend: current.blend }
     : current;
-  const palette = patch.palette ?? (patch.preset ? base.palette : undefined);
-  return { ...base, ...(palette && palettePatch(palette)), ...patch };
+  const palette = patch.palette ?? (preset ? base.palette : undefined);
+  const next = { ...base, ...(palette && palettePatch(palette)), ...patch };
+  const keys = ['motif', 'palette', 'color1', 'color2', 'color3', 'color4', 'tiles'] as const;
+  if (!patch.preset && keys.some(key => next[key] !== current[key])) next.preset = 'Custom';
+  return next;
 }
 
 export function randomizeSource(s: SourceSettings, remix = false): SourceSettings {
@@ -167,7 +171,7 @@ export function randomizeSource(s: SourceSettings, remix = false): SourceSetting
       ...s,
       hypnotic: {
         ...s.hypnotic,
-        ...(style && { motif: pick(f.motif.options), gloss: range(0.1, 1), relief: range(0.25, 2) }),
+        ...(style && { preset: 'Custom', motif: pick(f.motif.options), gloss: range(0.1, 1), relief: range(0.25, 2) }),
         ...(colors && palettePatch(pick(f.palette.options.slice(0, -1)))),
         ...(motion && {
           tiles: Math.round(range(8, 48)),

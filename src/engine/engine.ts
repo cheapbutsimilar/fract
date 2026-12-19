@@ -4,7 +4,7 @@ import { ProceduralSource } from './generators/source';
 import { outlineImage } from './generators/ascii3d';
 import type { SourceSettings } from '../state/media';
 import { emitFrame, runtime } from '../state/runtime';
-import { tr } from '../state/i18n';
+import { tf, tr } from '../state/i18n';
 import { lookAt } from '../state/markers';
 import { useStore } from '../state/store';
 import type { Doc, ReactiveParams, SourceMeta } from '../state/types';
@@ -226,21 +226,30 @@ class Engine {
     const st = useStore.getState();
     const switching = settings.mode !== st.sources.mode;
     if (settings.mode === 'media' && !switching) return;
-    const request = ++this.sourceRequest;
+    const loadOutline = settings.mode === 'ascii3d' && settings.ascii3d.scene === 'SVG'
+      && settings.ascii3d.svg !== this.outlineKey;
+    if (switching || loadOutline) this.sourceRequest++;
     if (settings.mode === 'media') {
       this.generating = false;
-      this.generator!.photo = null;
+      if (this.generator) this.generator.photo = null;
       this.setSrcFps(this.mediaFps);
       st.ui({ sources: settings, videoAudio: !!this.audio.videoBuffer });
       if (!this.mediaMeta) return this.clearSource();
       this.installSource(this.mediaMeta);
       this.seek(this.mediaTime);
+      const video = this.video;
+      if (video?.seeking) {
+        video.addEventListener('seeked', () => {
+          if (this.video === video) this.updateAnalysis();
+        }, { once: true });
+      } else this.updateAnalysis();
       return;
     }
     const gen = this.generator ??= new ProceduralSource();
-    if (settings.mode === 'ascii3d' && settings.ascii3d.scene === 'SVG' && settings.ascii3d.svg !== this.outlineKey) {
+    if (loadOutline) {
+      const request = this.sourceRequest;
       const outline = await outlineImage(settings.ascii3d.svg);
-      if (request !== this.sourceRequest) return;
+      if (request !== this.sourceRequest || useStore.getState().sources.ascii3d.scene !== st.sources.ascii3d.scene) return;
       gen.outline = outline;
       this.outlineKey = settings.ascii3d.svg;
     }
@@ -275,8 +284,7 @@ class Engine {
       if (st.source?.name !== name || st.source.duration !== settings.duration) st.ui({ source: meta });
       if (st.source?.name !== name || st.sources.ascii3d.palette !== settings.ascii3d.palette ||
           st.sources.hypnotic.palette !== settings.hypnotic.palette || st.sources.ascii3d.text !== settings.ascii3d.text) {
-        this.refreshAnalysis();
-        this.renderer?.setAnalysis(this.analysis ?? {});
+        this.updateAnalysis();
       }
     }
   }
@@ -296,7 +304,7 @@ class Engine {
     this.mediaMeta = null;
     if (this.generating) {
       this.generating = false;
-      this.generator!.photo = null;
+      if (this.generator) this.generator.photo = null;
       const st = useStore.getState();
       st.ui({ sources: { ...st.sources, mode: 'media' } });
     }
@@ -481,10 +489,14 @@ class Engine {
     this.lastStretchKey = '';
   }
 
-  /** "다시 분할(Analyze)": 현재 프레임으로 재분석 + (잠금이 아니면) 새 시드 */
-  analyzeNow(): void {
+  private updateAnalysis(): void {
     this.refreshAnalysis();
     this.renderer?.setAnalysis(this.analysis ?? {});
+  }
+
+  /** "다시 분할(Analyze)": 현재 프레임으로 재분석 + (잠금이 아니면) 새 시드 */
+  analyzeNow(): void {
+    this.updateAnalysis();
     useStore.getState().reseed();
   }
 
@@ -568,7 +580,7 @@ class Engine {
       return true;
     } catch (err) {
       const st = useStore.getState();
-      st.notify(String(err));
+      st.notify(tf('생성기를 표시할 수 없습니다: {e}', { e: err instanceof Error ? err.message : String(err) }));
       void this.setSources({ ...st.sources, mode: 'media' });
       return false;
     }

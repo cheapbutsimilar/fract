@@ -1,10 +1,11 @@
+import { T } from '../../state/i18n';
 import type { AsciiOptions } from '../../state/media';
 
 // Decode SVG in image mode only. Never insert user markup into the studio or exported HTML.
 export async function outlineImage(svg: string) {
   const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
   const root = doc.documentElement;
-  if (root.localName !== 'svg' || doc.querySelector('parsererror')) throw new Error('Invalid SVG');
+  if (root.localName !== 'svg' || doc.querySelector('parsererror')) throw new Error(T('SVG를 읽을 수 없습니다'));
   const img = new Image();
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
   try {
@@ -29,6 +30,8 @@ export function createAscii(canvas: HTMLCanvasElement) {
   const g = glyphs.getContext('2d')!;
   const bloom = document.createElement('canvas');
   const b = bloom.getContext('2d')!;
+  const blurred = document.createElement('canvas');
+  const blur = blurred.getContext('2d')!;
   const { sin, cos, PI, floor, min, max, abs, pow, hypot } = Math;
   const tau = PI * 2;
   const clamp = (n: number) => max(0, min(1, n));
@@ -428,8 +431,11 @@ export function createAscii(canvas: HTMLCanvasElement) {
     if (glyphs.width !== W || glyphs.height !== H) {
       glyphs.width = W;
       glyphs.height = H;
-      bloom.width = max(1, floor(W / 6));
-      bloom.height = max(1, floor(H / 6));
+    }
+    const bw = max(1, floor(W / 6)), bh = max(1, floor(H / 6));
+    if (bloom.width !== bw || bloom.height !== bh) {
+      blurred.width = bloom.width = bw;
+      blurred.height = bloom.height = bh;
     }
     g.clearRect(0, 0, W, H);
     g.font = 'bold ' + (H / rows) * 0.99 + 'px monospace';
@@ -449,21 +455,23 @@ export function createAscii(canvas: HTMLCanvasElement) {
         min(255, floor((channel(a, s) + (channel(b, s) - channel(a, s)) * (at - k)) * brightness));
       g.fillStyle = 'rgb(' + c(16) + ',' + c(8) + ',' + c(0) + ')';
       grid[i] = ramp[min(ramp.length - 1, floor(v * ramp.length))];
-      g.fillText(grid[i], (((i % cols) + 0.5) * W) / cols, ((floor(i / cols) + 0.55) * H) / rows, W / cols);
+      g.fillText(grid[i], (((i % cols) + 0.5) * W) / cols, ((floor(i / cols) + 0.55) * H) / rows);
     }
     ctx.fillStyle = p.background;
     ctx.fillRect(0, 0, W, H);
     ctx.save();
-    if (p.hue) ctx.filter = 'hue-rotate(' + p.hue + 'deg)';
+    const hue = 'hue-rotate(' + p.hue + 'deg)';
     if (p.glow) {
-      b.clearRect(0, 0, bloom.width, bloom.height);
-      b.drawImage(glyphs, 0, 0, bloom.width, bloom.height);
+      b.clearRect(0, 0, bw, bh);
+      b.drawImage(glyphs, 0, 0, bw, bh);
+      blur.clearRect(0, 0, bw, bh);
+      blur.filter = 'blur(' + (cell * 0.85) / 6 + 'px) ' + hue;
+      blur.drawImage(bloom, 0, 0);
       ctx.globalAlpha = p.glow;
-      ctx.filter = 'blur(' + max(1, cell * 0.85) + 'px) hue-rotate(' + p.hue + 'deg)';
-      ctx.drawImage(bloom, 0, 0, W, H);
+      ctx.drawImage(blurred, 0, 0, W, H);
       ctx.globalAlpha = 1;
-      ctx.filter = p.hue ? 'hue-rotate(' + p.hue + 'deg)' : 'none';
     }
+    if (p.hue) ctx.filter = hue;
     ctx.drawImage(glyphs, 0, 0);
     ctx.restore();
   }

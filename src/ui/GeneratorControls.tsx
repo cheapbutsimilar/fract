@@ -126,6 +126,7 @@ function AsciiFields({ s }: { s: SourceSettings }) {
                   if (!file) return;
                   if (file.size > 512000) return useStore.getState().notify(t('SVG exceeds 512 KB'));
                   const svg = await file.text();
+                  e.target.value = '';
                   setSvg(svg);
                   patch({ svg });
                 }}

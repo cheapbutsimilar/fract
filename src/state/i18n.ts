@@ -22,6 +22,8 @@ export const writeLang = (l: Lang): void => {
 
 /** 한국어 원문 → 영어. 값이 없으면 원문(한국어)을 그대로 쓴다 */
 const DICT: Record<string, string> = {
+  'SVG를 읽을 수 없습니다': 'Could not read the SVG',
+  '생성기를 표시할 수 없습니다: {e}': 'Could not display the generator: {e}',
   '피사체를 분리할 수 없습니다. 다시 시도하세요.': 'Could not segment the subject. Please try again.',
   '정지 이미지에서만 사용할 수 있습니다': 'Available for still images only',
   '피사체 분리 중…': 'Segmenting subject…',

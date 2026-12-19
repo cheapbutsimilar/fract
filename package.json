@@ -1,14 +1,14 @@
 {
   "name": "fract",
   "private": true,
-  "version": "2.7.3",
+  "version": "2.8.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
-    "test": "npm run test:studio && npm run test:flow && npm run test:mcp && npm run test:ui && npm run test:media",
+    "test": "npm run test:studio && npm run test:flow && npm run test:mcp && npm run test:ui && npm run test:media && npm run test:procedural",
     "test:media": "node tests/media.mjs",
     "test:procedural": "node tests/procedural.mjs",
     "test:studio": "node tests/studio.mjs",
