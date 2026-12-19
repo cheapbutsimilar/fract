@@ -6,6 +6,7 @@ import { MASK, MASK_LABELS, maskControls } from '../fx/params';
 import * as G from '../state/graph';
 import { documentSchema } from '../state/lookFile';
 import { LOOKS } from '../state/looks';
+import { asciiSchema, editHypnotic, hypnoticSchema, randomizeSource } from '../state/media';
 import { putMarker } from '../state/markers';
 import { buildLook, SAMPLES } from '../state/presets';
 import { runtime } from '../state/runtime';
@@ -53,7 +54,10 @@ function nodeSummary(n: PipeNode): Record<string, unknown> {
 function sourceSummary() {
   const s = useStore.getState().source;
   if (!s) return null;
-  return { kind: s.kind, name: s.name, w: s.w, h: s.h, duration: round(s.duration, 2), hasAlpha: s.hasAlpha };
+  const { mode, locks, ascii3d, hypnotic } = state().sources;
+  const params = mode === 'ascii3d' ? { ...ascii3d, svg: undefined } : hypnotic;
+  return { kind: s.kind, name: s.name, w: s.w, h: s.h, duration: round(s.duration, 2), hasAlpha: s.hasAlpha,
+    ...(mode !== 'media' && { mode, params, locks }) };
 }
 
 /** fract_get_state — 기본은 compact. verbose 면 파라미터까지 포함한다 */
@@ -288,6 +292,28 @@ const handlers: { [K in Method]: (p: Args<K>) => unknown } = {
   'state.get': getState,
   'looks.list': listLooks,
   'source.loadSample': loadSample,
+  set_procedural_source: async ({ mode, params, duration, playing, locks }) => {
+    const s = state().sources;
+    const next = { ...s, mode, duration: duration ?? s.duration, locks: { ...s.locks, ...locks } };
+    if (mode === 'ascii3d') {
+      const patch = asciiSchema.partial().safeParse(params ?? {});
+      if (!patch.success) invalid('Invalid ASCII parameters');
+      next.ascii3d = { ...s.ascii3d, ...patch.data };
+    } else if (mode === 'hypnotic') {
+      const patch = hypnoticSchema.partial().safeParse(params ?? {});
+      if (!patch.success) invalid('Invalid Hypnotic parameters');
+      next.hypnotic = editHypnotic(s.hypnotic, patch.data);
+    } else if (params) invalid('Media takes no generator parameters');
+    await engine.setSources(next);
+    if (playing !== undefined) state().ui({ playing });
+    return { ok: true, source: sourceSummary() };
+  },
+  randomize_source: async ({ remix }) => {
+    const s = state().sources;
+    if (s.mode === 'media') invalid('Select a procedural source first');
+    await engine.setSources(randomizeSource(s, remix));
+    return { ok: true, source: sourceSummary() };
+  },
   'look.apply': applyLook,
   'flow.addBranch': () => ({ ok: true, branchId: state().flowAddBranch() }),
   'flow.addNode': addNode,

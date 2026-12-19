@@ -71,6 +71,17 @@ npm run dev        # http://localhost:5183
 
 `npm run test:media`는 폴더와 파일 복원, 소스 추가, 텍스처, Undo, 시퀀스 경계와 MP4의 실제 픽셀을 검사합니다.
 
+### 프로시저럴 소스
+
+**미디어(4) → 소스** 또는 **Studio → Output → Source**에서 3D ASCII나 최면 패턴(Hypnotic)을 선택하세요. 현재 효과와 Flow 연결을 유지한 채 주 소스만 전환합니다. `B`로 원본을 확인할 수 있습니다. **미디어**를 다시 선택하면 원본과 재생 위치가 복원됩니다. 생성기 설정은 탭을 연 동안 유지되며 룩에 저장되지 않습니다.
+
+- **3D ASCII**에서 캔버스를 드래그하면 시점이 바뀝니다. 휠이나 핀치로 확대하고 **시점 초기화**로 돌아오세요. 텍스트를 입력하거나 SVG 파일 또는 코드를 넣을 수 있습니다. 이미지 장면과 Hypnotic의 사진 표시는 현재 미디어를 사용합니다. 영상은 생성기로 전환한 시점의 프레임을 사용합니다.
+- **섞기**는 잠금이 풀린 그룹을 바꿉니다. 생성기 탭에 포커스가 있을 때는 `Space`도 같은 역할을 합니다. **리믹스**는 장면, 스타일, 색상을 유지하고 움직임과 형태만 바꿉니다.
+- 반복 길이는 3·5·10·15·30초 중 선택합니다. 기본 길이는 5초입니다. MP4와 WebM은 선택한 길이만큼 한 프레임씩 렌더합니다. 시간에 따라 변하는 효과, 별도 영상, 오디오는 자체 재생 주기를 따릅니다.
+- **Export**의 3D ASCII 옵션에서 원본 문자를 복사하거나 TXT와 독립 실행형 HTML을 받을 수 있습니다. 투명 배경을 켜면 PNG에 문자 모양의 알파 마스크를 적용합니다. 일반 텍스트에는 투명도 정보가 없어 각 줄의 오른쪽 여백만 제거합니다.
+
+`npm run test:procedural`로 생성기와 Flow를 검사합니다. `FRACT_SCREENSHOTS`에 폴더 경로를 지정하면 기본 Studio와 생성기별 원본, 효과 적용 화면을 저장합니다.
+
 ### 단축키
 
 | 키 | 동작 |
@@ -98,12 +109,12 @@ npm run dev        # http://localhost:5183
 상단 **MCP** 탭에서 Claude Code, Codex, Claude Desktop을 선택하면 명령어 또는 설정 JSON을 복사합니다. Cursor, Windsurf 등은 **Other**에서 설정 예시를 확인하세요. 클라이언트가 출력한 페어링 URL을 열거나 Endpoint에 붙여 넣고 **Connect**를 누르면 이 탭에 연결됩니다.
 
 - [fract-mcp](packages/fract-mcp)는 로컬 WebSocket(`127.0.0.1:7317`)과 stdio를 사용합니다. 브라우저는 Connect를 누를 때만 브리지 코드를 불러옵니다. 페어링 토큰은 URL fragment(`#mcp=…&t=…`)로 전달되며 앱이 즉시 주소창에서 지웁니다.
-- 도구 45개로 그래프, 셰이더, 마스크, 오디오 신호, 룩 마커, 문서 기록을 편집합니다. `fract_render_look_comparison`으로 최대 네 가지 룩을 비교하고 `fract_apply_look_recipe`로 선택한 구성을 한 번에 적용할 수 있습니다.
+- 도구 47개로 그래프, 셰이더, 마스크, 오디오 신호, 룩 마커, 문서 기록을 편집합니다. `fract_render_look_comparison`으로 최대 네 가지 룩을 비교하고 `fract_apply_look_recipe`로 선택한 구성을 한 번에 적용할 수 있습니다.
 - [설정 방법과 레시피 예시](packages/fract-mcp/README.md)에서 전체 도구와 리소스, 프롬프트를 확인하세요.
 
 ## 브라우저 지원
 
-WebGL2가 필요합니다. MP4 내보내기는 WebCodecs(`VideoEncoder`)를 쓰므로 Chrome / Edge 계열을 권장합니다. 개발 중 검증은 데스크톱 Chrome에서만 했습니다.
+WebGL2가 필요합니다. MP4와 WebM 내보내기는 WebCodecs(`VideoEncoder`)를 쓰므로 Chrome / Edge 계열을 권장합니다. 개발 중 검증은 데스크톱 Chrome에서만 했습니다.
 
 ## 배포
 

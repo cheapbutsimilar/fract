@@ -1,3 +1,4 @@
+import { initialSources, type SourceSettings } from './media';
 import { useCallback } from 'react';
 import { MASK_PARAMS } from '../fx/params';
 import { DEFAULT_STILL_SECONDS } from './runtime';
@@ -33,12 +34,13 @@ export interface CellMenu {
   dir: number;
 }
 
-export type ExportFormat = 'png' | 'jpg' | 'svg' | 'mp4';
+export type ExportFormat = 'png' | 'jpg' | 'svg' | 'mp4' | 'webm';
 export type ExportFps = 'source' | 24 | 30 | 60;
 
 /** Export 팝오버 선택값 — 닫아도 유지된다 */
 export interface ExportOpts {
   format: ExportFormat;
+  transparent?: boolean;
   scale: number;
   side: number;
   fps: ExportFps;
@@ -87,6 +89,7 @@ interface State {
   maskEdit: string | null;
   /** 단축키 안내 팝업 */
   helpOpen: boolean;
+  sources: SourceSettings;
   source: SourceMeta | null;
   audio: AudioMeta | null;
   stillSeconds: number;
@@ -169,6 +172,7 @@ type UiPatch = Pick<
   | 'shaderSel'
   | 'maskEdit'
   | 'helpOpen'
+  | 'sources'
   | 'source'
   | 'audio'
   | 'stillSeconds'
@@ -248,6 +252,7 @@ export const useStore = create<State>()((set, get) => ({
   shaderSel: null,
   maskEdit: null,
   helpOpen: false,
+  sources: initialSources,
   source: null,
   audio: null,
   stillSeconds: DEFAULT_STILL_SECONDS,

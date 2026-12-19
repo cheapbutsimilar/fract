@@ -94,6 +94,7 @@ function Library({ owner }: { owner: string }) {
   const t = useT();
   const { items, status } = useLibrary();
   const source = useStore(s => s.source);
+  const generated = source?.kind === 'procedural';
   const selectedNode = useStore(s => s.shaderSel);
   const fps = useStore(s => resolveFps(s.exp.fps, s.srcFps));
   const storageKey = 'fract.folders.' + owner;
@@ -223,6 +224,11 @@ function Library({ owner }: { owner: string }) {
       }}
     >
       <div className="flex min-h-0 flex-1 max-lg:flex-wrap max-md:flex-col max-md:flex-nowrap max-md:overflow-y-auto lg:flex-nowrap md:max-lg:grid md:max-lg:grid-cols-[minmax(0,1fr)_342px] md:max-lg:grid-rows-[auto_minmax(0,1fr)]">
+        {generated ? (
+          <section className="flex min-h-0 min-w-0 flex-1 flex-col md:max-lg:row-span-2 max-md:min-h-[38vh]">
+            <OutputMonitor large />
+          </section>
+        ) : <>
         <aside className="flex w-48 shrink-0 flex-col gap-1 overflow-auto border-r border-line bg-s1/60 p-3 max-xl:w-40 max-lg:col-span-2 max-lg:w-full max-lg:flex-row max-lg:items-center max-lg:border-b lg:max-xl:px-2">
           <div className="mb-3 flex items-center justify-between px-1 max-lg:mb-0">
             <h2 className="kx-label max-lg:hidden">{t('폴더')}</h2>
@@ -419,8 +425,9 @@ function Library({ owner }: { owner: string }) {
             )}
           </footer>
         </section>
-        <aside className="flex w-[31%] min-w-[342px] max-w-md flex-col border-l border-line max-md:w-full max-md:min-w-0 max-md:max-w-none max-md:shrink-0">
-          <OutputMonitor />
+        </>}
+        <aside className={cx(generated && 'md:max-lg:row-span-2', "flex w-[31%] min-w-[342px] max-w-md flex-col border-l border-line max-md:w-full max-md:min-w-0 max-md:max-w-none max-md:shrink-0")}>
+          {!generated && <OutputMonitor />}
           <div className="overflow-auto">
             <SourceStack key={selectedNode} names={names} append={images ? selected.map(i => ({ mediaId: i.id, frames })) : []} />
           </div>

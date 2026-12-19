@@ -47,13 +47,14 @@ codex mcp add fract -- npx -y fract-mcp
 | `--app <url>` | 라이브 FRACT | 페어링 URL 의 앱 주소 |
 | `--quiet` | off | 안내 출력 최소화 |
 
-## 도구 45종
+## 도구 47종
 
 아래 이름 앞에 `fract_`를 붙여 호출합니다. `fract_get_state`에서 노드 ID와 브랜치 ID, 재생 시각을 먼저 확인하세요. `verbose: true`는 파라미터와 색상도 보여 줍니다.
 
 | 작업 | 도구 |
 |---|---|
 | 문서와 소스 확인 | `get_state`, `list_looks`, `list_shader_catalog`, `load_sample` |
+| 주 소스 생성 | `set_procedural_source`, `randomize_source` |
 | 노드 편집 | `add_node`, `remove_node`, `reorder_node`, `toggle_node`, `duplicate_node`, `set_node_mix` |
 | Flow | `add_branch`, `set_branch_blend`, `set_flow_preview_mode`, `auto_arrange_flow`, `auto_arrange` |
 | 파라미터 | `set_param`, `set_shader_params`, `set_grid_stretch`, `set_tracking_hud`, `set_typography` |
@@ -64,6 +65,8 @@ codex mcp add fract -- npx -y fract-mcp
 | 문서와 기록 | `export_document_json`, `import_document_json`, `undo`, `redo` |
 
 - `fract://state`, `fract://looks`, `fract://catalog` 리소스는 연결된 탭에서 매번 최신 JSON을 읽습니다. 카탈로그는 셰이더 33종과 Grid Stretch, TrackingHUD, Typography, 마스크의 키와 범위를 제공합니다.
+- `fract_set_procedural_source`에 `{"mode":"ascii3d","duration":5,"params":{"scene":"Text","text":"FRACT","depth":0.6}}` 또는 `{"mode":"hypnotic","params":{"preset":"Amethyst Facets"}}`을 전달하세요. `{"mode":"media"}`는 이전 미디어를 복원합니다. `fract://catalog`의 `proceduralSources`에서 전체 범위와 기본값을 확인할 수 있습니다.
+- `fract_randomize_source`는 활성 생성기의 `locks.scene`, `locks.palette`, `locks.motion`을 따릅니다. `{"remix":true}`이면 움직임과 형태만 바꿉니다.
 - `fract/cinematic-grade`, `fract/audio-reactive`, `fract/cyberpunk-hud` 프롬프트로 시작할 수 있습니다.
 - `fract_add_branch`를 인자 없이 호출하면 빈 병렬 브랜치가 만들어집니다. 응답의 `branchId`를 `fract_add_node`의 `chain`에 지정해 노드를 추가하세요. 브랜치의 마지막 노드를 삭제하면 브랜치도 사라집니다.
 - `reorder_node`의 `index`는 현재 체인에서 0부터 셉니다. 메인 체인의 기본 레이어를 삭제하면 해당 레이어가 꺼집니다. `set_branch_blend`에 `branchId`, `mode`, `opacity`를 주면 해당 분기가 메인 위에 합성됩니다. 불투명도를 0으로 지정하면 비교 전용으로 돌아갑니다.

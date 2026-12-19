@@ -3,6 +3,7 @@ import { Download } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { engine } from '../engine/engine';
 import {
+  exportAscii,
   exportImage,
   exportMp4,
   exportSvg,
@@ -16,12 +17,12 @@ import {
 import { tf } from '../state/i18n';
 import { runtime } from '../state/runtime';
 import { useStore, useT, type ExportFps, type ExportFormat } from '../state/store';
-import { Btn, cx, Segmented } from './controls';
+import { Btn, cx, Segmented, Toggle } from './controls';
 
 let abort: AbortController | null = null;
 export const cancelExport = (): void => abort?.abort();
 
-const FORMATS: ExportFormat[] = ['png', 'jpg', 'svg', 'mp4'];
+const FORMATS: ExportFormat[] = ['png', 'jpg', 'svg', 'mp4', 'webm'];
 
 /** 숫자 입력: 표시 문자열을 그대로 보관해 "01.5" 같은 선행 0 이 생기지 않게 한다 */
 function LengthField({ value, onCommit }: { value: number; onCommit: (v: number) => void }) {
@@ -64,6 +65,10 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
   const videoAudio = useStore((s) => s.videoAudio);
   const setExp = useStore((s) => s.setExp);
   const { format, scale, side, fps: fpsChoice } = exp;
+  const ascii = useStore(s => s.sources.mode === 'ascii3d');
+  const generated = source?.kind === 'procedural';
+  const video = format === 'mp4' || format === 'webm';
+  const webm = format === 'webm';
   const defaultSeconds = source?.kind === 'video' ? Math.min(60, source.duration) : stillSeconds;
   const [seconds, setSeconds] = useState(Number(defaultSeconds.toFixed(2)));
   const ref = useRef<HTMLDivElement>(null);
@@ -91,17 +96,17 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
   // 이 브라우저가 실제로 쓸 오디오 코덱을 미리 확인해 Opus 폴백이면 내보내기 전에 경고한다
   const [audioCodec, setAudioCodec] = useState<'aac' | 'opus' | null | undefined>(undefined);
   useEffect(() => {
-    if (format !== 'mp4' || !audioSource) return;
+    if (!video || !audioSource) return;
     const buf = engine.audio.buffer ?? engine.audio.videoBuffer;
     if (!buf) return;
     let alive = true;
-    void guessAudioCodec(buf.sampleRate, buf.numberOfChannels).then((c) => {
+    void guessAudioCodec(buf.sampleRate, buf.numberOfChannels, webm).then((c) => {
       if (alive) setAudioCodec(c);
     });
     return () => {
       alive = false;
     };
-  }, [format, audioSource]);
+  }, [video, webm, audioSource]);
 
   const run = async () => {
     if (!source) return;
@@ -109,19 +114,20 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
     try {
       if (format === 'png' || format === 'jpg') {
         st.ui({ busy: { label: `${format.toUpperCase()} ${t('렌더링')}`, progress: 0.5 } });
-        await exportImage(format, scale);
+        await exportImage(format, scale, ascii && exp.transparent);
       } else if (format === 'svg') {
         st.ui({ busy: { label: t('SVG 벡터화'), progress: 0.5 } });
         await exportSvg();
       } else {
         abort = new AbortController();
-        st.ui({ busy: { label: t('MP4 준비'), progress: 0 } });
+        st.ui({ busy: { label: t('MP4 준비').replace('MP4', format.toUpperCase()), progress: 0 } });
         const res = await exportMp4({
-          seconds: source.kind === 'image' ? useStore.getState().stillSeconds : seconds,
+          format,
+          seconds: generated ? source.duration : source.kind === 'image' ? useStore.getState().stillSeconds : seconds,
           maxSide: side,
           fps: fpsValue,
           signal: abort.signal,
-          onProgress: (p, label) => useStore.getState().ui({ busy: { label: `MP4 · ${label}`, progress: p } }),
+          onProgress: (p, label) => useStore.getState().ui({ busy: { label: `${format.toUpperCase()} · ${label}`, progress: p } }),
         });
         st.notify(
           tf('MP4 저장 완료 · {w}×{h} · {n}프레임 @ {fps}fps · {audio}', {
@@ -134,7 +140,7 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
               : audioSource
                 ? t('무음 · 이 브라우저에서 오디오 인코딩 불가')
                 : t('무음(오디오 트랙 없음)'),
-          }) + (res.compatWarning ? ` · ⚠ ${res.compatWarning}` : ''),
+          }).replace('MP4', format.toUpperCase()) + (res.compatWarning ? ` · ⚠ ${res.compatWarning}` : ''),
         );
       }
     } catch (e) {
@@ -158,7 +164,7 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
     >
       <div className="mb-3.5 text-[13px] font-medium">Export</div>
       <div className="kx-label mb-2">Format</div>
-      <div className="grid grid-cols-4 gap-1">
+      <div className="grid grid-cols-5 gap-1">
         {FORMATS.map((f) => (
           <button
             key={f}
@@ -200,7 +206,7 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
         </p>
       )}
 
-      {format === 'mp4' && (
+      {video && (
         <>
           <div className="kx-label mb-2 mt-4">Resolution</div>
           <Segmented<number>
@@ -236,14 +242,14 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
           </p>
           <div className="mt-3 flex items-center justify-between">
             <span className="text-[12px] text-fg2">{t('길이 (초)')}</span>
-            {source?.kind === 'image' ? <StillDuration /> : <LengthField value={seconds} onCommit={setSeconds} />}
+            {generated ? <span>{source.duration}s</span> : source?.kind === 'image' ? <StillDuration /> : <LengthField value={seconds} onCommit={setSeconds} />}
           </div>
           <div className="mt-3 rounded-md bg-s2 px-2.5 py-2">
             <div className="kx-label mb-1">Audio</div>
             <p className={cx('text-[11.5px] leading-snug', audioSource ? 'text-fg2' : 'text-fg3')}>
               {audioSource ? tf('오디오 포함 · {name}', { name: audioSource }) : t('무음 · 오디오 트랙이 없습니다')}
             </p>
-            {audioSource && audioCodec === 'opus' && (
+            {audioSource && !webm && audioCodec === 'opus' && (
               <p className="mt-1 text-[10.5px] leading-snug text-amber-300/90">
                 {t('⚠ 이 브라우저는 AAC 인코딩을 지원하지 않아 Opus 로 저장됩니다. ')}
                 {opusCompatWarning()}
@@ -252,7 +258,7 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
             {audioSource && audioCodec === null && (
               <p className="mt-1 text-[10.5px] leading-snug text-amber-300/90">{t('⚠ 이 브라우저는 오디오 인코딩을 지원하지 않아 무음으로 저장됩니다.')}</p>
             )}
-            {audioSource && audioCodec !== 'opus' && audioCodec !== null && (
+            {audioSource && !webm && audioCodec !== 'opus' && audioCodec !== null && (
               <p className="mt-1 text-[10.5px] leading-snug text-fg3">{t('AAC 로 저장하고, 브라우저가 AAC 인코딩을 지원하지 않으면 Opus 로 저장됩니다.')}</p>
             )}
           </div>
@@ -264,10 +270,19 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
         </>
       )}
 
+      {ascii && <div className="mt-4 flex flex-col gap-2 border-t border-line pt-3">
+        <h4 className="kx-label">3D ASCII</h4>
+        <Toggle label={t('Transparent Background (PNG / Text)')} value={!!exp.transparent}
+          onChange={transparent => setExp({ transparent })} />
+        {(['copy','txt','html'] as const).map((kind, i) =>
+          <Btn key={kind} onClick={() => {
+            void exportAscii(kind, exp.transparent).catch(e => st.notify(tf('내보내기 실패: {e}', { e: String(e) })));
+          }}>{t(['Copy Plain Text','Download .txt','Download Looping HTML'][i])}</Btn>)}
+      </div>}
       <Btn
         variant="accent"
         className="mt-4 h-9 w-full text-[12.5px]"
-        disabled={!source || (format === 'mp4' && !mp4Supported())}
+        disabled={!source || (video && !mp4Supported())}
         onClick={() => void run()}
       >
         <Download size={14} />
@@ -282,7 +297,7 @@ export function BusyOverlay() {
   const busy = useStore((s) => s.busy);
   const t = useT();
   if (!busy) return null;
-  const isMp4 = busy.label.startsWith('MP4');
+  const isVideo = /^(MP4|WEBM)/.test(busy.label);
   return (
     <div className="fixed inset-0 z-[80] grid place-items-center bg-black/70 backdrop-blur-sm" role="alertdialog" aria-label="Exporting">
       <div className="w-[320px] rounded-xl border border-line2 bg-s1 p-5">
@@ -293,7 +308,7 @@ export function BusyOverlay() {
         </div>
         <div className="mt-3 flex items-center justify-between">
           <span className="font-mono text-[10.5px] text-fg3">{Math.round(busy.progress * 100)}%</span>
-          {isMp4 && (
+          {isVideo && (
             <Btn onClick={cancelExport} className="h-6 px-2 text-[11px]">
               {t('취소')}
             </Btn>

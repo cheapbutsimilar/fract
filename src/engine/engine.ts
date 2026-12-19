@@ -1,5 +1,8 @@
 // 엔진 싱글턴: 소스(이미지/비디오)·클럭·오디오·트래커·쿼드트리를 묶어 requestAnimationFrame 루프로 돌린다.
 // React 는 이 루프에 관여하지 않는다. 엔진은 스토어의 Doc 을 getState() 로 읽고, 60Hz 값은 runtime 에만 쓴다.
+import { ProceduralSource } from './generators/source';
+import { outlineImage } from './generators/ascii3d';
+import type { SourceSettings } from '../state/media';
 import { emitFrame, runtime } from '../state/runtime';
 import { tr } from '../state/i18n';
 import { lookAt } from '../state/markers';
@@ -41,8 +44,18 @@ class Engine {
   private specLive = new Spectrum();
   private specSynth = new Spectrum();
 
-  image: ImageBitmap | null = null;
-  video: HTMLVideoElement | null = null;
+  private mediaImage: ImageBitmap | null = null;
+  private mediaVideo: HTMLVideoElement | null = null;
+  private mediaMeta: SourceMeta | null = null;
+  private mediaTime = 0;
+  private mediaFps = 0;
+  private generator?: ProceduralSource;
+  private generating = false;
+  private outlineKey = '';
+  get image() { return this.generating ? null : this.mediaImage; }
+  get video() { return this.generating ? null : this.mediaVideo; }
+  get procedural() { return this.generating ? this.generator : undefined; }
+  get sourceElement() { return this.procedural?.canvas ?? this.video ?? this.image; }
   // 느린 이전 fetch/디코딩이 나중에 선택한 소스를 덮어쓰지 않도록 한다.
   private sourceRequest = 0;
   private videoUrl: string | null = null;
@@ -207,10 +220,89 @@ class Engine {
     return this.loadImage(blob, name, request);
   }
 
+  // Keep the decoded media alive while the generator is active. Video is sampled
+  // at the selected frame so the source also loops deterministically offline.
+  async setSources(settings: SourceSettings): Promise<void> {
+    const st = useStore.getState();
+    const switching = settings.mode !== st.sources.mode;
+    if (settings.mode === 'media' && !switching) return;
+    const request = ++this.sourceRequest;
+    if (settings.mode === 'media') {
+      this.generating = false;
+      this.generator!.photo = null;
+      this.setSrcFps(this.mediaFps);
+      st.ui({ sources: settings, videoAudio: !!this.audio.videoBuffer });
+      if (!this.mediaMeta) return this.clearSource();
+      this.installSource(this.mediaMeta);
+      this.seek(this.mediaTime);
+      return;
+    }
+    const gen = this.generator ??= new ProceduralSource();
+    if (settings.mode === 'ascii3d' && settings.ascii3d.scene === 'SVG' && settings.ascii3d.svg !== this.outlineKey) {
+      const outline = await outlineImage(settings.ascii3d.svg);
+      if (request !== this.sourceRequest) return;
+      gen.outline = outline;
+      this.outlineKey = settings.ascii3d.svg;
+    }
+    const original = this.mediaMeta;
+    const aspect = original ? original.w / original.h : 16 / 9;
+    const side = Math.max(1440, Math.min(1920, Math.max(original?.w ?? 0, original?.h ?? 0)));
+    const w = Math.max(2, Math.round(side * Math.min(1, aspect)));
+    const h = Math.max(2, Math.round(side / Math.max(1, aspect)));
+    if (!this.generating) gen.photo = this.snapshot(1920);
+    const time = switching ? 0 : runtime.time % settings.duration;
+    gen.render(settings, time, w, h);
+    if (!this.generating) {
+      this.mediaTime = runtime.time;
+      this.mediaFps = this.srcFps;
+      this.setSrcFps(60);
+      this.video?.pause();
+      resetSubject();
+      this.generating = true;
+    }
+    const name = settings.mode === 'ascii3d' ? '3D ASCII · ' + settings.ascii3d.scene : 'Hypnotic · ' + settings.hypnotic.preset;
+    const meta: SourceMeta = {
+      id: switching ? ++sourceSeq : st.source!.id, kind: 'procedural', name, w, h,
+      duration: settings.duration, hasAlpha: false,
+    };
+    st.ui({ sources: settings, videoAudio: false });
+    if (switching) this.installSource(meta);
+    else {
+      runtime.duration = settings.duration;
+      runtime.time = time;
+      this.renderer?.updateFrame(gen.canvas);
+      this.lastHudRef = null;
+      if (st.source?.name !== name || st.source.duration !== settings.duration) st.ui({ source: meta });
+      if (st.source?.name !== name || st.sources.ascii3d.palette !== settings.ascii3d.palette ||
+          st.sources.hypnotic.palette !== settings.hypnotic.palette || st.sources.ascii3d.text !== settings.ascii3d.text) {
+        this.refreshAnalysis();
+        this.renderer?.setAnalysis(this.analysis ?? {});
+      }
+    }
+  }
+
+  private installSource(meta: SourceMeta): void {
+    this.srcW = meta.w;
+    this.srcH = meta.h;
+    this.refreshAnalysis();
+    if (meta.kind === 'image') meta = { ...meta, hasAlpha: this.analysis?.hasAlpha ?? false };
+    this.renderer?.setSource(this.sourceElement!, meta.w, meta.h, {
+      ...this.analysis, video: meta.kind !== 'image', hasAlpha: meta.hasAlpha,
+    });
+    this.afterSource(meta);
+  }
+
   private releaseSource(): void {
+    this.mediaMeta = null;
+    if (this.generating) {
+      this.generating = false;
+      this.generator!.photo = null;
+      const st = useStore.getState();
+      st.ui({ sources: { ...st.sources, mode: 'media' } });
+    }
     resetSubject();
     this.image?.close();
-    this.image = null;
+    this.mediaImage = null;
     this.setSrcFps(0);
     this.fpsDeltas = [];
     this.lastMediaTime = -1;
@@ -221,7 +313,7 @@ class Engine {
       this.video.pause();
       this.video.removeAttribute('src');
       this.video.load();
-      this.video = null;
+      this.mediaVideo = null;
     }
     if (this.videoUrl) URL.revokeObjectURL(this.videoUrl);
     this.videoUrl = null;
@@ -234,21 +326,8 @@ class Engine {
       return false;
     }
     this.releaseSource();
-    this.image = bmp;
-    this.srcW = bmp.width;
-    this.srcH = bmp.height;
-    this.refreshAnalysis();
-    const hasAlpha = this.analysis?.hasAlpha ?? false;
-    this.renderer?.setSource(bmp, bmp.width, bmp.height, {
-      video: false,
-      hasAlpha,
-      bgLuma: this.analysis?.bgLuma,
-      fgLuma: this.analysis?.fgLuma,
-      balance: this.analysis?.balance,
-      loLuma: this.analysis?.loLuma,
-      hiLuma: this.analysis?.hiLuma,
-    });
-    this.afterSource({ id: ++sourceSeq, kind: 'image', name, w: bmp.width, h: bmp.height, duration: 0, hasAlpha });
+    this.mediaImage = bmp;
+    this.installSource({ id: ++sourceSeq, kind: 'image', name, w: bmp.width, h: bmp.height, duration: 0, hasAlpha: false });
     return true;
   }
 
@@ -296,38 +375,26 @@ class Engine {
       return false;
     }
     this.releaseSource();
-    this.video = v;
+    this.mediaVideo = v;
     this.videoUrl = url;
-    this.srcW = v.videoWidth;
-    this.srcH = v.videoHeight;
     const hook = (_now: number, meta: VideoFrameCallbackMetadata) => {
-      if (this.video !== v) return;
+      if (this.mediaVideo !== v) return;
       this.newVideoFrame = true;
-      this.sampleFps(v, meta);
+      if (!this.generating) this.sampleFps(v, meta);
       v.requestVideoFrameCallback(hook);
     };
     v.requestVideoFrameCallback(hook);
     // 시크 직후의 프레임 간격은 FPS 와 무관하다 → 기준점을 버린다
     v.addEventListener('seeking', () => {
-      if (this.video !== v) return;
+      if (this.mediaVideo !== v) return;
       this.lastMediaTime = -1;
       this.lastPresented = -1;
-    });
-    this.refreshAnalysis();
-    this.renderer?.setSource(v, v.videoWidth, v.videoHeight, {
-      video: true,
-      hasAlpha: false,
-      bgLuma: this.analysis?.bgLuma,
-      fgLuma: this.analysis?.fgLuma,
-      balance: this.analysis?.balance,
-      loLuma: this.analysis?.loLuma,
-      hiLuma: this.analysis?.hiLuma,
     });
     this.audio.attachVideo(v);
     void this.audio.decodeVideoTrack(file, v).then(() => {
       if (this.video === v) useStore.getState().ui({ videoAudio: !!this.audio.videoBuffer });
     });
-    this.afterSource({
+    this.installSource({
       id: ++sourceSeq,
       kind: 'video',
       name: file.name,
@@ -340,6 +407,7 @@ class Engine {
   }
 
   private afterSource(meta: SourceMeta): void {
+    if (meta.kind !== 'procedural') this.mediaMeta = meta;
     this.resetSegment();
     this.gray = null;
     this.detectAcc = 1;
@@ -379,7 +447,7 @@ class Engine {
   // ── 분석 ────────────────────────────────────────────────────────────
   /** 현재 소스 프레임을 maxSide 로 축소한 ImageData */
   sample(maxSide: number): ImageData | null {
-    const src = this.video ?? this.image;
+    const src = this.sourceElement;
     if (!src || !this.srcW) return null;
     if (this.video && this.video.readyState < 2) return null;
     const k = maxSide / Math.max(this.srcW, this.srcH);
@@ -396,7 +464,7 @@ class Engine {
 
   /** 원본 프레임을 2D 캔버스로 (SVG 임베드·썸네일용) */
   snapshot(maxSide: number): HTMLCanvasElement | null {
-    const src = this.video ?? this.image;
+    const src = this.sourceElement;
     if (!src || !this.srcW) return null;
     const k = Math.min(1, maxSide / Math.max(this.srcW, this.srcH));
     const c = document.createElement('canvas');
@@ -487,7 +555,23 @@ class Engine {
       this.video.currentTime = time;
       this.newVideoFrame = true;
     }
+    this.updateGenerator();
     this.audio.seek(time);
+  }
+
+  private updateGenerator(): boolean {
+    const gen = this.procedural;
+    if (!gen) return false;
+    try {
+      if (!gen.render(useStore.getState().sources, runtime.time, this.srcW, this.srcH)) return false;
+      this.renderer?.updateFrame(gen.canvas);
+      return true;
+    } catch (err) {
+      const st = useStore.getState();
+      st.notify(String(err));
+      void this.setSources({ ...st.sources, mode: 'media' });
+      return false;
+    }
   }
 
   // ── 프레임 루프 ──────────────────────────────────────────────────────
@@ -527,7 +611,7 @@ class Engine {
       runtime.time = this.video.currentTime;
       runtime.duration = dur > 0 ? dur : 1;
     } else {
-      runtime.duration = st.source?.kind === 'image' ? st.stillSeconds : (this.audio.buffer?.duration ?? st.doc.reactive.loopSec);
+      runtime.duration = this.generating ? st.sources.duration : st.source?.kind === 'image' ? st.stillSeconds : (this.audio.buffer?.duration ?? st.doc.reactive.loopSec);
       if (st.playing) runtime.time += dt;
       if (runtime.time >= runtime.duration) {
         runtime.time %= runtime.duration;
@@ -553,7 +637,7 @@ class Engine {
 
     // 오디오 → 밴드
     let live = false;
-    if (this.audio.hasFile || this.audio.hasVideoAudio) {
+    if (this.audio.hasFile || (this.video && this.audio.hasVideoAudio)) {
       const td = st.playing ? this.audio.sample() : null;
       if (td) this.specLive.process(td, this.audio.sampleRate, r, dt);
       else this.specLive.process(SILENCE, 48000, r, dt);
@@ -573,6 +657,7 @@ class Engine {
     runtime.reactHud = rv.hud;
 
     // 비디오 프레임 업로드
+    const generatedFrame = this.updateGenerator();
     const videoFrame = this.newVideoFrame;
     if (this.video && videoFrame) {
       this.newVideoFrame = false;
@@ -600,7 +685,7 @@ class Engine {
     if (hudOn) {
       this.detectAcc += dt;
       const detectVideo = this.video && (this.video.paused ? videoFrame : this.detectAcc >= 1 / 30);
-      if (doc.hud !== this.lastHudRef || detectVideo) {
+      if (doc.hud !== this.lastHudRef || detectVideo || (generatedFrame && this.detectAcc >= 1 / 30)) {
         this.detectAcc = 0;
         this.lastHudRef = doc.hud;
         if (this.video || !this.gray || !this.grayStatic) {
@@ -609,12 +694,12 @@ class Engine {
             this.gray = toGray(img, this.gray ?? undefined);
             this.grayW = img.width;
             this.grayH = img.height;
-            this.grayStatic = !this.video;
+            this.grayStatic = !this.video && !this.generating;
           }
         }
         if (this.gray) {
           const blobs = this.tracker.detect(this.gray, this.grayW, this.grayH, doc.hud);
-          if (!this.video || this.video.paused) this.tracker.prime(blobs);
+          if (this.generating ? !st.playing : !this.video || this.video.paused) this.tracker.prime(blobs);
           else this.tracker.update(blobs);
         }
       }

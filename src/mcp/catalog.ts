@@ -1,4 +1,6 @@
-import { engines, type Args } from '../../packages/fract-mcp/src/schemas';
+import { z } from 'zod';
+import { initialSources } from '../state/media';
+import { inputs, engines, type Args } from '../../packages/fract-mcp/src/schemas';
 import { FX_CAT_LABEL, MASK, MASK_PARAMS, type PDef } from '../fx/params';
 import { tr } from '../state/i18n';
 import { defaultHud, defaultStretch, defaultTypo } from '../state/presets';
@@ -36,6 +38,12 @@ function coreLayer(kind: keyof typeof engines) {
   return { kind, label: labels[kind], params };
 }
 
+const proceduralSources = {
+  defaults: initialSources,
+  set_procedural_source: z.toJSONSchema(inputs.set_procedural_source),
+  randomize_source: z.toJSONSchema(inputs.randomize_source),
+};
+
 export function catalog({ kind }: Args<'shader.catalog'>) {
   const shaders = (kind ? [kind] : SHADER_ORDER).map((k) => {
     const def = SHADER_DEFS[k];
@@ -48,7 +56,7 @@ export function catalog({ kind }: Args<'shader.catalog'>) {
     };
   });
   return {
-    ok: true, total: shaders.length, shaders,
+    ok: true, total: shaders.length, shaders, proceduralSources,
     engines: [coreLayer('stretch'), coreLayer('hud'), coreLayer('typo')],
     mask: { modes: MASK, params: Object.values(MASK_PARAMS).map(slider) },
   };

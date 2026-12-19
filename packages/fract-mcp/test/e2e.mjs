@@ -65,9 +65,9 @@ test('사용 중인 포트는 임의 포트로 재시도하고 연결 대기는 
   }
 });
 
-test('tools/list — 45개 도구와 브리지 입력 스키마 일치', async () => {
+test('tools/list — 47개 도구와 브리지 입력 스키마 일치', async () => {
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 45);
+  assert.equal(tools.length, 47);
   assert.deepEqual(tools.map((t) => t.name).sort(), Object.keys(TOOL_METHODS).sort());
   assert.deepEqual(new Set(Object.values(TOOL_METHODS)), new Set(Object.keys(inputs)));
   for (const t of tools) {
@@ -146,6 +146,15 @@ test('도구 호출이 브릿지 메서드로 왕복한다', async () => {
 
   const looks = await client.callTool({ name: 'fract_list_looks', arguments: { cat: 'signature' } });
   assert.equal(JSON.parse(looks.content[0].text).total, 1);
+
+  for (const [name, args] of [
+    ['set_procedural_source', { mode: 'ascii3d', params: { scene: 'Text', text: 'FRACT' }, duration: 5 }],
+    ['randomize_source', { remix: true }],
+  ]) {
+    const result = await client.callTool({ name: 'fract_' + name, arguments: args });
+    assert.equal(result.isError, undefined);
+    assert.deepEqual(calls.at(-1), { method: name, params: args });
+  }
 
   const param = await client.callTool({
     name: 'fract_set_param',

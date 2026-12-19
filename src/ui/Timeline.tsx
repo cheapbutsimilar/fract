@@ -36,7 +36,7 @@ function Markers() {
   const enabled = useStore((s) => s.doc.markersEnabled);
   const source = useStore((s) => s.source);
   const seconds = useStore((s) => s.stillSeconds);
-  const duration = source?.kind === 'video' ? source.duration : seconds;
+  const duration = source && source.kind !== 'image' ? source.duration : seconds;
   const items = useLibrary((s) => s.items);
   const mine = items.filter((i) => i.kind === 'look');
   const [choice, setChoice] = useState('');
@@ -213,7 +213,7 @@ function MarkerTrack() {
   const enabled = useStore((s) => s.doc.markersEnabled);
   const source = useStore((s) => s.source);
   const seconds = useStore((s) => s.stillSeconds);
-  const duration = Math.max(0.001, source?.kind === 'video' ? source.duration : seconds);
+  const duration = Math.max(0.001, source && source.kind !== 'image' ? source.duration : seconds);
   const lane = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ from: number; at: number } | null>(null);
   const dragRef = useRef<{ from: number; at: number; moved: boolean } | null>(null);
@@ -331,7 +331,7 @@ function Track({ open }: { open: boolean }) {
   const audio = useStore((s) => s.audio);
   const steps = useStore((s) => s.doc.reactive.steps);
   const loopSec = useStore((s) => s.doc.reactive.loopSec);
-  const still = useStore((s) => (s.source?.kind === 'image' ? s.stillSeconds : null));
+  const still = useStore((s) => (s.source?.kind === 'image' ? s.stillSeconds : s.source?.kind === 'procedural' ? s.source.duration : null));
   const sourceId = useStore((s) => s.source?.id ?? 0);
 
   // 정적 배경(파형/그리드)은 입력이 바뀔 때만 다시 그린다

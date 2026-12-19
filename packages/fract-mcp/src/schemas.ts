@@ -1,4 +1,5 @@
 // The SDK and the browser use the same allowlist and validate independently.
+import { setSource } from './procedural.js';
 import { z } from 'zod';
 
 const id = z.string().regex(/^[\w:-]{1,120}$/).refine((s) => !Object.hasOwn(Object.prototype, s));
@@ -71,6 +72,8 @@ const still = z.strictObject({ scale: z.number().min(0.05).max(4).optional(), fo
 const seconds = z.number().min(0.5).max(180);
 
 export const inputs = {
+  set_procedural_source: setSource,
+  randomize_source: z.strictObject({ remix: flag.optional() }),
   'state.get': z.strictObject({ nodeId: id.optional(), verbose: flag.optional() }),
   'looks.list': z.strictObject({
     query: z.string().optional(), cat: z.enum(['signature', 'stretch', 'track', 'color', 'print', 'glitch', 'optic', 'combo']).optional(),
@@ -125,4 +128,4 @@ export const inputs = {
   'history.redo': empty,
 };
 export type Args<K extends keyof typeof inputs> = z.output<(typeof inputs)[K]>;
-export const capabilities = ['state', 'looks', 'flow', 'mask', 'signal', 'sample', 'catalog', 'timeline', 'pen', 'render', 'document', 'history'];
+export const capabilities = ['state', 'looks', 'flow', 'mask', 'signal', 'sample', 'procedural', 'catalog', 'timeline', 'pen', 'render', 'document', 'history'];

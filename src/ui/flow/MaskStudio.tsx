@@ -14,7 +14,7 @@ import { brushDiameter, currentBrush, dragBrush, stepBrush, setActiveBrushKind, 
 import * as G from '../../state/graph';
 import { SHADER_DEFS } from '../../state/shaderDefs';
 import { useStore, useT } from '../../state/store';
-import type { PipeNode } from '../../state/types';
+import type { PipeNode, SourceMeta } from '../../state/types';
 import { Btn, cx, IconBtn, Select, Slider, Toggle } from '../controls';
 
 /** 그리기 도구 — Shape(도형) / Brush(붓) / Pen(림라이트 패스) */
@@ -97,7 +97,7 @@ function Body({
   mode: number;
   shapeKind: number;
   isRim: boolean;
-  source: { w: number; h: number; kind: 'image' | 'video' } | null;
+  source: SourceMeta | null;
   onClose: () => void;
 }) {
   const t = useT();

@@ -41,3 +41,11 @@ export function insertSources(doc: Doc, ids: string[], placement: Placement) {
   }
   return doc;
 }
+
+// The primary source lives outside Doc so loading a look never replaces it.
+export * from './procedural';
+
+export function loopPhase(seconds: number, duration: number): number {
+  const turns = seconds / duration;
+  return turns - Math.floor(turns);
+}

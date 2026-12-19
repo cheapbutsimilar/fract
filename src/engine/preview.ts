@@ -170,7 +170,7 @@ class Hub implements PreviewHub {
     // 내보내기 중엔 GPU 를 양보한다
     if (engine.suspended) return;
     const meta = useStore.getState().source;
-    const media = engine.video ?? engine.image;
+    const media = engine.sourceElement;
     if (!meta || !media || !engine.srcW || !engine.srcH) {
       this.blankAll();
       if (this.r && this.srcId !== -1) {
@@ -199,7 +199,7 @@ class Hub implements PreviewHub {
       const t = this.opts.tileLong / Math.max(fw, fh);
       r.resize(fw * t, fh * t);
       r.setSource(this.feed, fw, fh, {
-        video: !!video,
+        video: meta.kind !== 'image',
         hasAlpha: meta.hasAlpha,
         bgLuma: engine.analysis?.bgLuma,
         fgLuma: engine.analysis?.fgLuma,
@@ -209,6 +209,9 @@ class Hub implements PreviewHub {
       });
       this.srcId = meta.id;
       this.lastVideoTime = video ? video.currentTime : -1;
+    } else if (engine.procedural) {
+      this.feedCtx.drawImage(media, 0, 0, this.feed.width, this.feed.height);
+      r.updateFrame(this.feed);
     } else if (video && video.readyState >= 2 && video.currentTime !== this.lastVideoTime) {
       this.lastVideoTime = video.currentTime;
       this.feedCtx.drawImage(video, 0, 0, this.feed.width, this.feed.height);

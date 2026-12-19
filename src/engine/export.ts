@@ -1,5 +1,6 @@
 // 내보내기: PNG/JPG(오프스크린 고해상도), 편집 가능한 SVG, 프레임 순차 렌더 + WebCodecs + mp4-muxer MP4.
 // 화면 녹화가 아니라 고정 시간 간격(1/60s)으로 한 프레임씩 그려 인코더에 넣으므로 프레임 드랍이 없다.
+import { createAscii } from './generators/ascii3d';
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
 import { outputNodes } from '../state/graph';
 import { runtime } from '../state/runtime';
@@ -39,8 +40,8 @@ function baseName(): string {
 
 const even = (v: number): number => Math.max(2, Math.round(v / 2) * 2);
 
-function sourceEl(): ImageBitmap | HTMLVideoElement {
-  const s = engine.video ?? engine.image;
+function sourceEl() {
+  const s = engine.sourceElement;
   if (!s) throw new Error(T('내보낼 소스가 없습니다'));
   return s;
 }
@@ -59,7 +60,7 @@ function makeRenderer(w: number, h: number): Renderer {
   }
   try {
     r.setSource(sourceEl(), engine.srcW, engine.srcH, {
-      video: !!engine.video,
+      video: !!engine.video || !!engine.procedural,
       hasAlpha: useStore.getState().source?.hasAlpha ?? false,
       bgLuma: engine.analysis?.bgLuma,
       fgLuma: engine.analysis?.fgLuma,
@@ -175,18 +176,30 @@ export async function renderFrames(docs: Doc[], scale: number, capture: (canvas:
   }
 }
 
-export async function exportImage(format: 'png' | 'jpg', scale: number): Promise<void> {
+export async function exportImage(format: 'png' | 'jpg', scale: number, transparent = false): Promise<void> {
   const st = useStore.getState();
   const { w, h } = imageSize(scale);
   const r = makeRenderer(w, h);
   try {
     const doc = lookAt(st.doc, runtime.time);
+    // Freeze the glyph matte alongside the source texture, before asynchronous layer loading.
+    const matte = transparent && format === 'png' && st.sources.mode === 'ascii3d' ? document.createElement('canvas') : null;
+    if (matte) {
+      matte.width = w;
+      matte.height = h;
+      matte.getContext('2d')!.drawImage(engine.procedural!.ascii.glyphs, 0, 0, w, h);
+    }
     await prepareEffects(doc);
     const hudOn = outputNodes(doc).some(needsTracking);
     r.render(stillFrame(doc, hudOn ? engine.tracker.visible(doc.hud.maxBlobs) : []));
     assertAlive(r);
+    if (matte) {
+      const ctx = matte.getContext('2d')!;
+      ctx.globalCompositeOperation = 'source-in';
+      ctx.drawImage(r.canvas, 0, 0);
+    }
     const blob = await new Promise<Blob | null>((res) =>
-      r.canvas.toBlob(res, format === 'png' ? 'image/png' : 'image/jpeg', 0.94),
+      (matte ?? r.canvas).toBlob(res, format === 'png' ? 'image/png' : 'image/jpeg', 0.94),
     );
     if (!blob) throw new Error(T('이미지 인코딩 실패'));
     download(blob, `${baseName()}_${w}x${h}.${format}`);
@@ -194,6 +207,47 @@ export async function exportImage(format: 'png' | 'jpg', scale: number): Promise
   } finally {
     r.dispose();
   }
+}
+
+// Plain text has no alpha channel. With transparency enabled omit right-side
+// paper padding, retaining leading spaces so the projected columns stay aligned.
+export async function exportAscii(kind: 'copy' | 'txt' | 'html', transparent = false) {
+  const { sources, notify } = useStore.getState();
+  const gen = engine.procedural;
+  if (sources.mode !== 'ascii3d' || !gen) throw new Error(T('Select 3D ASCII first'));
+  if (kind !== 'html') {
+    const text = gen.ascii.text(transparent);
+    if (kind === 'copy') {
+      await navigator.clipboard.writeText(text);
+      notify(T('Copied plain text'));
+    } else download(new Blob([text], { type: 'text/plain;charset=utf-8' }), baseName() + '.txt');
+    return;
+  }
+  const p = sources.ascii3d;
+  const image = p.scene === 'Image' || p.scene === 'SVG' ? gen.input?.toDataURL() : null;
+  // No external scripts or media URLs. Only include a raster for scenes that use it.
+  const options = JSON.stringify({ ...p, svg: '' }).replaceAll('<', '\\u003c');
+  const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>FRACT · 3D ASCII</title>
+<style>body{margin:0;background:${p.background};display:grid;place-items:center;height:100dvh}
+canvas{max-width:100%;max-height:100dvh}</style>
+<canvas width="${engine.srcW}" height="${engine.srcH}"></canvas>
+<script>
+const renderer = (${createAscii.toString()})(document.querySelector("canvas"));
+const options = ${options};
+const src = ${JSON.stringify(image)};
+const input = new Image();
+const duration = ${sources.duration * 1000};
+function frame(ms) {
+  renderer.draw(options, ms % duration / duration, src ? input : null);
+  requestAnimationFrame(frame);
+}
+if (src) {
+  input.onload = () => requestAnimationFrame(frame);
+  input.src = src;
+} else requestAnimationFrame(frame);
+</script>`;
+  download(new Blob([html], { type: 'text/html;charset=utf-8' }), baseName() + '.html');
 }
 
 // ── SVG ──────────────────────────────────────────────────────────────
@@ -264,7 +318,7 @@ export async function exportSvg(): Promise<void> {
   }
 
   // 셰이더는 벡터로 표현할 수 없으므로, 켜져 있으면 타이포/HUD 를 뺀 렌더 결과를 래스터 레이어로 얹는다.
-  if (on('shader')) {
+  if (on('shader') || doc.branches.some(branch => branch.blend?.opacity)) {
     const k = Math.min(1, 2048 / Math.max(W, H));
     const r = makeRenderer(Math.round(W * k), Math.round(H * k));
     try {
@@ -288,6 +342,7 @@ export async function exportSvg(): Promise<void> {
 
 // ── MP4 ──────────────────────────────────────────────────────────────
 export interface Mp4Options {
+  format?: 'mp4' | 'webm';
   seconds: number;
   /** 긴 변 최대 px */
   maxSide: number;
@@ -501,10 +556,10 @@ async function probeAudio(plan: AudioPlan): Promise<boolean> {
 }
 
 /** AAC(원본 레이트 → 48k → 44.1k) → Opus(48k) 순서로 실제 인코딩이 되는 조합을 고른다 */
-async function pickAudioCodec(buffer: AudioBuffer): Promise<AudioPlan | null> {
+async function pickAudioCodec(buffer: AudioBuffer, webm = false): Promise<AudioPlan | null> {
   const channels = Math.min(2, buffer.numberOfChannels);
   const rates = [...new Set([buffer.sampleRate, 48000, 44100])];
-  for (const sampleRate of rates) {
+  for (const sampleRate of webm ? [] : rates) {
     if (await probeAudio({ codec: 'aac', sampleRate, channels })) return { codec: 'aac', sampleRate, channels };
   }
   const opus: AudioPlan = { codec: 'opus', sampleRate: 48000, channels };
@@ -514,13 +569,13 @@ async function pickAudioCodec(buffer: AudioBuffer): Promise<AudioPlan | null> {
 
 /** 내보낼 오디오 코덱 미리보기(Export 패널 경고용) — 결과는 브라우저별로 고정이므로 캐시한다 */
 const codecGuess = new Map<string, Promise<AudioCodec | null>>();
-export function guessAudioCodec(sampleRate: number, channels: number): Promise<AudioCodec | null> {
-  const key = `${sampleRate}/${Math.min(2, channels)}`;
+export function guessAudioCodec(sampleRate: number, channels: number, webm = false): Promise<AudioCodec | null> {
+  const key = `${sampleRate}/${Math.min(2, channels)}/${webm}`;
   let p = codecGuess.get(key);
   if (!p) {
     const ch = Math.min(2, channels);
     p = (async () => {
-      for (const sr of [...new Set([sampleRate, 48000, 44100])]) if (await probeAudio({ codec: 'aac', sampleRate: sr, channels: ch })) return 'aac';
+      for (const sr of webm ? [] : [...new Set([sampleRate, 48000, 44100])]) if (await probeAudio({ codec: 'aac', sampleRate: sr, channels: ch })) return 'aac';
       return (await probeAudio({ codec: 'opus', sampleRate: 48000, channels: ch })) ? 'opus' : null;
     })();
     codecGuess.set(key, p);
@@ -608,8 +663,10 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
   if (!mp4Supported()) throw new Error(T('이 브라우저는 WebCodecs(VideoEncoder)를 지원하지 않습니다'));
   const { signal } = opts;
   const st = useStore.getState();
+  const webm = opts.format === 'webm';
+  const generator = engine.procedural;
   const timeline = st.doc;
-  const fps = Math.max(1, Math.round(opts.fps ?? 30));
+  const fps = Math.max(1, Math.round(opts.fps ?? (generator ? 60 : 30)));
   const total = Math.max(1, Math.round(opts.seconds * fps));
   const { w: W, h: H } = mp4Size(opts.maxSide);
   const bitrate = Math.round(Math.max(4e6, Math.min(45e6, W * H * fps * 0.11)));
@@ -617,6 +674,7 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
 
   let chosen: (typeof VIDEO_CODECS)[number] | null = null;
   for (const c of VIDEO_CODECS) {
+    if (webm && c.mux === 'avc') continue;
     const sup = await VideoEncoder.isConfigSupported({ codec: c.codec, width: W, height: H, bitrate, framerate: fps });
     if (sup.supported) {
       chosen = c;
@@ -627,8 +685,8 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
   const videoCodec = chosen;
 
   // 업로드한 오디오가 우선, 없으면 영상 자체의 오디오 트랙을 쓴다
-  const buffer = engine.audio.buffer ?? engine.audio.videoBuffer;
-  let audioPlan = buffer ? await pickAudioCodec(buffer) : null;
+  const buffer = engine.audio.buffer ?? (generator ? null : engine.audio.videoBuffer);
+  let audioPlan = buffer ? await pickAudioCodec(buffer, webm) : null;
   if (signal.aborted) throw abortError();
 
   const wasPlaying = st.playing;
@@ -641,6 +699,7 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
   // engine.suspended 이후의 모든 단계(오디오·렌더러·인코더 초기화 포함)는 finally 로 프리뷰를 반드시 복원한다
   let r: Renderer | null = null;
   let venc: VideoEncoder | null = null;
+  let webmMuxer: Awaited<ReturnType<typeof import('./webm').createWebm>> | undefined;
   try {
     syncLayerVideos(restoreTime, false);
     // 오디오는 영상 루프 전에 전부 인코딩해 둔다 — 실패하면 오디오 트랙만 조용히 빠진다.
@@ -654,7 +713,11 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
     }
 
     r = makeRenderer(W, H);
-    const muxer = new Muxer({
+    if (webm) {
+      const { createWebm } = await import('./webm');
+      webmMuxer = await createWebm(videoCodec.mux === 'vp9' ? 'vp9' : 'av1', fps, total / fps, !!audioPlan);
+    }
+    const muxer = webmMuxer ?? new Muxer({
       target: new ArrayBufferTarget(),
       video: { codec: videoCodec.mux, width: W, height: H, frameRate: fps },
       audio: audioPlan ? { codec: audioPlan.codec, sampleRate: audioPlan.sampleRate, numberOfChannels: audioPlan.channels } : undefined,
@@ -731,7 +794,10 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
       const rc = doc.reactive;
       const loop = (t % rc.loopSec) / rc.loopSec;
 
-      if (video) {
+      if (generator) {
+        generator.render(st.sources, t, engine.srcW, engine.srcH);
+        r.updateFrame(generator.canvas);
+      } else if (video) {
         await seekVideo(video, t % (video.duration || 1), signal);
         r.updateVideo(video);
       }
@@ -751,7 +817,7 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
             // 모션 모드는 첫 프레임에 이전 프레임이 없으므로 prime 대상이 없다 → 이후 프레임에서 정상 추적
             tracker.prime(first);
           }
-        } else if (video && i % Math.max(1, Math.round(fps / 30)) === 0) {
+        } else if ((generator || video) && i % Math.max(1, Math.round(fps / 30)) === 0) {
           sampleGray();
           if (gray) tracker.update(tracker.detect(gray, gw, gh, doc.hud));
         }
@@ -803,9 +869,9 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
     opts.onProgress(0.96, T('마무리'));
     pushAudioUntil(Number.POSITIVE_INFINITY);
 
-    muxer.finalize();
+    await muxer.finalize();
     opts.onProgress(1, T('완료'));
-    const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+    const blob = new Blob([muxer.target.buffer!], { type: webm ? 'video/webm' : 'video/mp4' });
     const hasAudio = !!audioPlan && audioChunks.length > 0;
     const audioCodec = hasAudio ? audioPlan!.codec : null;
     return {
@@ -817,16 +883,21 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
       codec: videoCodec.codec,
       hasAudio,
       audioCodec,
-      compatWarning: audioCodec === 'opus' ? opusCompatWarning() : null,
+      compatWarning: !webm && audioCodec === 'opus' ? opusCompatWarning() : null,
       encodeSeconds: (performance.now() - t0) / 1000,
     };
   } finally {
     if (venc && venc.state !== 'closed') venc.close();
+    await webmMuxer?.cancel()?.catch(() => undefined);
     r?.dispose();
     if (video) {
       video.currentTime = Math.min(restoreTime, (video.duration || 1) - 0.01);
     }
     engine.suspended = false;
+    if (generator && generator === engine.procedural) {
+      generator.render(st.sources, restoreTime, engine.srcW, engine.srcH);
+      engine.renderer?.updateFrame(generator.canvas);
+    }
     useStore.getState().ui({ playing: wasPlaying });
     syncLayerVideos(restoreTime, wasPlaying, lookAt(st.doc, restoreTime), engine.previewActive ? st.doc : undefined);
   }
@@ -834,6 +905,6 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
 
 export async function exportMp4(opts: Mp4Options): Promise<Mp4Result> {
   const res = await renderMp4(opts);
-  download(res.blob, `${baseName()}_${res.width}x${res.height}_${res.fps}fps.mp4`);
+  download(res.blob, `${baseName()}_${res.width}x${res.height}_${res.fps}fps.${opts.format ?? 'mp4'}`);
   return res;
 }

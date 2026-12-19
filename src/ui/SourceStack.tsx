@@ -4,14 +4,30 @@ import { engine } from '../engine/engine';
 import { onFrame, runtime } from '../state/runtime';
 import { allNodes, updateNode } from '../state/graph';
 import { BLEND_MODES } from '../state/types';
-import { frameCount } from '../state/media';
+import { frameCount, randomizeSource, type SourceSettings } from '../state/media';
 import { useStore, useT } from '../state/store';
 import type { ImageSequence, ShaderState } from '../state/types';
 import { SHADER_DEFS } from '../state/shaderDefs';
-import { Btn, IconBtn, Select, Slider, Toggle } from './controls';
+import { Btn, IconBtn, Select, Slider, Toggle, Segmented, cx } from './controls';
 import { CanvasHost } from './Stage';
+import { GeneratorControls, updateSources } from './GeneratorControls';
 
-export function OutputMonitor() {
+export function SourceControls({ label = true }: { label?: boolean }) {
+  const s = useStore(st => st.sources);
+  const t = useT();
+  return <div data-source-controls="" className="flex flex-col gap-3" onKeyDown={e => {
+    if (e.key !== ' ' || s.mode === 'media' || e.ctrlKey || e.metaKey || e.altKey || e.nativeEvent.isComposing ||
+      (e.target as HTMLElement).matches('input:not([type=range]),textarea,select,[contenteditable]')) return;
+    e.preventDefault();
+    if (!e.repeat) updateSources(randomizeSource(s));
+  }}>
+    <Segmented<SourceSettings['mode']> label={label ? t('Source') : undefined} value={s.mode} onChange={mode => updateSources({ ...s, mode })}
+      options={[{ value: 'media', label: t('미디어') }, { value: 'ascii3d', label: '3D ASCII' }, { value: 'hypnotic', label: t('Hypnotic') }]} />
+    {s.mode !== 'media' && <GeneratorControls s={s} />}
+  </div>;
+}
+
+export function OutputMonitor({ large = false }: { large?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current!;
@@ -36,7 +52,7 @@ export function OutputMonitor() {
   );
   return (
     <>
-      <div ref={ref} className="grid h-[25vh] min-h-32 shrink-0 place-items-center overflow-hidden bg-black">
+      <div ref={ref} className={cx('grid min-h-32 place-items-center overflow-hidden bg-black', large ? 'flex-1' : 'h-[25vh] shrink-0')}>
         <CanvasHost />
       </div>
       <div className="flex shrink-0 items-center gap-2 border-b border-line bg-s1 px-3 py-1">
@@ -208,7 +224,8 @@ export function SourceStack({ names, append }: { names: Map<string, string>; app
   const patch = (id: string, p: Partial<ShaderState>) =>
     store().mutate(d => updateNode(d, id, n => ({ ...n, shader: { ...n.shader!, ...p } })), { fresh: true });
   return (
-    <div className="flex flex-col gap-2 p-4 text-xs">
+    <div className="flex flex-col gap-3 p-4 text-xs">
+      <SourceControls />
       <div className="flex items-center justify-between">
         <h3 className="kx-label">
           {t('소스 노드')} · {nodes.length + Number(!!source)}

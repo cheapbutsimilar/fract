@@ -48,6 +48,8 @@ export const TOOL_METHODS = {
   fract_get_state: 'state.get',
   fract_list_looks: 'looks.list',
   fract_load_sample: 'source.loadSample',
+  fract_set_procedural_source: 'set_procedural_source',
+  fract_randomize_source: 'randomize_source',
   fract_apply_look: 'look.apply',
   fract_add_branch: 'flow.addBranch',
   fract_add_node: 'flow.addNode',

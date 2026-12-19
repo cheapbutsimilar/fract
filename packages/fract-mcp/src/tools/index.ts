@@ -9,6 +9,8 @@ import { inputs } from '../schemas.js';
 const descriptions: Record<keyof typeof TOOL_METHODS, string> = {
   fract_get_state: 'Read source, chains, playback and modulation. Use verbose for values and nodeId to inspect one node.',
   fract_list_looks: 'Find built-in looks by category or search text.',
+  fract_set_procedural_source: 'Select media, ascii3d or hypnotic as the base source. Set duration, locks and mode-specific params from fract://catalog. Preserves the effect stack.',
+  fract_randomize_source: 'Shuffle the active procedural source respecting locks. Use remix to vary only motion and shape.',
   fract_load_sample: 'Load a sample file or zero-based index, optionally applying a built-in look.',
   fract_apply_look: 'Replace the main chain with a built-in look by ID.',
   fract_add_branch: 'Create an empty parallel branch. Pass the returned branchId as chain to fract_add_node.',

@@ -21,6 +21,7 @@ import { DEFAULT_MIX } from '../fx/params';
 import { useStore, useT } from '../state/store';
 import type { HudLink, HudMode, HudShape, NodeType, ReactSource, ShaderKind } from '../state/types';
 import { Btn, ColorRow, cx, IconBtn, Section, Segmented, Select, Slider, Switch, Toggle } from './controls';
+import { SourceControls } from './SourceStack';
 import { EffectMask } from './EffectMask';
 
 export const NODE_LABEL: Record<NodeType, string> = {
@@ -635,7 +636,8 @@ export function OutputPanel() {
   const a = useStore.getState();
   return (
     <>
-      <Section title="Source">
+      <Section title={t('Source')}>
+        <SourceControls label={false} />
         {source ? (
           <>
             <div className="rounded-md bg-s2 px-2.5 py-2">

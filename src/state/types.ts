@@ -224,7 +224,7 @@ export interface Doc {
 
 export interface SourceMeta {
   id: number;
-  kind: 'image' | 'video';
+  kind: 'image' | 'video' | 'procedural';
   name: string;
   w: number;
   h: number;

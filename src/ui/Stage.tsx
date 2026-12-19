@@ -19,6 +19,53 @@ export function CanvasHost({ className }: { className?: string }) {
       if (engine.canvas.parentElement === el) el.removeChild(engine.canvas);
     };
   }, []);
+  const orbit = useStore(s => s.sources.mode === 'ascii3d' && (s.view === 'media' || s.view === 'studio' && s.tool === 'select'));
+  useEffect(() => {
+    if (!orbit) return;
+    const canvas = engine.canvas;
+    const pointers = new Map<number, PointerEvent>();
+    const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+    const adjust = (dx: number, dy: number, scale = 1) => {
+      const s = useStore.getState().sources;
+      const p = s.ascii3d;
+      const turn = ((p.turn + dx * 270 / canvas.clientWidth + 540) % 360) - 180;
+      void engine.setSources({ ...s, ascii3d: { ...p, turn, tilt: clamp(p.tilt - dy * 160 / canvas.clientHeight, -60, 60),
+        zoom: clamp(p.zoom * scale, 0.5, 1.8) } });
+    };
+    const down = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      canvas.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, e);
+    };
+    const move = (e: PointerEvent) => {
+      const prev = pointers.get(e.pointerId);
+      if (!prev) return;
+      pointers.set(e.pointerId, e);
+      const other = [...pointers.values()].find(v => v.pointerId !== e.pointerId);
+      if (other) {
+        const distance = (v: PointerEvent) => Math.hypot(other.clientX - v.clientX, other.clientY - v.clientY);
+        adjust(0, 0, distance(e) / Math.max(1, distance(prev)));
+      } else adjust(e.clientX - prev.clientX, e.clientY - prev.clientY);
+    };
+    const up = (e: PointerEvent) => pointers.delete(e.pointerId);
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      adjust(0, 0, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.001)));
+    };
+    const controller = new AbortController();
+    const opts = { signal: controller.signal };
+    canvas.style.touchAction = 'none';
+    canvas.style.cursor = 'grab';
+    canvas.addEventListener('pointerdown', down, opts);
+    canvas.addEventListener('pointermove', move, opts);
+    canvas.addEventListener('lostpointercapture', up, opts);
+    canvas.addEventListener('wheel', wheel, { ...opts, passive: false });
+    return () => {
+      controller.abort();
+      canvas.style.touchAction = canvas.style.cursor = '';
+    };
+  }, [orbit]);
   return <div ref={ref} className={className} />;
 }
 
