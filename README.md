@@ -1,8 +1,12 @@
 # FRACT
 
-브라우저에서 바로 도는 키네틱 비주얼 이펙트 스튜디오입니다. 이미지나 영상을 올리면 그리드 스트레치, 스위스 타이포, CV 트래킹 HUD, 시그니처 셰이더를 레이어로 쌓고, 오디오에 반응시키고, PNG / JPG / SVG / 60fps MP4로 내보낼 수 있습니다.
+브라우저에서 바로 도는 키네틱 비주얼 이펙트 스튜디오입니다. 이미지나 영상을 올리거나 3D ASCII·Hypnotic 소스로 시작하고, 그리드 스트레치, 스위스 타이포, CV 트래킹 HUD, 시그니처 셰이더를 레이어로 쌓고, 오디오에 반응시키고, PNG / JPG / SVG / 60fps MP4로 내보낼 수 있습니다.
 
 렌더링은 브라우저에서 WebGL2, Web Audio, WebCodecs로 처리됩니다. 로그인 없이 전체 편집기와 로컬 라이브러리를 사용할 수 있습니다. Supabase를 설정하고 로그인하면 새 룩과 업로드한 미디어가 계정에 동기화됩니다.
+
+**[▶ FRACT 웹 스튜디오 바로 열기](https://cheapbutsimilar.github.io/fract/)**
+
+<p align="center"><img src="docs/screenshots/studio.webp" width="860" alt="FRACT Studio 첫 화면 — 05-bokeh-bloom.jpg 위에 Tracking ASCII와 TrackingHUD가 적용되고, 왼쪽 탐색기에 룩 78종과 단일 효과 룩 카드가 4:3 카드로 보이는 화면"></p>
 
 ## 시작하기
 
@@ -24,11 +28,12 @@ npm run dev        # http://localhost:5183
 ## 기능
 
 - **Grid Stretch & Swiss Typo** — Sobel 엣지와 명암/알파 분산 기반 쿼드트리로 화면을 나누고 셀 단위로 픽셀을 늘립니다. 시드 잠금, 셀 클릭(원본 고정 / 방향 반전 / 추가 분할), 와이어프레임·인덱스·단어 자동 배치(한/영/일 커스텀 단어장), 하이라이트 바.
-- **Signature Looks** — 첫 화면은 `Tracking ASCII`(05-bokeh-bloom 위에 문자 매트릭스 + TrackingHUD)로 시작합니다. Inspire(I)는 38개 샘플 미디어(영상 4편 + 이미지 34장)에 그 색감·피사체에 맞춰 손으로 고른 룩을 1:1로 짝지어 함께 보여 줍니다(Luminous ASCII · LEGO Brick · Disco Sparkle · Pixel Mosaic · Crosshatch Print · Diagonal Print 등). 같은 순서로 돌면 같은 결과가 나오고, 매체마다 영상과 이미지가 번갈아 나옵니다.
+- **Signature Looks** — 첫 화면은 `Tracking ASCII`(05-bokeh-bloom 위에 문자 매트릭스 + TrackingHUD)로 시작합니다. Inspire(I)는 38개 샘플 미디어(영상 4편 + 이미지 34장)에 그 색감·피사체에 맞춰 손으로 고른 룩을 1:1로 짝지어 함께 보여 줍니다(Luminous ASCII · LEGO Brick · Disco Sparkle · Pixel Mosaic · Crosshatch Print · Diagonal Print 등). 같은 순서로 돌면 같은 결과가 나오고, 매체마다 영상과 이미지가 번갈아 나옵니다. 내장 룩은 단일 효과 룩 8종을 포함해 78종입니다.
+- **4:3 이펙트 카드** — 왼쪽 탐색기의 **Effects** 탭(Studio)은 셰이더 41종을, **Nodes** 탭(Flow)은 레이어 3종(Grid Stretch · Swiss Typo · TrackingHUD)을 더한 44장을 4:3 카드 그리드로 보여 줍니다. 카드를 누르면 현재 셰이더 레이어의 종류가 바로 바뀌고 Flow에서는 끌어다 놓아 새 카드로 추가합니다. 카테고리 칩·검색어는 탐색기를 접었다 펴도 유지되고, `\`를 누르면 탐색기가 292px ↔ 72px **콤팩트 레일**로 접혀 캔버스를 넓게 씁니다.
 - **Tracking HUD** — 배경과의 명암 차이로 피사체를 추정하고, 움직임 에너지와 Shi–Tomasi 코너를 추적합니다. 밝기와 엣지 모드도 사용할 수 있습니다. EMA와 히스테리시스로 위치와 ID를 안정화합니다. 사각·L-프레임·크로스헤어·타원·레티클 스타일, 직선·곡선·번개·직각·45° 모따기 연결선, 블룸.
-- **셰이더 41종** — 코어 8종(Rim Light, Shadow + Reflection, Color Threshold, Dual Bitmap, Liquid Chrome, Thermal Heat Trace, Acid Negative, Night Vision & CRT 98)에 더해 ASCII·하프톤·디더·픽셀소트·데이터모시·유리 굴절·색수차·블룸·블렌드·글리치·듀오톤·만화경·스케치, 그리고 **Pixel Art / Mosaic · LEGO · Disco** 머티리얼을 지원합니다. 노출·대비, 레벨·커브, 색상·채도, 컬러 그레이딩, 미디어 합성, 변형·타일, 블러·그레인, 피드백, 노이즈 변위도 추가할 수 있습니다.
-- **단일 효과 룩** — Looks에서 Magpie(장식용 확대 상자), Afterglow(림 라이트와 잔상), Slipstream(방사형 빛줄기), Codeveil(코드 글리치), Opaline(등고선), Tremor(파형 왜곡), Risograph(2·3도 망점 인쇄), Linocut(목판화)을 검색하세요. 현재 소스로 만든 4:3 카드를 누르면 해당 효과를 바로 편집할 수 있습니다.
-- **ASCII 문자 세트 6종** — 아스키 명암·블록·0/1·매트릭스·점자에 **Alphanum**(영숫자 + 기호, `c a b 7 + 2 4 0 …`)을 더했습니다. Alphanum은 `Cell Padding`으로 글리프 사이를 띄우고, `Noise Amount`·`Noise Speed`로 셀마다 글리프를 흩어 성기게 만들며, `Black Cutoff`로 어두운 셀을 아예 비웁니다. 컸오프는 **원본 휘도**로 판단해서 `Auto Levels`·대비가 켜져 있어도 검은 배경이 글리프로 메워지지 않고, 비운 셀은 검은 판 대신 원본을 그대로 남깁니다.
+- **셰이더 41종** — 코어 8종(Rim Light, Shadow + Reflection, Color Threshold, Dual Bitmap, Liquid Chrome, Thermal Heat Trace, Acid Negative, Night Vision & CRT 98)에 더해 ASCII / Glyph Matrix·하프톤·디더·픽셀소트·데이터모시·유리 굴절·색수차·블룸·블렌드·글리치·듀오톤·만화경·스케치·**Pixel Art / Mosaic · LEGO · Disco**, 그리고 **Magpie · Afterglow · Slipstream · Codeveil · Opaline · Tremor · Risograph · Linocut**을 지원합니다. 노출·대비, 레벨·커브, 색상·채도, 컬러 그레이딩, 미디어 합성, 변형·타일, 블러·그레인, 피드백, 노이즈 변위도 추가할 수 있습니다.
+- **단일 효과 룩** — Looks에서 Magpie(화면 일부를 확대해 연결선·숫자가 달린 추적 상자), Afterglow(밝은 윤곽에서 번지는 빛과 잔상), Slipstream(방사형 빛줄기), Codeveil(코드·블록 글리치), Opaline(등고선), Tremor(파형 왜곡과 색 채널 분리), Risograph(2·3도 별색 망점 인쇄), Linocut(목판화 해칭)을 검색하세요. 현재 소스로 만든 4:3 카드를 누르면 해당 효과를 바로 편집할 수 있습니다.
+- **ASCII 문자 세트 6종** — 아스키 명암·블록·0/1·매트릭스·점자에 **Alphanum**(영숫자 + 기호, `c a b 7 + 2 4 0 …`)을 더했습니다. Alphanum은 `Cell Padding`으로 글리프 사이를 띄우고, `Noise Amount`·`Noise Speed`로 셀마다 글리프를 흩어 성기게 만들며, `Black Cutoff`로 어두운 셀을 아예 비웁니다. 컷오프는 **원본 휘도**로 판단해서 `Auto Levels`·대비가 켜져 있어도 검은 배경이 글리프로 메워지지 않고, 비운 셀은 검은 판 대신 원본을 그대로 남깁니다.
 - **오디오 / 모션** — MP3·WAV 또는 영상 자체 오디오의 FFT(24밴드)를 글로우·스트레치·HUD 펄스에 매핑합니다. 오디오가 없으면 사인/스텝 LFO로 4~8초 루프를 만듭니다(기본값 Sine Wave · 8.0s · 4스텝, Shader Glow=Level 100% · Stretch Strength=Treble 73%). 드로어 상단 경계선을 끌면 높이가, 재생 열과 매핑 열의 경계선을 끌면 좌우 폭이 바뀌고(더블클릭 또는 Home으로 기본값, 마지막 크기는 기기에 저장), 상단 가운데에 현재/끝 프레임을 Export FPS 기준으로 표시합니다.
 - **Flow 뷰** — Nodes 팔레트에서 클릭하거나 빈 곳에 드롭하면 미연결 카드가 생깁니다. 선 위에 드롭하거나 선의 `+`를 누르면 해당 위치에 삽입됩니다. 하단 Insert on Main은 메인 체인 끝에 삽입합니다. 오른쪽 위 버튼으로 그래프, 좌우 분할, 배경 미리보기를 순환합니다. Split View에서는 경계선을 드래그해 프리뷰와 캔버스 비율을 20~75% 안에서 조절하고(더블클릭 또는 Home으로 50%), 마지막 비율은 기기에 저장됩니다.
 - **LFO / Signal** — Audio 아래 카드에서 파형, 속도(Hz), 위상을 고릅니다. 신호 포트를 효과 카드에 끌어다 놓고 파라미터를 선택합니다. Random과 Noise는 같은 타임라인 시각에 같은 값을 만듭니다.
@@ -40,8 +45,14 @@ npm run dev        # http://localhost:5183
 
 ### 룩과 타임라인
 
-- 왼쪽 **Looks**는 현재 소스에 적용한 프리셋, **Effects**는 기본 샘플로 렌더한 개별 효과를 보여 줍니다. Effects에서 카드를 선택하면 현재 셰이더 레이어의 종류가 바뀝니다. 카테고리와 검색어는 탐색기를 접었다 펴도 유지됩니다.
-- **Shuffle**은 켜진 효과의 수치만 바꾸고 **Remix**는 기존 룩에서 효과 1~3개가 조합된 구성을 골라 변주합니다. 각 작업은 한 번에 실행 취소할 수 있습니다. 분할 비교와 원본 미리보기는 내보내기에 반영되지 않습니다.
+- 왼쪽 **Looks**는 현재 소스로 만든 룩 카드 78종과 **My Looks**를, **Effects**는 기본 샘플로 렌더한 개별 효과 카드 41종을 4:3 그리드로 보여 줍니다. Effects에서 카드를 선택하면 현재 셰이더 레이어의 종류가 바뀌고, 카테고리와 검색어는 탐색기를 접었다 펴도 유지됩니다.
+- **Shuffle**(`Shift+S`)은 켜진 효과의 수치만 흔들고 **Remix**(`Shift+R`)는 기존 룩 중 효과 1~3개 조합을 골라 변주합니다. 두 작업 모두 한 번의 Undo로 되돌릴 수 있고, 분할 비교와 원본 미리보기는 내보내기에 반영되지 않습니다.
+- 상단 **분할 비교** 버튼을 켜면 세로 비교선 왼쪽에 원본(BEFORE), 오른쪽에 적용 결과(AFTER)가 나뉘어 보이고 경계를 드래그할 수 있습니다. `Space`를 누르는 동안에는 전체 원본이 보이고 손을 떼면 되돌아옵니다.
+
+<p align="center"><img src="docs/screenshots/effects-cards.webp" width="860" alt="Effects 탭 — 셰이더 41종이 4:3 카드 그리드로 보이고 카테고리 칩과 검색창이 있는 화면"></p>
+<p align="center"><img src="docs/screenshots/effect-magpie.webp" width="860" alt="Magpie 적용 화면 — 화면 일부를 확대한 추적 상자와 연결선·숫자가 표시됨"></p>
+<p align="center"><img src="docs/screenshots/effect-linocut.webp" width="860" alt="Linocut 적용 화면 — 판화 해칭으로 변환된 결과"></p>
+<p align="center"><img src="docs/screenshots/split-compare.webp" width="860" alt="분할 비교 — 원본 BEFORE와 Linocut이 적용된 AFTER를 비교선으로 나눠 보는 화면"></p>
 
 - Output → Canvas에서 Adaptive Auto-Balance를 전환합니다. 소스를 열 때 축소 프레임의 알파 가중 휘도 분포를 계산합니다. 영상은 프레임마다 밝기가 흔들리지 않도록 같은 프로필을 사용합니다.
 - Audio / Motion(`A`) → Look Markers에서 기본 그래프, 내장 룩 또는 My Looks를 선택합니다. 초 단위 시각을 입력하거나 비워 두고 현재 위치에서 `+ Marker`를 누릅니다. 예를 들어 0초에 Tracker Mono, 2초에 Duo Pop을 추가하면 2초부터 Duo Pop으로 즉시 전환됩니다. MP4도 같은 경계를 사용합니다.
@@ -60,7 +71,9 @@ npm run dev        # http://localhost:5183
 
 ### 회귀 검사
 
-루트에서 `npm ci --prefix packages/fract-mcp`와 `npm run build --prefix packages/fract-mcp`로 브리지를 준비하세요. `npm test`는 Studio, Flow, MCP, UI, 미디어, 셰이더 픽셀 검사를 차례로 실행합니다. 브리지 패키지 자체는 `npm test --prefix packages/fract-mcp`로 검사합니다.
+루트에서 `npm ci --prefix packages/fract-mcp`와 `npm run build --prefix packages/fract-mcp`로 브리지를 준비하세요. `npm test`는 Studio, Flow, MCP, UI, 미디어, 프로시저럴 소스, 단일 효과 룩 픽셀 검사를 차례로 실행합니다. 브리지 패키지 자체는 `npm test --prefix packages/fract-mcp`로 검사합니다.
+
+`npm run test:ui`는 4:3 이펙트 카드(41장), `\` 콤팩트 레일, `Space` 홀드·분할 비교, `K` 재생 / 정지, `Shift+S` Shuffle · `Shift+R` Remix와 Undo 기록을 검사합니다.
 
 `npm run test:effects`는 WebGL2에서 단일 효과 룩 8종의 Mix, 슬라이더 양 끝값, 선택 모드와 잉크·종이 색상을 검사합니다. `FRACT_CARDS=/tmp/fract-cards npm run test:effects`로 실행하면 샘플 05를 적용한 480×360 WebP 카드도 저장합니다.
 
@@ -69,6 +82,12 @@ npm run dev        # http://localhost:5183
 `npm run test:studio`는 헤드리스 Chromium에서 게스트 편집, 라이브러리, 그래프 복원, 추적과 MP4 전환 프레임을 확인합니다. Chromium 경로는 `CHROMIUM_PATH`로 지정할 수 있습니다. 시스템 Chromium이 없으면 `npx playwright install chromium`으로 준비하세요. 오디오 패널의 기본값(Sine Wave · 8.0s · 4스텝 · Level 100% / Treble 73%), 프레임 표시, 룩 드롭다운 휠 전환, 마커 트랙 드래그, 높이·좌우 폭 드래그와 저장·기본값 복귀, 방향키 1/5프레임 이동도 함께 검사합니다.
 
 `npm run test:flow`는 배치, 단축키, 드롭, Split View 경계선 드래그(비율·클램프·더블클릭 복귀·저장), LFO 연결, 추론 재사용, 모든 셰이더의 마스크 경로와 60fps MP4를 검사합니다. `FRACT_MOVIE`에 경로를 지정하면 검사용 영상을 남깁니다.
+
+### Flow 뷰와 노드 카드
+
+Nodes 팔레트도 Effects와 같은 4:3 카드 그리드를 쓰며, 카드를 클릭하거나 빈 캔버스에 끌어다 놓으면 노드가 생깁니다. 선 위에 드롭하거나 선의 `+`를 누르면 그 위치에 삽입되고, 노드 카드의 Options에서 Effect Mask와 LFO 연결을 편집합니다. 노드마다 적용 후·적용 전 미리보기를 번갈아 볼 수 있고, `\`로 콤팩트 레일(72px)로 접으면 캔버스를 더 넓게 씁니다.
+
+<p align="center"><img src="docs/screenshots/flow.webp" width="860" alt="Flow 뷰 — Hypnotic 소스 위에 Afterglow·Grid Stretch·Swiss Typo·TrackingHUD 노드가 이어지고 왼쪽 Nodes 팔레트에 4:3 카드가 보이는 화면"></p>
 
 ### 미디어 탭과 소스 노드
 
@@ -84,10 +103,14 @@ npm run dev        # http://localhost:5183
 
 **미디어(4) → 소스** 또는 **Studio → Output → Source**에서 3D ASCII나 최면 패턴(Hypnotic)을 선택하세요. 현재 효과와 Flow 연결을 유지한 채 주 소스만 전환합니다. `B`로 원본을 확인할 수 있습니다. **미디어**를 다시 선택하면 원본과 재생 위치가 복원됩니다. 생성기 설정은 탭을 연 동안 유지되며 룩에 저장되지 않습니다.
 
-- **3D ASCII**에서 캔버스를 드래그하면 시점이 바뀝니다. 휠이나 핀치로 확대하고 **시점 초기화**로 돌아오세요. 텍스트를 입력하거나 SVG 파일 또는 코드를 넣을 수 있습니다. 이미지 장면과 Hypnotic의 사진 표시는 현재 미디어를 사용합니다. 영상은 생성기로 전환한 시점의 프레임을 사용합니다.
+- **3D ASCII**는 장면 9종(Octopus · Planet · Tree · Donut · DNA · Black Hole · Crystal · Knot · Galaxy)과 입력 3종(Text · Image · SVG), 문자셋 14종, 애니메이션 12종을 제공합니다. 캔버스를 드래그하면 시점이 바뀌고 휠이나 핀치로 확대한 뒤 **시점 초기화**로 돌아옵니다. 텍스트를 입력하거나 SVG 파일 또는 코드를 넣을 수 있습니다. 이미지 장면과 Hypnotic의 사진 표시는 현재 미디어를 사용하며, 영상은 생성기로 전환한 시점의 프레임을 사용합니다.
+- **Hypnotic**은 9개 프리셋(Amethyst Facets · Honey Lattice · Toy Vortex · Petal Spiral · Rope Spiral · Op Art · Wavy Neon · Lotus Bloom · Crystal Shards)과 Custom, 10개 모티프와 10개 팔레트(Custom 포함), 사진 표시 모드 5종을 제공합니다.
 - **섞기**는 잠금이 풀린 그룹을 바꿉니다. 생성기 패널에서도 `Space`를 누르는 동안 원본을 비교합니다. **리믹스**는 장면, 스타일, 색상을 유지하고 움직임과 형태만 바꿉니다.
 - 반복 길이는 3·5·10·15·30초 중 선택합니다. 기본 길이는 5초입니다. MP4와 WebM은 선택한 길이만큼 한 프레임씩 렌더합니다. 시간에 따라 변하는 효과, 별도 영상, 오디오는 자체 재생 주기를 따릅니다.
 - **Export**의 3D ASCII 옵션에서 원본 문자를 복사하거나 TXT와 독립 실행형 HTML을 받을 수 있습니다. 투명 배경을 켜면 PNG에 문자 모양의 알파 마스크를 적용합니다. 일반 텍스트에는 투명도 정보가 없어 각 줄의 오른쪽 여백만 제거합니다.
+
+<p align="center"><img src="docs/screenshots/ascii3d.webp" width="860" alt="3D ASCII · Octopus 소스 — 72px 콤팩트 레일과 함께 문자로 빚은 문어 형상이 보이는 화면"></p>
+<p align="center"><img src="docs/screenshots/hypnotic.webp" width="860" alt="Hypnotic · Amethyst Facets 소스 — 보라색 보석 타일이 소용돌이를 이루는 화면"></p>
 
 `npm run test:procedural`로 생성기와 Flow를 검사합니다. `FRACT_SCREENSHOTS`에 폴더 경로를 지정하면 기본 Studio와 생성기별 원본, 효과 적용 화면을 저장합니다.
 
@@ -95,19 +118,25 @@ npm run dev        # http://localhost:5183
 
 | 키 | 동작 |
 | --- | --- |
-| `Space` | 누르는 동안 원본 보기 (상단 분할 비교 버튼으로 Before / After 조절) |
+| `Space` | 누르는 동안 원본 보기 (상단 분할 비교 버튼으로 Before / After 경계 조절, Flow에서는 누른 채 드래그 = 캔버스 팬) |
 | `K` | 재생 / 정지 |
-| `I` / `S` | Inspire / Shuffle |
-| `\` | 탐색기 너비 전환 (72px / 전체) |
-| `Shift+S` / `Shift+R` | Shuffle (현재 효과 설정 섞기) / Remix (효과 1~3개 조합) |
+| `I` | Inspire — 샘플 미디어와 룩 함께 바꾸기 |
+| `S` / `Shift+S` | Shuffle — 켜진 효과 설정 섞기 (한 번에 Undo) |
+| `Shift+R` | Remix — 효과 1~3개 조합 고르기 (한 번에 Undo) |
+| `\` | 탐색기 너비 전환 (292px ↔ 72px 콤팩트 레일) |
 | `A` | Audio / Motion 드로어 |
 | `B` | 전체 효과 ON / OFF (원본 보기) |
+| `?` | 단축키 안내 |
+| `[` / `]` | 브러시 크기 줄이기 / 키우기 (`Alt` + 우클릭 드래그로 실시간 조절) |
 | `1` / `2` / `3` / `4` | Studio / Flow / MCP / 미디어 |
 | `←` / `→` | 1프레임 뒤로 / 앞으로 (Export FPS 기준) |
 | `Shift + ←` / `Shift + →` | 5프레임 뒤로 / 앞으로 |
 | `Tab` | Flow에서 Graph Only → Split View → Backdrop |
-| `R` / `F` | Flow에서 Auto Arrange / 전체 그래프 맞춤 |
+| `R` / `F` / `0` | Flow에서 Auto Arrange / 전체 그래프 맞춤 / 100% 줌 리셋 |
+| `Ctrl/⌘+D` / `Delete` | Flow 노드 복제 / 선택한 노드·브랜치 삭제 |
 | `Ctrl/⌘+Z` / `Ctrl/⌘+Shift+Z` 또는 `Ctrl/⌘+Y` | Undo / Redo |
+
+<p align="center"><img src="docs/screenshots/shortcuts.webp" width="860" alt="? 단축키 안내 — Space·\·Shift+S·Shift+R·K와 Flow 단축키가 정리된 시트"></p>
 
 `npm run test:sync`는 두 브라우저 세션에서 Supabase SDK를 실행하고 Auth, Postgres REST, Storage 응답을 모의 처리합니다. 운영 프로젝트의 공급자 로그인과 RLS 정책은 별도로 확인해야 합니다.
 
@@ -143,6 +172,7 @@ src/
   state/    zustand 스토어(문서 + undo/redo), 프리셋, 60Hz 런타임 값
   ui/       상단 바, 룩 탐색기, 인스펙터, 스테이지, 타임라인, Flow 뷰
 public/samples/   기본 샘플 이미지 34장 + 샘플 영상 4편
+docs/screenshots/  README용 화면 캐처 (WebP, 1440×900)
 packages/fract-mcp/  로컬 MCP 서버(stdio) + 127.0.0.1 WebSocket 브릿지
 ```
 
