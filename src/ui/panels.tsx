@@ -16,20 +16,15 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 import { engine } from '../engine/engine';
 import { DEFAULT_WORDS } from '../state/presets';
 import { onFrame, runtime } from '../state/runtime';
-import { FX_CAT_LABEL, SHADER_DEFS, SHADER_ORDER, type FxCat } from '../state/shaderDefs';
+import { EffectBrowser, selectedShader } from './EffectCards';
+import { NODE_LABEL } from './flow/nodeCatalog';
+import { SHADER_DEFS } from '../state/shaderDefs';
 import { DEFAULT_MIX } from '../fx/params';
 import { useStore, useT } from '../state/store';
-import type { HudLink, HudMode, HudShape, NodeType, ReactSource, ShaderKind } from '../state/types';
+import type { HudLink, HudMode, HudShape, NodeType, ReactSource } from '../state/types';
 import { Btn, ColorRow, cx, IconBtn, Section, Segmented, Select, Slider, Switch, Toggle } from './controls';
 import { SourceControls } from './SourceStack';
 import { EffectMask } from './EffectMask';
-
-export const NODE_LABEL: Record<NodeType, string> = {
-  stretch: 'Grid Stretch',
-  typo: 'Swiss Typo',
-  hud: 'TrackingHUD',
-  shader: 'Signature Shader',
-};
 
 function LayerSwitch({ type }: { type: Exclude<NodeType, 'shader'> }) {
   // 원본 싱글턴(id === type)은 항상 메인 체인에 있다(graph.ensureSingletons) — 읽기·쓰기 모두 그 노드를 대상으로 한다
@@ -288,19 +283,15 @@ function TrackCount() {
 }
 
 // ── 4. Signature Shader ───────────────────────────────────────────────
-/** 이펙트 선택 그리드: SHADER_ORDER 를 카테고리(FX_CAT_LABEL 순서)별로 묶는다 */
-const EFFECT_GROUPS: { cat: FxCat; kinds: ShaderKind[] }[] = (Object.keys(FX_CAT_LABEL) as FxCat[])
-  .map((cat) => ({ cat, kinds: SHADER_ORDER.filter((k) => (SHADER_DEFS[k].cat ?? 'composite') === cat) }))
-  .filter((g) => g.kinds.length > 0);
-
 export function ShaderPanel({ nodeId }: { nodeId?: string }) {
   const nodes = useStore((s) => s.doc.pipeline).filter((n) => n.type === 'shader');
   const sel = useStore((s) => s.shaderSel);
+  const browsing = useStore(s => s.leftOpen && s.studioEffects && s.view === 'studio');
   const tool = useStore((s) => s.tool);
   const pen = useStore((s) => s.doc.pen);
   const t = useT();
   const a = useStore.getState();
-  const node = nodes.find((n) => n.id === (nodeId ?? sel)) ?? nodes.find((n) => n.enabled) ?? nodes[0];
+  const node = selectedShader(nodes, nodeId ?? sel);
   if (!node?.shader) return (
     <Section title="Shader Stack">
       <Btn onClick={() => a.addShader()}><Plus size={12} /> {t('레이어')}</Btn>
@@ -341,30 +332,7 @@ export function ShaderPanel({ nodeId }: { nodeId?: string }) {
         title="Effect"
         right={<Switch value={node.enabled} label={t('셰이더 켜기')} onChange={(v) => a.setNode(node.id, { enabled: v })} />}
       >
-        <div className="flex flex-col gap-2.5">
-          {EFFECT_GROUPS.map((g) => (
-            <div key={g.cat} role="group" aria-label={FX_CAT_LABEL[g.cat]}>
-              <div className="mb-1 text-[10px] uppercase tracking-[0.08em] text-fg3">{FX_CAT_LABEL[g.cat]}</div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {g.kinds.map((k) => (
-                  <button
-                    key={k}
-                    type="button"
-                    title={t(SHADER_DEFS[k].blurb)}
-                    aria-pressed={k === st.kind}
-                    onClick={() => a.setShaderKind(node.id, k)}
-                    className={cx(
-                      'min-h-8 rounded-md border px-2 py-1 text-left text-[11.5px] leading-tight transition-colors',
-                      k === st.kind ? 'border-accent/70 bg-accent/10 text-fg' : 'border-line text-fg2 hover:border-line2 hover:text-fg',
-                    )}
-                  >
-                    {SHADER_DEFS[k].label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
+        {!browsing && <EffectBrowser node={node} inspector />}
         <p className="text-[11.5px] text-fg3">{t(def.blurb)}</p>
         <Slider label="Mix" value={st.mix} min={0} max={1} def={DEFAULT_MIX[def.cat]} onChange={(v) => a.setShaderMix(node.id, v)} />
       </Section>
@@ -667,10 +635,11 @@ export function OutputPanel() {
       <Section title="Shortcuts">
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[11.5px] text-fg3">
           {[
-            ['Space', t('재생 / 일시정지')],
+            ['Space', t('누르는 동안 원본 보기')],
+            ['K', t('재생 / 일시정지')],
             ['Ctrl Z · Ctrl ⇧ Z', t('실행 취소 / 다시 실행')],
-            ['I · S', 'Inspire / Shuffle'],
-            ['\\', t('Before / After 비교')],
+            ['Shift S · Shift R', 'Shuffle / Remix'],
+            ['\\', t('탐색기 너비 전환')],
             ['A', t('Audio / Motion 패널')],
             ['B', t('전체 효과 켜기/끄기')],
             ['1 · 2', 'Studio / Flow'],

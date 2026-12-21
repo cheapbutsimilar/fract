@@ -177,7 +177,11 @@ try {
   await page.evaluate(() => window.__fract.store.getState().applyLook('luminous-ascii'));
   await checkLayout();
   await dirty();
+  const beforeShuffle = await doc();
   await btn('Shuffle').click();
+  assert.deepEqual((await doc()).layout, beforeShuffle.layout);
+  assert.deepEqual((await doc()).pipeline.map(n => n.id), beforeShuffle.pipeline.map(n => n.id));
+  await btn('Remix').click();
   await checkLayout();
   await dirty();
   await page.evaluate(async () => (await import('/src/ui/actions.ts')).inspire());
