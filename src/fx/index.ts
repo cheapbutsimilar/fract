@@ -19,6 +19,14 @@ import { sketch } from './sketch';
 import { mosaic } from './mosaic';
 import { lego } from './lego';
 import { disco } from './disco';
+import { magpie } from './magpie';
+import { afterglow } from './afterglow';
+import { slipstream } from './slipstream';
+import { codeveil } from './codeveil';
+import { opaline } from './opaline';
+import { tremor } from './tremor';
+import { risograph } from './risograph';
+import { linocut } from './linocut';
 
 export const EXT_FX: Record<ExtShaderKind, FxModule> = {
   ascii,
@@ -38,6 +46,7 @@ export const EXT_FX: Record<ExtShaderKind, FxModule> = {
   lego,
   disco,
   exposure, levels, hueSat, grade, overlay, transform, blurGrain, feedback, displace,
+  magpie, afterglow, slipstream, codeveil, opaline, tremor, risograph, linocut,
 };
 
 export const EXT_ORDER = Object.keys(EXT_FX) as ExtShaderKind[];
