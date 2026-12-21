@@ -44,6 +44,16 @@ try {
     await Promise.all(imgs.map(i => { i.loading = 'eager'; return i.decode(); }));
     return imgs.every(i => i.naturalWidth >= 232 && i.naturalWidth * 3 === i.naturalHeight * 4);
   }));
+  const beforeCards = await doc();
+  for (const kind of ['magpie', 'afterglow', 'slipstream', 'codeveil', 'opaline', 'tremor', 'risograph', 'linocut']) {
+    const card = cards.filter({ has: page.locator(`img[src$="/${kind}.webp"]`) });
+    await card.click();
+    await settle();
+    assert.equal(await card.getAttribute('aria-pressed'), 'true');
+    assert.equal((await doc()).pipeline[0].shader.kind, kind);
+    await page.keyboard.press('Control+z');
+    assert.deepEqual(await doc(), beforeCards);
+  }
   await rail.getByRole('tab', { name: 'Color' }).click();
   const search = rail.getByRole('textbox');
   await search.fill('duotone');

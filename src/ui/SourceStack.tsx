@@ -4,7 +4,7 @@ import { engine } from '../engine/engine';
 import { onFrame, runtime } from '../state/runtime';
 import { allNodes, updateNode } from '../state/graph';
 import { BLEND_MODES } from '../state/types';
-import { frameCount, randomizeSource, type SourceSettings } from '../state/media';
+import { frameCount, type SourceSettings } from '../state/media';
 import { useStore, useT } from '../state/store';
 import type { ImageSequence, ShaderState } from '../state/types';
 import { SHADER_DEFS } from '../state/shaderDefs';
@@ -15,12 +15,7 @@ import { GeneratorControls, updateSources } from './GeneratorControls';
 export function SourceControls({ label = true }: { label?: boolean }) {
   const s = useStore(st => st.sources);
   const t = useT();
-  return <div data-source-controls="" className="flex flex-col gap-3" onKeyDown={e => {
-    if (e.key !== ' ' || s.mode === 'media' || e.ctrlKey || e.metaKey || e.altKey || e.nativeEvent.isComposing ||
-      (e.target as HTMLElement).matches('input:not([type=range]),textarea,select,[contenteditable]')) return;
-    e.preventDefault();
-    if (!e.repeat) updateSources(randomizeSource(s));
-  }}>
+  return <div data-source-controls="" className="flex flex-col gap-3">
     <Segmented<SourceSettings['mode']> label={label ? t('Source') : undefined} value={s.mode} onChange={mode => updateSources({ ...s, mode })}
       options={[{ value: 'media', label: t('미디어') }, { value: 'ascii3d', label: '3D ASCII' }, { value: 'hypnotic', label: t('Hypnotic') }]} />
     {s.mode !== 'media' && <GeneratorControls s={s} />}

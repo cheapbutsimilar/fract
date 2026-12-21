@@ -204,18 +204,18 @@ export default function App() {
         return;
       }
       const workspace = st.view === 'studio' || st.view === 'flow';
-      if (workspace && !st.exportOpen && !t?.closest?.('[data-flow-menu]')) {
+      if ((workspace || st.view === 'media') && !st.exportOpen && !t?.closest?.('[data-flow-menu]')) {
         if (e.key === ' ') {
           e.preventDefault();
           if (!e.repeat) st.ui({ holdingOriginal: true });
           return;
         }
-        if (e.key === '\\') {
+        if (workspace && e.key === '\\') {
           e.preventDefault();
           if (!e.repeat) st.toggleRail();
           return;
         }
-        if (e.key.toLowerCase() === 's' || (e.shiftKey && e.key.toLowerCase() === 'r')) {
+        if (workspace && (e.key.toLowerCase() === 's' || (e.shiftKey && e.key.toLowerCase() === 'r'))) {
           e.preventDefault();
           if (!e.repeat && st.source) {
             if (e.key.toLowerCase() === 's') st.shuffle();
