@@ -203,8 +203,31 @@ export default function App() {
         stepBrush(e.key === ']' ? 1 : -1);
         return;
       }
+      const workspace = st.view === 'studio' || st.view === 'flow';
+      if ((workspace || st.view === 'media') && !st.exportOpen && !t?.closest?.('[data-flow-menu]')) {
+        if (e.key === ' ') {
+          e.preventDefault();
+          if (!e.repeat) st.ui({ holdingOriginal: true });
+          return;
+        }
+        if (workspace && e.key === '\\') {
+          e.preventDefault();
+          if (!e.repeat) st.toggleRail();
+          return;
+        }
+        if (workspace && (e.key.toLowerCase() === 's' || (e.shiftKey && e.key.toLowerCase() === 'r'))) {
+          e.preventDefault();
+          if (!e.repeat && st.source) {
+            if (e.key.toLowerCase() === 's') st.shuffle();
+            else st.remix();
+          }
+          return;
+        }
+      }
       switch (e.key) {
-        case ' ':
+        case 'k':
+        case 'K':
+          if (e.repeat) return;
           e.preventDefault();
           st.ui({ playing: !st.playing });
           break;
@@ -212,16 +235,9 @@ export default function App() {
         case 'I':
           void inspire();
           break;
-        case 's':
-        case 'S':
-          if (st.source) st.shuffle();
-          break;
         case 'b':
         case 'B':
           st.ui({ bypass: !st.bypass });
-          break;
-        case '\\':
-          st.ui({ compare: !st.compare });
           break;
         case 'a':
         case 'A':
@@ -262,8 +278,25 @@ export default function App() {
           break;
       }
     };
+    // Release even if focus moved into a text field or the tab lost focus.
+    const release = () => {
+      const st = useStore.getState();
+      if (st.holdingOriginal) st.ui({ holdingOriginal: false });
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.key === ' ' || e.code === 'Space') release();
+    };
     window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
+    window.addEventListener('keyup', up, true);
+    window.addEventListener('blur', release);
+    document.addEventListener('visibilitychange', release);
+    return () => {
+      window.removeEventListener('keydown', key);
+      window.removeEventListener('keyup', up, true);
+      window.removeEventListener('blur', release);
+      document.removeEventListener('visibilitychange', release);
+      release();
+    };
   }, []);
 
   // 인트로는 스튜디오 대신 전체 화면으로 렌더 (스튜디오 상태는 스토어에, 엔진은 계속 동작)

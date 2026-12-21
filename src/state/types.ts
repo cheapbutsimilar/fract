@@ -29,7 +29,15 @@ export type ExtShaderKind =
   | 'transform'
   | 'blurGrain'
   | 'feedback'
-  | 'displace';
+  | 'displace'
+  | 'magpie'
+  | 'afterglow'
+  | 'slipstream'
+  | 'codeveil'
+  | 'opaline'
+  | 'tremor'
+  | 'risograph'
+  | 'linocut';
 
 export type ShaderKind = CoreShaderKind | ExtShaderKind;
 

@@ -3,11 +3,12 @@ import { useCallback } from 'react';
 import { MASK_PARAMS } from '../fx/params';
 import { DEFAULT_STILL_SECONDS } from './runtime';
 import { create } from 'zustand';
+import { remixEffects, shuffleEffects } from './explore';
 import * as G from './graph';
 import { bindLang, readLang, tr, writeLang, type Lang } from './i18n';
 
 import { buildLook, LOOKS, uid } from './presets';
-import { defaultShader, SHADER_DEFS, SHADER_ORDER } from './shaderDefs';
+import { defaultShader, SHADER_ORDER } from './shaderDefs';
 import type {
   AudioMeta,
   Doc,
@@ -66,13 +67,18 @@ interface State {
   past: HistoryEntry[];
   future: HistoryEntry[];
   lastEdit: number;
+  // A discrete action gets its own undo step even if a slider moves immediately after it.
+  isolatedEdit: boolean;
 
   view: View;
   flowPreviewMode: 'graph' | 'split' | 'backdrop';
   tab: TabId | null;
   leftOpen: boolean;
+  railCompact: boolean;
+  studioEffects: boolean;
   timelineOpen: boolean;
   compare: boolean;
+  holdingOriginal: boolean;
   /** 전체 효과 바이패스 — 켜면 파이프라인을 건너뛰고 원본만 그린다(설정은 그대로 유지) */
   bypass: boolean;
   /** UI 언어 — 저장된 선택이 없으면 영어 */
@@ -108,7 +114,7 @@ interface State {
   enterStudio: () => void;
   showIntro: () => void;
 
-  mutate: (fn: (d: Doc) => Doc, opts?: { fresh?: boolean; stillSeconds?: number; resetLook?: boolean }) => void;
+  mutate: (fn: (d: Doc) => Doc, opts?: { fresh?: boolean; isolated?: boolean; stillSeconds?: number; resetLook?: boolean }) => void;
   undo: () => void;
   redo: () => void;
 
@@ -126,7 +132,9 @@ interface State {
   removeNode: (id: string) => void;
   moveNode: (id: string, toIndex: number) => void;
   applyLook: (id: string) => void;
+  toggleRail: () => void;
   shuffle: () => void;
+  remix: () => void;
   reseed: () => void;
   cellAction: (path: string, action: 'pin' | 'flip' | 'split' | 'reset') => void;
   addStroke: (pts: number[]) => void;
@@ -161,8 +169,11 @@ type UiPatch = Pick<
   | 'flowPreviewMode'
   | 'tab'
   | 'leftOpen'
+  | 'railCompact'
+  | 'studioEffects'
   | 'timelineOpen'
   | 'compare'
+  | 'holdingOriginal'
   | 'bypass'
   | 'zoom'
   | 'tool'
@@ -230,12 +241,16 @@ export const useStore = create<State>()((set, get) => ({
   past: [],
   future: [],
   lastEdit: 0,
+  isolatedEdit: false,
 
   view: 'studio',
   flowPreviewMode: 'backdrop',
   tab: bootTab(),
+  railCompact: false,
+  studioEffects: false,
   leftOpen: !compactWorkspace?.matches,
   timelineOpen: false,
+  holdingOriginal: false,
   compare: false,
   bypass: false,
   lang: readLang(),
@@ -270,7 +285,7 @@ export const useStore = create<State>()((set, get) => ({
     const next = fn(s.doc);
     if (next === s.doc && (opts?.stillSeconds ?? s.stillSeconds) === s.stillSeconds) return;
     const now = performance.now();
-    const fresh = opts?.fresh || !s.lastEdit || now - s.lastEdit > GESTURE_MS;
+    const fresh = opts?.isolated || s.isolatedEdit || opts?.fresh || !s.lastEdit || now - s.lastEdit > GESTURE_MS;
     set({
       doc: next,
       stillSeconds: opts?.stillSeconds ?? s.stillSeconds,
@@ -280,6 +295,7 @@ export const useStore = create<State>()((set, get) => ({
       past: fresh ? [...s.past.slice(-(HISTORY_MAX - 1)), historyEntry(s, opts?.stillSeconds !== undefined)] : s.past,
       future: [],
       lastEdit: now,
+      isolatedEdit: !!opts?.isolated,
     });
   },
   undo: () => {
@@ -377,36 +393,17 @@ export const useStore = create<State>()((set, get) => ({
       tab: s.tab === null ? null : first ? (first.type as TabId) : s.tab,
     });
   },
-  // 룩 + 시드 + 팔레트를 한 번에 섞는다.
-  shuffle: () => {
+  toggleRail: () => {
     const s = get();
-    const pool = LOOKS.filter((l) => l.id !== s.lookId);
-    const spec = pool[Math.floor(Math.random() * pool.length)];
-    const seed = Math.floor(Math.random() * 99999);
-    s.mutate(
-      (d) => {
-        const next = buildLook(spec, d, { seed });
-        // 일부 파라미터에 가벼운 변주를 준다(룩의 성격은 유지). 시그니처 룩은 그대로 보여 준다.
-        if (!spec.signature) {
-          const jitter = (v: number, amt: number, lo: number, hi: number) =>
-            Math.max(lo, Math.min(hi, v + (Math.random() - 0.5) * amt));
-          next.stretch.balance = Math.round(jitter(next.stretch.balance, 40, 0, 100));
-          next.stretch.complexity = jitter(next.stretch.complexity, 0.25, 0.2, 0.95);
-          for (const n of next.pipeline) {
-            if (!n.shader) continue;
-            const def = SHADER_DEFS[n.shader.kind];
-            const angle = def.params.find((p) => p.key === 'angle');
-            // 이펙트마다 angle 범위가 다르다(0..360 / 0..180) — 자기 범위 안에서만 섞는다
-            if (angle) n.shader.p.angle = Math.round(angle.min + Math.random() * (angle.max - angle.min));
-            if (n.shader.kind === 'acid') n.shader.p.hue = Math.random();
-          }
-        }
-        return next;
-      },
-      { fresh: true },
-    );
-    const first = get().doc.pipeline.find((n) => n.enabled);
-    set({ lookId: spec.id, shaderSel: null, cellMenu: null, tab: s.tab === null ? null : first ? (first.type as TabId) : s.tab });
+    s.ui({ leftOpen: true, railCompact: s.leftOpen && !s.railCompact });
+  },
+  shuffle: () => get().mutate(shuffleEffects, { isolated: true }),
+  remix: () => {
+    const s = get();
+    const { doc, lookId } = remixEffects(s.doc, s.lookId);
+    s.mutate(() => doc, { isolated: true });
+    const first = doc.pipeline.find(n => n.enabled && n.shader?.kind !== 'overlay');
+    set({ lookId, shaderSel: null, cellMenu: null, tab: s.tab && first ? first.type : s.tab });
   },
   reseed: () => {
     const s = get();

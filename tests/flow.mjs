@@ -177,7 +177,11 @@ try {
   await page.evaluate(() => window.__fract.store.getState().applyLook('luminous-ascii'));
   await checkLayout();
   await dirty();
+  const beforeShuffle = await doc();
   await btn('Shuffle').click();
+  assert.deepEqual((await doc()).layout, beforeShuffle.layout);
+  assert.deepEqual((await doc()).pipeline.map(n => n.id), beforeShuffle.pipeline.map(n => n.id));
+  await btn('Remix').click();
   await checkLayout();
   await dirty();
   await page.evaluate(async () => (await import('/src/ui/actions.ts')).inspire());
@@ -301,7 +305,7 @@ try {
     } finally { r.dispose(); }
   });
   console.log(render);
-  assert.equal(render.count, 33);
+  assert.equal(render.count, 41);
   assert.ok(render.lfo);
   assert.deepEqual(render.luma, [34,0]);
   assert.deepEqual(render.inverted, [221,0]);

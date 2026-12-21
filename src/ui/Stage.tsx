@@ -131,35 +131,35 @@ function DropZone() {
 }
 
 function CompareHandle() {
-  const ref = useRef<HTMLDivElement>(null);
   const t = useT();
-  useEffect(() => {
-    if (ref.current) ref.current.style.left = `${runtime.split * 100}%`;
-  }, []);
-  const drag = (e: React.PointerEvent<HTMLDivElement>) => {
-    const el = ref.current;
-    const host = el?.parentElement;
-    if (!el || !host) return;
-    e.stopPropagation();
-    e.preventDefault();
-    el.setPointerCapture(e.pointerId);
-    const move = (ev: PointerEvent) => {
-      const r = host.getBoundingClientRect();
-      // 60Hz 드래그: React 상태 없이 runtime + DOM 스타일만 갱신
-      runtime.split = Math.max(0.02, Math.min(0.98, (ev.clientX - r.left) / r.width));
-      el.style.left = `${runtime.split * 100}%`;
-    };
-    const up = () => {
-      el.removeEventListener('pointermove', move);
-      el.removeEventListener('pointerup', up);
-    };
-    el.addEventListener('pointermove', move);
-    el.addEventListener('pointerup', up);
+  const [split, setSplit] = useState(runtime.split);
+  const update = (value: number) => {
+    runtime.split = Math.max(0.02, Math.min(0.98, value));
+    setSplit(runtime.split);
   };
   return (
     <div
-      ref={ref}
-      onPointerDown={drag}
+      style={{ left: `${split * 100}%` }}
+      tabIndex={0}
+      aria-orientation="vertical"
+      aria-valuemin={2}
+      aria-valuemax={98}
+      aria-valuenow={Math.round(split * 100)}
+      onKeyDown={e => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        e.preventDefault();
+        update(split + (e.key === 'ArrowRight' ? 0.01 : -0.01));
+      }}
+      onPointerDown={e => {
+        e.stopPropagation();
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={e => {
+        if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+        const r = e.currentTarget.parentElement!.getBoundingClientRect();
+        update((e.clientX - r.left) / r.width);
+      }}
       onClick={(e) => e.stopPropagation()}
       className="absolute inset-y-0 z-10 -ml-3 w-6 cursor-ew-resize touch-none"
       role="separator"
@@ -281,6 +281,7 @@ function PenSizePill() {
 export function Stage() {
   const source = useStore((s) => s.source);
   const compare = useStore((s) => s.compare);
+  const holding = useStore((s) => s.holdingOriginal);
   const bypass = useStore((s) => s.bypass);
   const tool = useStore((s) => s.tool);
   const leftOpen = useStore((s) => s.leftOpen);
@@ -320,6 +321,7 @@ export function Stage() {
   };
 
   const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (holding) return;
     // Alt + 우클릭 드래그: 브러시 크기 실시간 조절
     if (e.button === 2 && e.altKey) {
       e.preventDefault();
@@ -365,7 +367,7 @@ export function Stage() {
   };
   const onClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (orbitDragged) { orbitDragged = false; return; }
-    if (tool !== 'select') return;
+    if (holding || tool !== 'select') return;
     const st = useStore.getState();
     if (!st.doc.pipeline.some((n) => n.type === 'stretch' && n.enabled)) return;
     const [x, y] = norm(e);
@@ -393,10 +395,13 @@ export function Stage() {
           }}
         >
           <CanvasHost />
-          {compare && !bypass && <CompareHandle />}
+          {compare && !bypass && !holding && <CompareHandle />}
         </div>
       </div>
       {!source && <DropZone />}
+      {holding && !bypass && source && (
+        <span className="kx-label pointer-events-none absolute top-3 left-1/2 z-20 -translate-x-1/2 rounded-md bg-black/75 px-2.5 py-1.5 !text-white">Before</span>
+      )}
       {bypass && source && (
         <div
           data-bypass-badge=""
@@ -413,7 +418,7 @@ export function Stage() {
       {tool === 'pen' && source && (
         <>
           <div
-            hidden={bypass}
+            hidden={bypass || holding}
             className="kx-glass pointer-events-none absolute left-1/2 top-4 z-10 -translate-x-1/2 rounded-full px-3.5 @max-[500px]:hidden py-1.5 text-[11.5px] text-fg2">
             {t('펜 모드 · 드래그해서 림라이트 패스를 그리세요')}
           </div>
@@ -432,7 +437,7 @@ export function Stage() {
           </span>
         </div>
       )}
-      {tool !== 'pen' && !bypass && !compare && <StageInfo />}
+      {tool !== 'pen' && !bypass && !holding && !compare && <StageInfo />}
     </div>
   );
 }

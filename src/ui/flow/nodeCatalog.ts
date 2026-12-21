@@ -2,7 +2,14 @@
 import type { NewNodeSpec } from '../../state/graph';
 import { T, getLang } from '../../state/i18n';
 import { FX_CAT_LABEL, SHADER_DEFS, SHADER_ORDER, type FxCat } from '../../state/shaderDefs';
-import { NODE_LABEL } from '../panels';
+import type { NodeType } from '../../state/types';
+
+export const NODE_LABEL: Record<NodeType, string> = {
+  stretch: 'Grid Stretch',
+  typo: 'Swiss Typo',
+  hud: 'TrackingHUD',
+  shader: 'Signature Shader',
+};
 
 export interface CatalogEntry {
   key: string;

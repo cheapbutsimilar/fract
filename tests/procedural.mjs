@@ -56,6 +56,35 @@ try {
   assert.equal((await settings()).mode, 'media');
   await settle();
   if (dir) await page.screenshot({ path: dir + '/studio.png' });
+  // Studio shortcuts must work with either media or a generated source.
+  const playing = () => page.evaluate(() => window.__fract.store.getState().playing);
+  const checkHold = async () => {
+    const before = await settings();
+    await page.keyboard.down('Space');
+    await settle();
+    assert.equal(await page.evaluate(() => window.__fract.engine.lastFrame.split), 1);
+    await page.keyboard.up('Space');
+    await settle();
+    assert.equal(await page.evaluate(() => window.__fract.engine.lastFrame.split), -1);
+    assert.deepEqual(await settings(), before);
+  };
+  for (const mode of ['media', 'hypnotic', 'ascii3d']) {
+    if (mode !== 'media') await rpc('set_procedural_source', { mode });
+    await checkHold();
+    await page.keyboard.press('k');
+    assert.equal(await playing(), true);
+    await page.keyboard.press('k');
+    assert.equal(await playing(), false);
+    for (const width of [72, 292]) {
+      await page.keyboard.press('Backslash');
+      await page.waitForFunction(w => document.querySelector('aside').offsetWidth === w, width);
+    }
+    await page.keyboard.press('?');
+    await page.locator('[data-shortcuts-dialog]').waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('[data-shortcuts-dialog]').waitFor({ state: 'detached' });
+  }
+  console.log('Media, Hypnotic and 3D ASCII comparison, playback, rail and shortcuts passed');
   // Studio's cell menu only activates with Stretch enabled.
   await rpc('set_procedural_source', { mode: 'ascii3d' });
   await rpc('flow.toggleNode', { nodeId: 'stretch', enabled: true });
@@ -145,7 +174,8 @@ try {
   await button('Scene / Style').click();
   await button('Palette / Color').click();
   const a = (await settings()).ascii3d;
-  await page.keyboard.press('Space');
+  await checkHold();
+  await controls.getByRole('button', { name: /^Shuffle/ }).click();
   const shuffled = (await settings()).ascii3d;
   for (const key of ['scene', 'charset', 'animation', 'palette', 'hue']) assert.equal(shuffled[key], a[key]);
   assert.notDeepEqual(shuffled, a);

@@ -286,7 +286,6 @@ export function GeneratorControls({ s }: { s: SourceSettings }) {
         <Btn variant="accent" onClick={() => updateSources(randomizeSource(s))}>
           <Shuffle size={13} />
           {t('Shuffle')}
-          <kbd className="text-[10px] opacity-70">Space</kbd>
         </Btn>
         <Btn variant="solid" disabled={s.locks.motion} onClick={() => updateSources(randomizeSource(s, true))}>
           <Dices size={14} />

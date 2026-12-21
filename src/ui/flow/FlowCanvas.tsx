@@ -76,7 +76,7 @@ export function FlowCanvas() {
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [quick, setQuick] = useState<QuickState | null>(null);
   const [panning, setPanning] = useState(false);
-  const space = useRef({ down: false, used: false });
+  const space = useStore(s => s.holdingOriginal);
   const selRef = useRef(selected);
   selRef.current = selected;
 
@@ -248,34 +248,10 @@ export function FlowCanvas() {
 
   // ── 키보드 ──
   useEffect(() => {
-    // Space: 누르고 있는 동안 팬 모드. 드래그 없이 떼면 재생/정지(App 단축키와 동일한 동작)
     const blocked = (e: KeyboardEvent) => {
       const s = useStore.getState();
       return e.isComposing || e.defaultPrevented || s.busy || s.exportOpen || isTyping(e.target) ||
         document.querySelector('dialog[open]') || (e.target as Element)?.closest?.('[data-flow-menu]');
-    };
-    const down = (e: KeyboardEvent) => {
-      if (e.key !== ' ' || blocked(e)) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      if (e.repeat || space.current.down) return;
-      space.current = { down: true, used: false };
-      if (root.current) root.current.style.cursor = 'grab';
-    };
-    const up = (e: KeyboardEvent) => {
-      if (e.key !== ' ' || !space.current.down) return;
-      const used = space.current.used || !!blocked(e);
-      e.preventDefault();
-      space.current = { down: false, used: false };
-      if (root.current) root.current.style.cursor = '';
-      if (!used) {
-        const s = useStore.getState();
-        s.ui({ playing: !s.playing });
-      }
-    };
-    const blur = () => {
-      space.current = { down: false, used: false };
-      if (root.current) root.current.style.cursor = '';
     };
     const keys = (e: KeyboardEvent) => {
       if (blocked(e)) return;
@@ -291,7 +267,7 @@ export function FlowCanvas() {
         return;
       }
       if (mod || e.altKey) return;
-      if (e.key.toLowerCase() === 'r' || (e.key === 'Tab' && !e.shiftKey)) {
+      if (!e.shiftKey && (e.key.toLowerCase() === 'r' || e.key === 'Tab')) {
         e.preventDefault();
         if (!e.repeat) {
           if (e.key === 'Tab') cycle();
@@ -316,16 +292,8 @@ export function FlowCanvas() {
         setSelected(null);
       }
     };
-    window.addEventListener('keydown', down, true);
-    window.addEventListener('keyup', up, true);
     window.addEventListener('keydown', keys);
-    window.addEventListener('blur', blur);
-    return () => {
-      window.removeEventListener('keydown', down, true);
-      window.removeEventListener('keyup', up, true);
-      window.removeEventListener('keydown', keys);
-      window.removeEventListener('blur', blur);
-    };
+    return () => window.removeEventListener('keydown', keys);
   }, [fit, reset, cycle, arrange]);
 
   // ── 포인터: 팬 · 노드 드래그 · 배선 ──
@@ -364,7 +332,6 @@ export function FlowCanvas() {
       e,
       (ev) => {
         if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) > SLOP) moved = true;
-        if (space.current.down) space.current.used = true;
         ctl.vp.pan(ev.clientX - lx, ev.clientY - ly);
         lx = ev.clientX;
         ly = ev.clientY;
@@ -525,7 +492,7 @@ export function FlowCanvas() {
       return;
     }
     if (e.button !== 0) return;
-    if (space.current.down) {
+    if (space) {
       e.preventDefault();
       startPan(e);
       return;
@@ -710,7 +677,7 @@ export function FlowCanvas() {
           });
         }}
         className={cx('kx-dots absolute inset-y-0 right-0 touch-none select-none overflow-hidden',
-          mode !== 'Split View' && 'left-0', mode !== 'Backdrop' && 'bg-app', panning && '!cursor-grabbing')}
+          mode !== 'Split View' && 'left-0', mode !== 'Backdrop' && 'bg-app', space && 'cursor-grab', panning && '!cursor-grabbing')}
         style={mode === 'Split View' ? { left: `${split * 100}%` } : undefined}
         onPointerDown={onPointerDown}
         onDoubleClick={onDoubleClick}

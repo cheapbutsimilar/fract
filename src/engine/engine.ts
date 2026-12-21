@@ -744,7 +744,8 @@ class Engine {
       cells: this.cells,
       cellsVersion: this.cellsVersion,
       tracks,
-      split: st.compare ? runtime.split : -1,
+      // Wipe to 100% so feedback, tracking and audio continue behind the original.
+      split: st.holdingOriginal ? 1 : st.compare ? runtime.split : -1,
       bypass: st.bypass,
       liveStroke: runtime.liveStroke,
       signals: this.signals,

@@ -175,7 +175,7 @@ export function TopBar() {
           <ZoomIn size={15} strokeWidth={1.7} />
         </IconBtn>
         <i className="mx-2 block h-4 w-px bg-line2" />
-        <IconBtn title={t('Before / After 비교 ( \\ )')} active={compare} onClick={() => ui({ compare: !compare })}>
+        <IconBtn title={t('분할 비교 · Space를 누르면 원본 보기')} active={compare} disabled={!sourceId || view === 'media' || view === 'console'} onClick={() => ui({ compare: !compare, bypass: false })}>
           <SquareSplitHorizontal size={15} strokeWidth={1.7} className={compare ? 'text-accent' : undefined} />
         </IconBtn>
         <button

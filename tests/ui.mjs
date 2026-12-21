@@ -31,6 +31,117 @@ try {
   const shapeOf = (d) => d.pipeline.map((n) => (n.shader ? `shader:${n.shader.kind}` : n.type));
   const bootShape = shapeOf(await doc());
 
+  // Card grid, filtering, compact rail and focus-safe shortcuts.
+  await page.evaluate(() => window.__fract.store.getState().ui({ playing: false, zoom: 0.25 }));
+  const rail = page.locator('aside').first();
+  await rail.getByRole('button', { name: 'Effects' }).click();
+  const cards = rail.locator('.effect-card');
+  const count = await page.evaluate(async () => (await import('/src/state/shaderDefs.ts')).SHADER_ORDER.length);
+  assert.equal(await cards.count(), count);
+  const first = await cards.first().boundingBox();
+  assert.ok(Math.abs(first.width / first.height - 4 / 3) < 0.01);
+  assert.ok(await cards.locator('img').evaluateAll(async imgs => {
+    await Promise.all(imgs.map(i => { i.loading = 'eager'; return i.decode(); }));
+    return imgs.every(i => i.naturalWidth >= 232 && i.naturalWidth * 3 === i.naturalHeight * 4);
+  }));
+  const beforeCards = await doc();
+  for (const kind of ['magpie', 'afterglow', 'slipstream', 'codeveil', 'opaline', 'tremor', 'risograph', 'linocut']) {
+    const card = cards.filter({ has: page.locator(`img[src$="/${kind}.webp"]`) });
+    await card.click();
+    await settle();
+    assert.equal(await card.getAttribute('aria-pressed'), 'true');
+    assert.equal((await doc()).pipeline[0].shader.kind, kind);
+    await page.keyboard.press('Control+z');
+    assert.deepEqual(await doc(), beforeCards);
+  }
+  await rail.getByRole('tab', { name: 'Color' }).click();
+  const search = rail.getByRole('textbox');
+  await search.fill('duotone');
+  assert.equal(await cards.count(), 1);
+  const initialDoc = await doc();
+  await search.press('Space');
+  await search.press('Shift+s');
+  await search.press('Shift+r');
+  await search.press('Backslash');
+  assert.deepEqual(await doc(), initialDoc);
+  assert.ok((await search.inputValue()).toUpperCase().endsWith(' SR\\'));
+  await search.fill('duotone');
+  await cards.first().click();
+  assert.equal((await doc()).pipeline[0].shader.kind, 'duotone');
+  assert.equal(await cards.first().getAttribute('aria-pressed'), 'true');
+  await page.keyboard.press('Backslash');
+  await page.waitForFunction(() => document.querySelector('aside').offsetWidth === 72);
+  assert.equal(await cards.first().innerText(), '');
+  assert.ok(await cards.first().getAttribute('title'));
+  const square = await cards.first().boundingBox();
+  assert.deepEqual([square.width, square.height], [52, 52]);
+  await rail.getByRole('button', { name: /Show the look browser/ }).click();
+  await page.waitForFunction(() => document.querySelector('aside').offsetWidth === 292);
+  assert.equal(await search.inputValue(), 'duotone');
+
+  // The wipe and a held preview affect only the live presentation, even across focus changes.
+  const compare = page.getByRole('button', { name: /Compare split/ });
+  await compare.click();
+  const handle = page.getByRole('separator', { name: /Before/ });
+  await handle.waitFor();
+  await handle.press('ArrowRight');
+  await settle();
+  const split = () => page.evaluate(() => window.__fract.engine.lastFrame.split);
+  const position = await split();
+  assert.ok(position > 0.5 && position < 1);
+  await page.keyboard.down('Space');
+  await settle();
+  assert.equal(await split(), 1);
+  assert.ok(!await handle.count());
+  await search.focus();
+  await page.keyboard.up('Space');
+  await settle();
+  assert.equal(await split(), position);
+  assert.equal(await page.evaluate(() => window.__fract.store.getState().playing), false);
+  await compare.click();
+  await page.keyboard.down('Space');
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await settle();
+  assert.equal(await split(), -1);
+  await page.keyboard.up('Space');
+
+  // Each creative action is one undo step, including two actions inside the drag merge window.
+  const snapshot = () => page.evaluate(() => {
+    const { doc, lookId, shaderSel, past } = window.__fract.store.getState();
+    return { doc, lookId, shaderSel, edits: past.length };
+  });
+  const original = await snapshot();
+  await page.keyboard.press('Shift+s');
+  const shuffled = await snapshot();
+  assert.equal(shuffled.edits, original.edits + 1);
+  assert.deepEqual(shapeOf(shuffled.doc), shapeOf(original.doc));
+  assert.notDeepEqual(shuffled.doc.pipeline[0].shader, original.doc.pipeline[0].shader);
+  assert.deepEqual(shuffled.doc.stretch, original.doc.stretch);
+  assert.deepEqual(shuffled.doc.mods, original.doc.mods);
+  await page.keyboard.press('Shift+r');
+  const remixed = await snapshot();
+  assert.equal(remixed.edits, shuffled.edits + 1);
+  assert.notEqual(remixed.lookId, shuffled.lookId);
+  const enabled = remixed.doc.pipeline.filter(n => n.enabled).length;
+  assert.ok(enabled >= 1 && enabled <= 3);
+  await page.evaluate(() => window.__fract.store.getState().setStretch({ strength: 37 }));
+  await page.keyboard.press('Control+z');
+  assert.deepEqual(await snapshot(), remixed);
+  await page.keyboard.press('Control+z');
+  assert.deepEqual(await snapshot(), shuffled);
+  await page.keyboard.press('Meta+z');
+  assert.deepEqual(await snapshot(), original);
+  await page.keyboard.press('Control+Shift+z');
+  assert.deepEqual(await snapshot(), shuffled);
+  await page.keyboard.press('Control+y');
+  assert.deepEqual(await snapshot(), remixed);
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  assert.deepEqual(await doc(), initialDoc);
+  await page.evaluate(() => window.__fract.store.getState().ui({ zoom: 1, playing: true }));
+  console.log('Effect cards, rail, hold/split comparison, shuffle and remix history passed');
+
   // ① 모드 탭 3개 + 툴팁에 단축키
   for (const [name, key] of [
     ['Studio', '1'],

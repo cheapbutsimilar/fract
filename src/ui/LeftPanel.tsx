@@ -2,13 +2,14 @@ import { MyLooks } from './MyLooks';
 import { useLibrary } from '../state/library';
 import { nextLookName, saveCurrentLook } from './lookSave';
 import { NodePalette } from './flow/NodePalette';
-import { PanelLeftClose, Search, X } from 'lucide-react';
-import { memo, useMemo, useState } from 'react';
+import { PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { LOOK_CATS, LOOKS, type LookCat, type LookSpec } from '../state/presets';
 import { SHADER_DEFS } from '../state/shaderDefs';
 import { useStore, useT } from '../state/store';
 import { cx, IconBtn } from './controls';
-import { NODE_LABEL } from './panels';
+import { NODE_LABEL } from './flow/nodeCatalog';
+import { CardSearch, EffectBrowser, EffectCard, selectedShader } from './EffectCards';
 
 type CatFilter = LookCat | 'all' | 'mine';
 
@@ -31,38 +32,16 @@ const HAYSTACK: Record<string, string> = Object.fromEntries(
 /** 공백으로 나눈 모든 단어가 들어 있어야 일치(AND) */
 const matches = (l: LookSpec, terms: string[]) => terms.every((t) => HAYSTACK[l.id].includes(t));
 
-// 썸네일은 엔진이 소스당 한 번만 만든 정적 dataURL 이다. 여기서는 <img> 만 그린다(라이브 렌더·스피너 없음).
-const LookCard = memo(function LookCard({ look, thumb, active }: { look: LookSpec; thumb?: string; active: boolean }) {
-  const applyLook = useStore((s) => s.applyLook);
-  return (
-    <button
-      type="button"
-      onClick={() => applyLook(look.id)}
-      aria-pressed={active}
-      className="group block text-left"
-      title={look.tags.join(' · ')}
-    >
-      <div
-        className={cx(
-          'relative aspect-[4/3] overflow-hidden rounded-lg border bg-s2 transition-colors',
-          active ? 'border-accent' : 'border-line group-hover:border-line2',
-        )}
-      >
-        {thumb ? (
-          <img src={thumb} alt="" draggable={false} loading="lazy" className="h-full w-full object-cover" />
-        ) : (
-          <div className="h-full w-full bg-[linear-gradient(135deg,#17171b,#0e0e11)]" />
-        )}
-        {active && <i className="absolute left-1.5 top-1.5 block h-1.5 w-1.5 rounded-full bg-accent" />}
-      </div>
-      <div className={cx('mt-1.5 truncate text-[11.5px]', active ? 'text-fg' : 'text-fg2 group-hover:text-fg')}>{look.name}</div>
-    </button>
-  );
-});
-
 export function LeftPanel() {
   const flow = useStore((s) => s.view === 'flow');
-  const [nodes, setNodes] = useState(flow);
+  const [nodes, setNodes] = useState(true);
+  const studioEffects = useStore(s => s.studioEffects);
+  const effects = flow ? nodes : studioEffects;
+  const compact = useStore(s => s.railCompact);
+  const toggle = useStore(s => s.toggleRail);
+  const node = useStore(s => selectedShader(s.doc.pipeline, s.shaderSel));
+  const applyLook = useStore(s => s.applyLook);
+  const panel = flow ? 'Nodes' : 'Effects';
   const open = useStore((s) => s.leftOpen);
   const lookId = useStore((s) => s.lookId);
   const thumbs = useStore((s) => s.thumbs);
@@ -102,69 +81,46 @@ export function LeftPanel() {
 
   return (
     <aside
-      aria-label={nodes ? 'Nodes' : 'Looks'}
+      aria-label={effects ? panel : 'Looks'}
       aria-hidden={!open}
       inert={!open}
       className={cx(
-        'shrink-0 overflow-hidden border-line bg-s1 max-lg:absolute max-lg:inset-y-0 max-lg:left-0 max-lg:z-35 max-lg:shadow-2xl transition-[width] duration-200 ease-[var(--ease-out-expo)]',
-        open ? 'w-[292px] border-r' : 'w-0',
+        'shrink-0 overflow-hidden border-line bg-s1 max-lg:absolute max-lg:inset-y-0 max-lg:left-0 max-lg:z-35 max-lg:shadow-2xl motion-safe:transition-[width] duration-200 ease-[var(--ease-out-expo)]',
+        !open ? 'w-0' : compact ? 'w-[72px] border-r' : 'w-[292px] border-r',
       )}
     >
-      <div className="flex h-full w-[292px] flex-col overflow-y-auto">
-        {flow && (
-          <div className="flex shrink-0 items-center gap-1 border-b border-line px-3 py-2">
-            {['Nodes', 'Looks'].map((label) => (
-              <button key={label} type="button" aria-pressed={nodes === (label === 'Nodes')}
-                className="flex-1 rounded-md py-1.5 text-xs text-fg3 aria-pressed:bg-s3 aria-pressed:text-fg"
-                onClick={() => setNodes(label === 'Nodes')}>{label}</button>
-            ))}
-            <IconBtn title={t('탐색기 접기')} onClick={() => ui({ leftOpen: false })}>
-              <PanelLeftClose size={15} />
-            </IconBtn>
-          </div>
-        )}
-        {nodes ? <NodePalette /> : (
-          <>
-            <header className="flex h-11 shrink-0 items-center justify-between gap-2 px-4">
-              <h2 className="flex items-baseline gap-2 truncate text-[13px] font-medium tracking-tight">
-                Looks
-                <span className="font-mono text-[10.5px] font-normal text-fg3" aria-live="polite" data-testid="look-count">
-                  {cat === 'mine' ? saved.length : filtered ? `${list.length} / ${LOOKS.length}` : LOOKS.length}
-                </span>
-              </h2>
-              <div className="flex shrink-0 items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => void quickSave()}
-                  disabled={saving}
-                  title={t('지금 화면을 My Looks에 저장')}
-                  className="flex h-6 items-center rounded-md border border-line px-1.5 text-[10.5px] font-medium text-fg2 transition-colors hover:border-accent hover:text-accent disabled:opacity-50"
-                >
-                  {'+ '}
-                  {t('룩 저장')}
-                </button>
-                {!flow && <IconBtn title={t('탐색기 접기')} onClick={() => ui({ leftOpen: false })}>
-                  <PanelLeftClose size={15} strokeWidth={1.6} />
-                </IconBtn>}
-              </div>
-            </header>
-            <div className="px-4 pb-3">
-              <label className="flex h-8 items-center gap-2 rounded-lg border border-line bg-s2 px-2.5 focus-within:border-line2">
-                <Search size={13} className="text-fg3" />
-                <input
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Escape' && setQ('')}
-                  placeholder={t('이름 · 이펙트 · 태그 (예: ascii, 글리치)')}
-                  aria-label={t('룩 검색')}
-                  className="w-full bg-transparent text-[12px] text-fg outline-none placeholder:text-fg3 select-text"
-                />
-                {q && (
-                  <button type="button" aria-label={t('검색어 지우기')} onClick={() => setQ('')} className="text-fg3 hover:text-fg">
-                    <X size={12} />
-                  </button>
+      <div className={cx('flex h-full flex-col overflow-y-auto', !compact && 'w-[291px]')}>
+        <header className={cx('flex shrink-0 items-center gap-1 py-3', compact ? 'flex-col' : 'px-3')}>
+          {!compact && <>
+            {(flow ? [panel, 'Looks'] : ['Looks', panel]).map(label => (
+              <button key={label} type="button" aria-pressed={effects === (label === panel)}
+                aria-label={label} className="flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md text-xs font-medium text-fg2 hover:text-fg aria-pressed:bg-s3 aria-pressed:text-fg"
+                onClick={() => flow ? setNodes(label === panel) : ui({ studioEffects: label === panel })}>
+                {label}
+                {!flow && label === 'Looks' && (
+                  <span className="font-mono text-[10px] text-fg2" aria-live="polite" data-testid="look-count">
+                    {cat === 'mine' ? saved.length : filtered ? list.length : LOOKS.length}
+                  </span>
                 )}
-              </label>
+              </button>
+            ))}
+            {!effects && <button type="button" onClick={() => void quickSave()} disabled={saving}
+              title={t('지금 화면을 My Looks에 저장')}
+              className="flex h-7 items-center rounded-md border border-line px-1.5 text-[10.5px] font-medium text-fg2 transition-colors hover:border-accent hover:text-accent disabled:opacity-50">
+              {'+ '}{t('룩 저장')}
+            </button>}
+          </>}
+          <IconBtn title={t(compact ? '탐색기 펼치기' : '탐색기 너비 전환') + ' (\\)'} onClick={toggle}>
+            {compact ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+          </IconBtn>
+          <IconBtn className="lg:hidden" title={t('닫기')} onClick={() => ui({ leftOpen: false })}>
+            <X size={15} />
+          </IconBtn>
+        </header>
+        {effects ? flow ? <NodePalette compact={compact} /> : <EffectBrowser compact={compact} node={node} /> : (
+          <>
+            {!compact && <div className="px-4 pb-2">
+              <CardSearch value={q} label={t('룩 검색')} placeholder={t('이름 · 이펙트 · 태그 (예: ascii, 글리치)')} onChange={setQ} />
               <div className="mt-3 flex flex-wrap gap-1" role="tablist" aria-label="Look category">
                 {[CATS[0], { id: 'mine' as const, label: 'My Looks', n: mine.length }, ...CATS.slice(1)].map((c) => (
                   <button
@@ -175,23 +131,24 @@ export function LeftPanel() {
                     onClick={() => { setCat(c.id); if (c.id === 'mine') setQ(''); }}
                     className={cx(
                       'flex h-6 items-center gap-1 rounded-full border px-[7px] text-[10.5px] transition-colors',
-                      cat === c.id ? 'border-fg/80 bg-fg text-app' : 'border-line text-fg3 hover:border-line2 hover:text-fg2',
+                      cat === c.id ? 'border-fg/80 bg-fg text-app' : 'border-line text-fg2 hover:border-line2 hover:text-fg',
                     )}
                   >
                     {c.label}
-                    <span className={cx('font-mono text-[9.5px]', cat === c.id ? 'text-app/60' : 'text-fg3/70')}>{c.n}</span>
+                    <span className={cx('font-mono text-[9.5px]', cat === c.id ? 'text-app/60' : 'text-fg3')}>{c.n}</span>
                   </button>
                 ))}
               </div>
-            </div>
-            <div className="kx-scroll min-h-32 flex-1 px-4 pb-6">
-              {cat === 'mine' && <MyLooks items={saved} />}
-              <div className="grid grid-cols-2 gap-x-2.5 gap-y-3.5">
-                {list.map((l) => (
-                  <LookCard key={l.id} look={l} thumb={thumbs[l.id]} active={l.id === lookId} />
+            </div>}
+            <div className={cx('kx-scroll min-h-32 flex-1 pb-6', !compact && 'px-4')} key={cat + ':' + q}>
+              {cat === 'mine' && <MyLooks items={saved} compact={compact} />}
+              <div className={cx('grid gap-2 py-1', compact ? 'justify-center' : 'grid-cols-2')}>
+                {list.map(l => (
+                  <EffectCard key={l.id} label={l.name} detail={l.tags.join(' · ')} image={thumbs[l.id]}
+                    compact={compact} active={l.id === lookId} onClick={() => applyLook(l.id)} />
                 ))}
               </div>
-              {cat !== 'mine' && !list.length && (
+              {!compact && cat !== 'mine' && !list.length && (
                 <div className="py-10 text-center text-[12px] text-fg3">
                   <p>{t('일치하는 룩이 없습니다')}</p>
                   <button

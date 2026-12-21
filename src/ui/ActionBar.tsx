@@ -1,5 +1,5 @@
 import { StillDuration } from './StillDuration';
-import { Maximize, Pause, Play, Plus, Shuffle, Sparkles, Upload } from 'lucide-react';
+import { Dices, Maximize, Pause, Play, Plus, Shuffle, Sparkles, Upload } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { onFrame, runtime } from '../state/runtime';
 import { useStore, useT } from '../state/store';
@@ -9,7 +9,7 @@ import { cx } from './controls';
 function Item({
   icon,
   label,
-  compact = '@max-[836px]:sr-only',
+  compact = '@max-[890px]:sr-only',
   onClick,
   active,
   disabled,
@@ -64,7 +64,7 @@ function Clock() {
       ref.current.textContent = `${fmtTime(runtime.time)} / ${fmtTime(runtime.duration)}`;
     });
   }, []);
-  return <span ref={ref} className="min-w-[19ch] shrink-0 px-2 text-center @max-[555px]:hidden whitespace-nowrap font-mono text-[10.5px] tabular-nums text-fg3" />;
+  return <span ref={ref} className="min-w-[19ch] shrink-0 px-2 text-center @max-[600px]:hidden whitespace-nowrap font-mono text-[10.5px] tabular-nums text-fg3" />;
 }
 
 /** 하단 플로팅 액션바 */
@@ -76,6 +76,7 @@ export function ActionBar() {
   const t = useT();
   const ui = useStore((s) => s.ui);
   const shuffle = useStore((s) => s.shuffle);
+  const remix = useStore((s) => s.remix);
 
   return (
     <nav
@@ -86,7 +87,8 @@ export function ActionBar() {
       <span className="kx-cta shrink-0">
         <Item icon={<Sparkles size={14} />} label="Inspire" title={t('샘플과 룩을 함께 바꾸기 (I)')} onClick={() => void inspire()} />
       </span>
-      <Item icon={<Shuffle size={14} />} label="Shuffle" title={t('룩 · 시드 섞기 (S)')} disabled={!hasSource} onClick={shuffle} />
+      <Item icon={<Shuffle size={14} />} label="Shuffle" title={t('현재 효과 설정 섞기 (Shift+S)')} disabled={!hasSource} onClick={shuffle} />
+      <Item icon={<Dices size={15} />} label="Remix" title={t('효과 1~3개 조합하기 (Shift+R)')} disabled={!hasSource} onClick={remix} />
       {view === 'flow' && (
         <>
           <Item icon={<Plus size={14} />} label={t('노드')} title={t('메인 체인 끝에 노드 추가')} compact="@max-[970px]:sr-only" onClick={() => window.dispatchEvent(new Event('fract:insert-main'))} />
@@ -102,7 +104,7 @@ export function ActionBar() {
       <i className="mx-1 block h-5 w-px bg-white/10" />
       <button
         type="button"
-        title={playing ? t('일시정지 (Space)') : t('재생 (Space)')}
+        title={playing ? t('일시정지 (K)') : t('재생 (K)')}
         aria-label={playing ? 'Pause' : 'Play'}
         onClick={() => ui({ playing: !playing })}
         className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-fg2 hover:bg-white/[0.07] hover:text-fg"

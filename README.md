@@ -18,6 +18,7 @@ npm run dev        # http://localhost:5183
 | `npm run dev` | 개발 서버 (포트 5183) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run build` | 타입체크 후 `dist/` 에 정적 빌드 |
+| `npm run build:cards` | Chromium에서 내장 샘플과 WebGL 셰이더로 `public/effects/`의 288×216 미리보기 갱신 |
 | `npm run preview` | 빌드 결과 미리보기 |
 
 ## 기능
@@ -25,7 +26,8 @@ npm run dev        # http://localhost:5183
 - **Grid Stretch & Swiss Typo** — Sobel 엣지와 명암/알파 분산 기반 쿼드트리로 화면을 나누고 셀 단위로 픽셀을 늘립니다. 시드 잠금, 셀 클릭(원본 고정 / 방향 반전 / 추가 분할), 와이어프레임·인덱스·단어 자동 배치(한/영/일 커스텀 단어장), 하이라이트 바.
 - **Signature Looks** — 첫 화면은 `Tracking ASCII`(05-bokeh-bloom 위에 문자 매트릭스 + TrackingHUD)로 시작합니다. Inspire(I)는 38개 샘플 미디어(영상 4편 + 이미지 34장)에 그 색감·피사체에 맞춰 손으로 고른 룩을 1:1로 짝지어 함께 보여 줍니다(Luminous ASCII · LEGO Brick · Disco Sparkle · Pixel Mosaic · Crosshatch Print · Diagonal Print 등). 같은 순서로 돌면 같은 결과가 나오고, 매체마다 영상과 이미지가 번갈아 나옵니다.
 - **Tracking HUD** — 배경과의 명암 차이로 피사체를 추정하고, 움직임 에너지와 Shi–Tomasi 코너를 추적합니다. 밝기와 엣지 모드도 사용할 수 있습니다. EMA와 히스테리시스로 위치와 ID를 안정화합니다. 사각·L-프레임·크로스헤어·타원·레티클 스타일, 직선·곡선·번개·직각·45° 모따기 연결선, 블룸.
-- **셰이더 33종** — 코어 8종(Rim Light, Shadow + Reflection, Color Threshold, Dual Bitmap, Liquid Chrome, Thermal Heat Trace, Acid Negative, Night Vision & CRT 98)에 더해 ASCII·하프톤·디더·픽셀소트·데이터모시·유리 굴절·색수차·블룸·블렌드·글리치·듀오톤·만화경·스케치, 그리고 **Pixel Art / Mosaic · LEGO · Disco** 머티리얼을 지원합니다. 노출·대비, 레벨·커브, 색상·채도, 컬러 그레이딩, 미디어 합성, 변형·타일, 블러·그레인, 피드백, 노이즈 변위도 추가할 수 있습니다.
+- **셰이더 41종** — 코어 8종(Rim Light, Shadow + Reflection, Color Threshold, Dual Bitmap, Liquid Chrome, Thermal Heat Trace, Acid Negative, Night Vision & CRT 98)에 더해 ASCII·하프톤·디더·픽셀소트·데이터모시·유리 굴절·색수차·블룸·블렌드·글리치·듀오톤·만화경·스케치, 그리고 **Pixel Art / Mosaic · LEGO · Disco** 머티리얼을 지원합니다. 노출·대비, 레벨·커브, 색상·채도, 컬러 그레이딩, 미디어 합성, 변형·타일, 블러·그레인, 피드백, 노이즈 변위도 추가할 수 있습니다.
+- **단일 효과 룩** — Looks에서 Magpie(장식용 확대 상자), Afterglow(림 라이트와 잔상), Slipstream(방사형 빛줄기), Codeveil(코드 글리치), Opaline(등고선), Tremor(파형 왜곡), Risograph(2·3도 망점 인쇄), Linocut(목판화)을 검색하세요. 현재 소스로 만든 4:3 카드를 누르면 해당 효과를 바로 편집할 수 있습니다.
 - **ASCII 문자 세트 6종** — 아스키 명암·블록·0/1·매트릭스·점자에 **Alphanum**(영숫자 + 기호, `c a b 7 + 2 4 0 …`)을 더했습니다. Alphanum은 `Cell Padding`으로 글리프 사이를 띄우고, `Noise Amount`·`Noise Speed`로 셀마다 글리프를 흩어 성기게 만들며, `Black Cutoff`로 어두운 셀을 아예 비웁니다. 컸오프는 **원본 휘도**로 판단해서 `Auto Levels`·대비가 켜져 있어도 검은 배경이 글리프로 메워지지 않고, 비운 셀은 검은 판 대신 원본을 그대로 남깁니다.
 - **오디오 / 모션** — MP3·WAV 또는 영상 자체 오디오의 FFT(24밴드)를 글로우·스트레치·HUD 펄스에 매핑합니다. 오디오가 없으면 사인/스텝 LFO로 4~8초 루프를 만듭니다(기본값 Sine Wave · 8.0s · 4스텝, Shader Glow=Level 100% · Stretch Strength=Treble 73%). 드로어 상단 경계선을 끌면 높이가, 재생 열과 매핑 열의 경계선을 끌면 좌우 폭이 바뀌고(더블클릭 또는 Home으로 기본값, 마지막 크기는 기기에 저장), 상단 가운데에 현재/끝 프레임을 Export FPS 기준으로 표시합니다.
 - **Flow 뷰** — Nodes 팔레트에서 클릭하거나 빈 곳에 드롭하면 미연결 카드가 생깁니다. 선 위에 드롭하거나 선의 `+`를 누르면 해당 위치에 삽입됩니다. 하단 Insert on Main은 메인 체인 끝에 삽입합니다. 오른쪽 위 버튼으로 그래프, 좌우 분할, 배경 미리보기를 순환합니다. Split View에서는 경계선을 드래그해 프리뷰와 캔버스 비율을 20~75% 안에서 조절하고(더블클릭 또는 Home으로 50%), 마지막 비율은 기기에 저장됩니다.
@@ -37,6 +39,9 @@ npm run dev        # http://localhost:5183
 - **내보내기** — PNG 1×/2×/4×, JPG, 편집 가능한 SVG(그리드선 + 타이포 + 슬라이스), 60fps MP4(오디오 포함).
 
 ### 룩과 타임라인
+
+- 왼쪽 **Looks**는 현재 소스에 적용한 프리셋, **Effects**는 기본 샘플로 렌더한 개별 효과를 보여 줍니다. Effects에서 카드를 선택하면 현재 셰이더 레이어의 종류가 바뀝니다. 카테고리와 검색어는 탐색기를 접었다 펴도 유지됩니다.
+- **Shuffle**은 켜진 효과의 수치만 바꾸고 **Remix**는 기존 룩에서 효과 1~3개가 조합된 구성을 골라 변주합니다. 각 작업은 한 번에 실행 취소할 수 있습니다. 분할 비교와 원본 미리보기는 내보내기에 반영되지 않습니다.
 
 - Output → Canvas에서 Adaptive Auto-Balance를 전환합니다. 소스를 열 때 축소 프레임의 알파 가중 휘도 분포를 계산합니다. 영상은 프레임마다 밝기가 흔들리지 않도록 같은 프로필을 사용합니다.
 - Audio / Motion(`A`) → Look Markers에서 기본 그래프, 내장 룩 또는 My Looks를 선택합니다. 초 단위 시각을 입력하거나 비워 두고 현재 위치에서 `+ Marker`를 누릅니다. 예를 들어 0초에 Tracker Mono, 2초에 Duo Pop을 추가하면 2초부터 Duo Pop으로 즉시 전환됩니다. MP4도 같은 경계를 사용합니다.
@@ -55,7 +60,11 @@ npm run dev        # http://localhost:5183
 
 ### 회귀 검사
 
-루트에서 `npm ci --prefix packages/fract-mcp`와 `npm run build --prefix packages/fract-mcp`로 브리지를 준비하세요. `npm test`는 Studio, Flow, MCP, UI, 미디어 검사를 차례로 실행합니다. 브리지 패키지 자체는 `npm test --prefix packages/fract-mcp`로 검사합니다.
+루트에서 `npm ci --prefix packages/fract-mcp`와 `npm run build --prefix packages/fract-mcp`로 브리지를 준비하세요. `npm test`는 Studio, Flow, MCP, UI, 미디어, 셰이더 픽셀 검사를 차례로 실행합니다. 브리지 패키지 자체는 `npm test --prefix packages/fract-mcp`로 검사합니다.
+
+`npm run test:effects`는 WebGL2에서 단일 효과 룩 8종의 Mix, 슬라이더 양 끝값, 선택 모드와 잉크·종이 색상을 검사합니다. `FRACT_CARDS=/tmp/fract-cards npm run test:effects`로 실행하면 샘플 05를 적용한 480×360 WebP 카드도 저장합니다.
+
+`FRACT_BENCH=1 npm run test:effects`는 Chromium의 기본 GPU 설정에서 원본과 각 룩의 480×360 프리뷰를 측정합니다. 20프레임을 예열한 뒤 90프레임의 평균 FPS와 프레임 간격의 95백분위수를 출력합니다. 출력에 표시된 WebGL 렌더러 이름으로 하드웨어 가속 여부를 확인하세요.
 
 `npm run test:studio`는 헤드리스 Chromium에서 게스트 편집, 라이브러리, 그래프 복원, 추적과 MP4 전환 프레임을 확인합니다. Chromium 경로는 `CHROMIUM_PATH`로 지정할 수 있습니다. 시스템 Chromium이 없으면 `npx playwright install chromium`으로 준비하세요. 오디오 패널의 기본값(Sine Wave · 8.0s · 4스텝 · Level 100% / Treble 73%), 프레임 표시, 룩 드롭다운 휠 전환, 마커 트랙 드래그, 높이·좌우 폭 드래그와 저장·기본값 복귀, 방향키 1/5프레임 이동도 함께 검사합니다.
 
@@ -76,7 +85,7 @@ npm run dev        # http://localhost:5183
 **미디어(4) → 소스** 또는 **Studio → Output → Source**에서 3D ASCII나 최면 패턴(Hypnotic)을 선택하세요. 현재 효과와 Flow 연결을 유지한 채 주 소스만 전환합니다. `B`로 원본을 확인할 수 있습니다. **미디어**를 다시 선택하면 원본과 재생 위치가 복원됩니다. 생성기 설정은 탭을 연 동안 유지되며 룩에 저장되지 않습니다.
 
 - **3D ASCII**에서 캔버스를 드래그하면 시점이 바뀝니다. 휠이나 핀치로 확대하고 **시점 초기화**로 돌아오세요. 텍스트를 입력하거나 SVG 파일 또는 코드를 넣을 수 있습니다. 이미지 장면과 Hypnotic의 사진 표시는 현재 미디어를 사용합니다. 영상은 생성기로 전환한 시점의 프레임을 사용합니다.
-- **섞기**는 잠금이 풀린 그룹을 바꿉니다. 생성기 탭에 포커스가 있을 때는 `Space`도 같은 역할을 합니다. **리믹스**는 장면, 스타일, 색상을 유지하고 움직임과 형태만 바꿉니다.
+- **섞기**는 잠금이 풀린 그룹을 바꿉니다. 생성기 패널에서도 `Space`를 누르는 동안 원본을 비교합니다. **리믹스**는 장면, 스타일, 색상을 유지하고 움직임과 형태만 바꿉니다.
 - 반복 길이는 3·5·10·15·30초 중 선택합니다. 기본 길이는 5초입니다. MP4와 WebM은 선택한 길이만큼 한 프레임씩 렌더합니다. 시간에 따라 변하는 효과, 별도 영상, 오디오는 자체 재생 주기를 따릅니다.
 - **Export**의 3D ASCII 옵션에서 원본 문자를 복사하거나 TXT와 독립 실행형 HTML을 받을 수 있습니다. 투명 배경을 켜면 PNG에 문자 모양의 알파 마스크를 적용합니다. 일반 텍스트에는 투명도 정보가 없어 각 줄의 오른쪽 여백만 제거합니다.
 
@@ -86,9 +95,11 @@ npm run dev        # http://localhost:5183
 
 | 키 | 동작 |
 | --- | --- |
-| `Space` | 재생 / 정지 |
+| `Space` | 누르는 동안 원본 보기 (상단 분할 비교 버튼으로 Before / After 조절) |
+| `K` | 재생 / 정지 |
 | `I` / `S` | Inspire / Shuffle |
-| `\` | Before / After |
+| `\` | 탐색기 너비 전환 (72px / 전체) |
+| `Shift+S` / `Shift+R` | Shuffle (현재 효과 설정 섞기) / Remix (효과 1~3개 조합) |
 | `A` | Audio / Motion 드로어 |
 | `B` | 전체 효과 ON / OFF (원본 보기) |
 | `1` / `2` / `3` / `4` | Studio / Flow / MCP / 미디어 |
@@ -96,7 +107,7 @@ npm run dev        # http://localhost:5183
 | `Shift + ←` / `Shift + →` | 5프레임 뒤로 / 앞으로 |
 | `Tab` | Flow에서 Graph Only → Split View → Backdrop |
 | `R` / `F` | Flow에서 Auto Arrange / 전체 그래프 맞춤 |
-| `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / Redo |
+| `Ctrl/⌘+Z` / `Ctrl/⌘+Shift+Z` 또는 `Ctrl/⌘+Y` | Undo / Redo |
 
 `npm run test:sync`는 두 브라우저 세션에서 Supabase SDK를 실행하고 Auth, Postgres REST, Storage 응답을 모의 처리합니다. 운영 프로젝트의 공급자 로그인과 RLS 정책은 별도로 확인해야 합니다.
 

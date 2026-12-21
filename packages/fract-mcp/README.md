@@ -64,9 +64,10 @@ codex mcp add fract -- npx -y fract-mcp
 | 룩과 렌더링 | `apply_look`, `apply_look_recipe`, `render_still`, `render_look_comparison`, `save_my_look` |
 | 문서와 기록 | `export_document_json`, `import_document_json`, `undo`, `redo` |
 
-- `fract://state`, `fract://looks`, `fract://catalog` 리소스는 연결된 탭에서 매번 최신 JSON을 읽습니다. 카탈로그는 셰이더 33종과 Grid Stretch, TrackingHUD, Typography, 마스크의 키와 범위를 제공합니다.
 - `fract_set_procedural_source`에 `{"mode":"ascii3d","duration":5,"params":{"scene":"Text","text":"FRACT","depth":0.6}}` 또는 `{"mode":"hypnotic","params":{"preset":"Amethyst Facets"}}`을 전달하세요. `{"mode":"media"}`는 이전 미디어를 복원합니다. `fract://catalog`의 `proceduralSources`에서 전체 범위와 기본값을 확인할 수 있습니다.
 - `fract_randomize_source`는 활성 생성기의 `locks.scene`, `locks.palette`, `locks.motion`을 따릅니다. `{"remix":true}`이면 움직임과 형태만 바꿉니다.
+- `fract://state`, `fract://looks`, `fract://catalog` 리소스는 연결된 탭에서 매번 최신 JSON을 읽습니다. 카탈로그는 셰이더 41종과 Grid Stretch, TrackingHUD, Typography, 마스크의 키와 범위를 제공합니다.
+- `magpie`, `afterglow`, `slipstream`, `codeveil`, `opaline`, `tremor`, `risograph`, `linocut`은 셰이더와 단일 효과 룩의 ID가 같습니다. `list_shader_catalog`의 `kind`로 설정 범위를 조회하고 `apply_look`의 `lookId`로 적용할 수 있습니다.
 - `fract/cinematic-grade`, `fract/audio-reactive`, `fract/cyberpunk-hud` 프롬프트로 시작할 수 있습니다.
 - `fract_add_branch`를 인자 없이 호출하면 빈 병렬 브랜치가 만들어집니다. 응답의 `branchId`를 `fract_add_node`의 `chain`에 지정해 노드를 추가하세요. 브랜치의 마지막 노드를 삭제하면 브랜치도 사라집니다.
 - `reorder_node`의 `index`는 현재 체인에서 0부터 셉니다. 메인 체인의 기본 레이어를 삭제하면 해당 레이어가 꺼집니다. `set_branch_blend`에 `branchId`, `mode`, `opacity`를 주면 해당 분기가 메인 위에 합성됩니다. 불투명도를 0으로 지정하면 비교 전용으로 돌아갑니다.
