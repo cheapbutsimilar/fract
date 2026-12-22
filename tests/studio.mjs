@@ -63,6 +63,65 @@ try {
     hud: { mode: 'subject', threshold: 0.98, minArea: 0.48, maxBlobs: 8, smoothing: 0.68, shape: 'lframe' },
   });
   await page.evaluate(async () => (await import('/src/state/store.ts')).useStore.getState().ui({ playing: false, zoom: 0.25 }));
+
+  // ── 정지 화면 트래킹: 표시용 HUD 값은 재검출하지 않고, 검출 값은 되돌리면 같은 박스로 돌아온다 ──
+  const still = await page.evaluate(async () => {
+    const { useStore } = await import('/src/state/store.ts');
+    const { engine } = await import('/src/engine/engine.ts');
+    const { onFrame } = await import('/src/state/runtime.ts');
+    const { defaultShader } = await import('/src/state/shaderDefs.ts');
+    const { doc, past, future, lastEdit } = useStore.getState();
+    const { tracker } = engine;
+    let detects = 0;
+    tracker.detect = (...args) => (detects++, Object.getPrototypeOf(tracker).detect.apply(tracker, args));
+    const frame = () => new Promise((resolve) => {
+      const off = onFrame(() => {
+        off();
+        resolve();
+      });
+    });
+    const boxes = () => JSON.stringify(tracker.visible(24).map((t) => [t.id, t.tx, t.ty, t.tw, t.th, t.conf]));
+    const apply = async (edit) => {
+      detects = 0;
+      edit();
+      await frame();
+      return { detects, boxes: boxes() };
+    };
+    const hud = (p) => apply(() => useStore.getState().setHud(p));
+    const display = async () => {
+      const seen = [];
+      for (const lineWidth of [0.5, 0.7, 1, 1.2, 1.5, 1.7, 2, 2.2, 2.5, 3]) seen.push(await hud({ lineWidth }));
+      for (const p of [{ color: '#ff0000' }, { glow: 1.4 }, { textScale: 2 }, { shape: 'rect' }, { link: 'none' }, { showId: false }, { showCoords: false }, { showConf: false }, { smoothing: 0.1 }]) seen.push(await hud(p));
+      return { detects: seen.reduce((n, r) => n + r.detects, 0), boxes: [...new Set(seen.map((r) => r.boxes))] };
+    };
+    await frame();
+    const initial = boxes();
+    const shown = await display();
+    const inputs = {};
+    for (const [key, value] of Object.entries({ mode: 'edge', threshold: 0.5, invert: true, minArea: 2, maxBlobs: 1 })) {
+      const changed = await hud({ [key]: value });
+      const back = await hud({ [key]: doc.hud[key] });
+      inputs[key] = { detects: [changed.detects, back.detects], back: back.boxes === initial };
+    }
+    // Specimen HUD 만 켜면 이 노드의 임계값이 검출 입력이 된다
+    const node = { id: 'specimen-still', type: 'shader', enabled: true, shader: defaultShader('specimen') };
+    await apply(() => useStore.setState({ doc: { ...doc, pipeline: [node] } }));
+    const specimen = { initial: boxes(), shown: await display() };
+    specimen.threshold = (await apply(() => useStore.getState().setShaderParam(node.id, 'threshold', 0.8))).detects;
+    delete tracker.detect;
+    useStore.setState({ doc, past, future, lastEdit });
+    await frame();
+    return { initial, shown, inputs, specimen, restored: boxes() };
+  });
+  assert.ok(JSON.parse(still.initial).length > 0);
+  assert.deepEqual(still.shown, { detects: 0, boxes: [still.initial] });
+  for (const [key, r] of Object.entries(still.inputs)) assert.deepEqual(r, { detects: [1, 1], back: true }, key);
+  assert.ok(JSON.parse(still.specimen.initial).length > 0);
+  assert.deepEqual(still.specimen.shown, { detects: 0, boxes: [still.specimen.initial] });
+  assert.equal(still.specimen.threshold, 1);
+  assert.equal(still.restored, still.initial);
+  console.log('정지 화면 트래킹: 표시용 HUD 값 재검출 없음 · 검출 값 왕복 통과');
+
   await button('Media Library').click();
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button('+ Upload').click()]);
   await chooser.setFiles(['public/samples/v1-drift-tokyo.mp4', 'public/samples/thumbs/01-pink-field.jpg']);
