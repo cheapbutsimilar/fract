@@ -18,6 +18,30 @@ import {
 const READY_TIMEOUT_MS = 8000;
 const MAX_RETRIES = 5;
 
+const isLoopback = (url: string): boolean => {
+  try {
+    const host = new URL(url).hostname;
+    return host === 'localhost' || host.endsWith('.localhost') || host === '[::1]' || /^127(\.\d{1,3}){3}$/.test(host);
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Chrome holds a loopback WebSocket in CONNECTING, with no event, while its Local Network Access
+ * prompt is on screen. A page that is itself on loopback is never prompted. Only the split permission
+ * name is queried: a browser that does not know it rejects, and keeps the plain deadline.
+ */
+async function permissionPrompt(endpoint: string): Promise<boolean> {
+  if (!isLoopback(endpoint) || isLoopback(location.href) || !navigator.permissions?.query) return false;
+  try {
+    const status = await navigator.permissions.query({ name: 'loopback-network' as PermissionName });
+    return status.state === 'prompt';
+  } catch {
+    return false;
+  }
+}
+
 function connectionError(message: string, code?: number): string {
   if (message.includes('ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS')) return CLOSE_REASON[1006];
   if (code === undefined) return message;
@@ -48,6 +72,7 @@ class Bridge implements BridgeApi {
   private closedByUser = false;
   private retries = 0;
   private retryTimer = 0;
+  private attempt = 0;
 
   info() {
     return { server: this.server, protocol: this.ready ? PROTOCOL_VERSION : null };
@@ -66,10 +91,13 @@ class Bridge implements BridgeApi {
     return this.open();
   }
 
-  private open(): Promise<void> {
+  private async open(): Promise<void> {
     const log = useConsole.getState().log;
     const status = useConsole.getState().setStatus;
     status('connecting', { session: null, server: null });
+    const attempt = ++this.attempt;
+    const prompted = await permissionPrompt(this.endpoint);
+    if (attempt !== this.attempt || this.closedByUser) throw new Error('Disconnected');
     return new Promise((resolve, reject) => {
       let settled = false;
       let ws: WebSocket;
@@ -80,15 +108,38 @@ class Bridge implements BridgeApi {
         return;
       }
       this.ws = ws;
-      const timer = window.setTimeout(() => {
+      let timer = 0;
+      let prompting = prompted;
+      let hinted = false;
+      const arm = () => {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(expire, READY_TIMEOUT_MS);
+      };
+      const expire = () => {
         if (settled) return;
+        if (prompting && ws.readyState === WebSocket.CONNECTING) {
+          // Closing the socket would cancel a prompt the user is still answering, so look again instead.
+          void permissionPrompt(this.endpoint).then((still) => {
+            if (settled || ws !== this.ws) return;
+            prompting = still;
+            if (still && !hinted) {
+              hinted = true;
+              log({ kind: 'info', method: 'permission', detail: "Waiting for the browser's Local Network Access prompt. Choose Allow to connect." });
+            }
+            arm();
+          });
+          return;
+        }
         settled = true;
         this.ws = null;
         ws.close();
         reject(new Error('fract-mcp did not respond within 8 seconds. Check that the bridge is running on the configured port.'));
-      }, READY_TIMEOUT_MS);
+      };
+      arm();
 
       ws.onopen = () => {
+        // The time spent on the prompt does not count against the bridge.
+        if (prompted) arm();
         const st = useStore.getState();
         const hello: HelloMessage = {
           type: 'hello',
@@ -207,6 +258,7 @@ class Bridge implements BridgeApi {
 
   disconnect(): void {
     this.closedByUser = true;
+    this.attempt++;
     window.clearTimeout(this.retryTimer);
     try {
       this.ws?.close(1000, 'user');
