@@ -58,6 +58,7 @@ try {
     for (const kind of [...SHADER_ORDER, 'stretch', 'typo', 'hud']) {
       const node = SHADER_ORDER.includes(kind) ? { shader: kind, mix: 1, p: settings[kind] } : kind;
       const doc = buildLook({ nodes: [node] });
+      if (kind === 'hud') doc.hud.lineWidth = 5;
       if (kind === 'overlay') {
         doc.pipeline[0].shader.mediaId = media.id;
         useStore.setState({ doc });

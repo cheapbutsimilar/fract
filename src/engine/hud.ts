@@ -39,6 +39,12 @@ export function reticleExtent(r: number, s: number, lw: number): number {
   return Math.max(r * 1.14, r + 7 * s + lw);
 }
 
+/**
+ * 보조선 굵기: 1px 까지만 가늘어지고, 주선(lw)보다 굵어지지는 않는다.
+ * 주선은 1px 로 자르지 않는다 — 작은 프리뷰에서 슬라이더 아래쪽이 뭉치고 내보낸 결과와 굵기가 달라진다.
+ */
+const fine = (lw: number, width: number): number => Math.min(lw, Math.max(1, width));
+
 const clampCenter = (v: number, half: number, size: number): number =>
   half * 2 >= size ? size / 2 : Math.min(size - half, Math.max(half, v));
 
@@ -153,7 +159,7 @@ function linkPath(
   pulse: number,
 ): string {
   if (kind === 'elbow' || kind === 'chamfer') {
-    const offset = (Math.round(width) % 2) / 2;
+    const offset = (Math.max(1, Math.round(width)) % 2) / 2;
     const snap = (v: number) => Math.round(v - offset) + offset;
     const x = snap(ax), y = snap(ay), u = snap(bx), v = snap(by);
     const mid = snap((x + u) / 2);
@@ -198,7 +204,7 @@ export function drawHud(
   ctx.clearRect(0, 0, W, H);
   if (!tracks.length) return;
   const s = H / 1080;
-  const lw = Math.max(1, p.lineWidth * s * (1 + pulse * 0.7));
+  const lw = p.lineWidth * s * (1 + pulse * 0.7);
   const fs = Math.max(Math.min(8, H / 36), 11 * s * p.textScale);
   ctx.lineJoin = 'miter';
   ctx.lineCap = 'butt';
@@ -216,7 +222,7 @@ export function drawHud(
     const chain = linkChain(tracks, geoms);
     ctx.save();
     ctx.globalAlpha = 0.75;
-    ctx.lineWidth = Math.max(1, Math.round(lw * 0.7));
+    ctx.lineWidth = fine(lw, Math.round(lw * 0.7));
     for (let i = 0; i < chain.length - 1; i++) {
       const a = chain[i];
       const b = chain[i + 1];
@@ -270,7 +276,7 @@ export function drawHud(
       ctx.stroke();
       ctx.save();
       ctx.globalAlpha *= 0.45;
-      ctx.lineWidth = Math.max(1, lw * 0.6);
+      ctx.lineWidth = fine(lw, lw * 0.6);
       ctx.strokeRect(x0, y0, bw, bh);
       ctx.restore();
       ctx.fillRect(cx - lw, cy - lw, lw * 2, lw * 2);
@@ -286,7 +292,7 @@ export function drawHud(
       ctx.stroke();
       ctx.save();
       ctx.globalAlpha *= 0.6;
-      ctx.lineWidth = Math.max(1, Math.round(lw * 0.7));
+      ctx.lineWidth = fine(lw, Math.round(lw * 0.7));
       ctx.setLineDash([6 * s, 8 * s]);
       ctx.lineDashOffset = -time * 28 * s;
       ctx.beginPath();
@@ -331,7 +337,7 @@ const n2 = (v: number): string => (Math.round(v * 100) / 100).toString();
 export function hudToSvg(W: number, H: number, tracks: Track[], p: HudParams): string {
   if (!tracks.length) return '';
   const s = H / 1080;
-  const lw = Math.max(1, p.lineWidth * s);
+  const lw = p.lineWidth * s;
   const fs = Math.max(Math.min(8, H / 36), 11 * s * p.textScale);
   const textW = (str: string): number => str.length * fs * MONO_ADVANCE;
   const esc = (v: string): string => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -344,9 +350,9 @@ export function hudToSvg(W: number, H: number, tracks: Track[], p: HudParams): s
     for (let i = 0; i < chain.length - 1; i++) {
       const a = chain[i].g;
       const b = chain[i + 1].g;
-      const width = Math.max(1, Math.round(lw * 0.7));
+      const width = fine(lw, Math.round(lw * 0.7));
       const path = linkPath(width, p.link, a.cx, a.cy, b.cx, b.cy, chain[i].t.id * 13 + chain[i+1].t.id, 0, 0);
-      out += `    <path d="${path}" stroke-width="${width}" stroke-opacity="0.75"/>\n`;
+      out += `    <path d="${path}" stroke-width="${n2(width)}" stroke-opacity="0.75"/>\n`;
     }
   }
   for (const t of tracks) {
@@ -399,9 +405,8 @@ const MAX_SPECIMENS = 6;
 export function drawSpecimen(ctx: Ctx2D, W: number, H: number, tracks: Track[], p: SpecimenParams, pulse: number, time: number): void {
   ctx.clearRect(0, 0, W, H);
   const s = H / 1080;
-  // 1px 로 자르지 않는다 — 작은 프리뷰에서 슬라이더 아래쪽이 뭉치고 내보낸 결과와 굵기가 달라진다.
   const lw = p.weight * s * (1 + pulse * 0.5);
-  const thin = Math.min(lw, Math.max(1, lw * 0.5));
+  const thin = fine(lw, lw * 0.5);
   const fs = Math.max(Math.min(8, H / 36), 16 * s);
   const phase = time * p.speed;
   ctx.lineJoin = 'miter';

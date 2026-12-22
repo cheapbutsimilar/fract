@@ -284,7 +284,7 @@ try {
     const { putMarker } = await import('/src/state/markers.ts');
     const { Tracker, toGray } = await import('/src/engine/tracker.ts');
     const { analyze } = await import('/src/engine/quadtree.ts');
-    const { hudToSvg } = await import('/src/engine/hud.ts');
+    const { drawHud, hudToSvg } = await import('/src/engine/hud.ts');
     const { serializeLook } = await import('/src/state/library.ts');
     const thumb = 'data:image/jpeg;base64,AAAA';
     for (const spec of LOOKS) {
@@ -349,6 +349,19 @@ try {
     }
     if (tracker.visible(4).length !== 4) throw Error('corner lock');
     if (!hudToSvg(500, 500, tracker.visible(4), defaultHud()).includes(' V')) throw Error('link');
+    // 선 두께는 1px 보다 가는 구간(작은 프리뷰·SVG)에서도 값마다 달라야 한다
+    const hudCtx = Object.assign(document.createElement('canvas'), { width: 480, height: 270 }).getContext('2d', { willReadFrequently: true });
+    for (const shape of ['rect', 'lframe', 'cross', 'ellipse', 'reticle']) {
+      const seen = new Set();
+      const widths = [0.5, 1, 1.5, 2, 2.5, 5];
+      for (const lineWidth of widths) {
+        const p = { ...defaultHud(), shape, lineWidth };
+        drawHud(hudCtx, 480, 270, tracker.visible(4), p, 0, 0);
+        seen.add(hudCtx.getImageData(0, 0, 480, 270).data.join());
+        seen.add(hudToSvg(480, 270, tracker.visible(4), p));
+      }
+      if (seen.size !== widths.length * 2) throw Error('TrackingHUD 선 두께 중복 출력 ' + shape);
+    }
     for (const x of [30, 31, 32, 33, 34]) {
       tracker.update(detect(pixels(x), 'subject'));
       tracker.step(1 / 30, 0.6);
