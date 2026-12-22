@@ -72,6 +72,8 @@ export async function generateThumbs(): Promise<void> {
     if (r.contextLost()) return;
     const spec = LOOKS[i];
     const doc = buildLook(spec);
+    // 썸네일은 룩을 알아보기 위한 그림이라 계측선을 1px 아래로 가늘게 하지 않는다
+    doc.hud.lineWidth = Math.max(doc.hud.lineWidth, 1080 / h);
     const cells = buildCells(an, doc.stretch, w / h);
     let tracks = tracker.visible(0);
     if (doc.pipeline.some(needsTracking)) {
