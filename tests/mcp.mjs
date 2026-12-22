@@ -11,7 +11,7 @@ import { createMcpServer } from '../packages/fract-mcp/dist/server.js';
 
 const TOKEN = 'integration-token-abcdefghij';
 const server = await createServer({
-  server: { host: '127.0.0.1', port: 0, strictPort: false, watch: null },
+  server: { host: '127.0.0.1', port: 0, strictPort: false, watch: null, allowedHosts: ['fract.test'] },
   define: { 'import.meta.env.VITE_SUPABASE_URL': '""', 'import.meta.env.VITE_SUPABASE_ANON_KEY': '""' },
 });
 await server.listen();
@@ -28,7 +28,8 @@ let browser;
 try {
   browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
-    args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
+    // fract.test stands in for the deployed site: a page on loopback is never asked for Local Network Access.
+    args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--host-resolver-rules=MAP fract.test 127.0.0.1'],
   });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
@@ -399,6 +400,67 @@ try {
     if (code === 1006 || typeof code === 'string') assert.equal(message, guidance);
     else assert.match(message, { 4401: /pairing token/, 4403: /--allowed-origin/, 4409: /Another tab/, 4426: /Protocol version/ }[code]);
   }
+  assert.deepEqual(errors, []);
+
+  // Chrome holds the socket in CONNECTING while its Local Network Access prompt is open.
+  // The 8 second deadline must not cancel the prompt, and starts once the user has allowed it.
+  const site = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  site.on('pageerror', (e) => errors.push(e.message));
+  await site.addInitScript(() => sessionStorage.setItem('fract.entered', '1'));
+  await site.goto(pairing.replace('127.0.0.1', 'fract.test'));
+  const panel = site.locator('[data-console-root]');
+  await panel.waitFor();
+  await site.evaluate(() => {
+    window.permission = 'prompt';
+    Object.defineProperty(navigator, 'permissions', {
+      configurable: true,
+      value: {
+        query: async ({ name }) => {
+          if (name !== 'loopback-network') throw new TypeError(name);
+          return { state: window.permission };
+        },
+      },
+    });
+    const original = window.WebSocket;
+    window.WebSocket = class {
+      readyState = 0;
+      sent = [];
+      constructor() {
+        window.WebSocket = original;
+        window.socket = this;
+      }
+      send(data) {
+        this.sent.push(data);
+      }
+      close() {
+        window.cancelled = true;
+      }
+    };
+  });
+  await site.clock.install();
+  await site.getByRole('button', { name: 'Connect', exact: true }).click();
+  await site.waitForFunction(() => window.socket);
+  const waiting = panel.getByText("Waiting for the browser's Local Network Access prompt", { exact: false });
+  await site.clock.fastForward(9000);
+  await waiting.waitFor();
+  await site.clock.fastForward(9000);
+  await site.clock.fastForward(9000);
+  assert.equal(await waiting.count(), 1);
+  assert.equal(await panel.getByRole('alert').count(), 0);
+  assert.equal(await site.evaluate(() => window.cancelled), undefined);
+  await panel.getByRole('button', { name: 'Connecting…' }).waitFor();
+  // Allow: the socket opens, and a bridge that never answers hello still times out 8 seconds later.
+  await site.evaluate(() => {
+    window.permission = 'granted';
+    window.socket.readyState = 1;
+    window.socket.onopen();
+  });
+  assert.equal(await site.evaluate(() => JSON.parse(window.socket.sent[0]).type), 'hello');
+  await site.clock.fastForward(7000);
+  assert.equal(await panel.getByRole('alert').count(), 0);
+  await site.clock.fastForward(2000);
+  assert.match(await panel.getByRole('alert').innerText(), /did not respond within 8 seconds/);
+  assert.equal(await site.evaluate(() => window.cancelled), true);
   assert.deepEqual(errors, []);
   console.log('MCP 브릿지 통합 테스트 통과');
 } finally {
