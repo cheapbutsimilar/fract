@@ -399,8 +399,9 @@ const MAX_SPECIMENS = 6;
 export function drawSpecimen(ctx: Ctx2D, W: number, H: number, tracks: Track[], p: SpecimenParams, pulse: number, time: number): void {
   ctx.clearRect(0, 0, W, H);
   const s = H / 1080;
-  const lw = Math.max(1, p.weight * s * (1 + pulse * 0.5));
-  const thin = Math.max(1, lw * 0.5);
+  // 1px 로 자르지 않는다 — 작은 프리뷰에서 슬라이더 아래쪽이 뭉치고 내보낸 결과와 굵기가 달라진다.
+  const lw = p.weight * s * (1 + pulse * 0.5);
+  const thin = Math.min(lw, Math.max(1, lw * 0.5));
   const fs = Math.max(Math.min(8, H / 36), 16 * s);
   const phase = time * p.speed;
   ctx.lineJoin = 'miter';
@@ -412,7 +413,7 @@ export function drawSpecimen(ctx: Ctx2D, W: number, H: number, tracks: Track[], 
   const stroke = (path: Path2D, width: number, alpha: number): void => {
     ctx.globalAlpha = alpha;
     ctx.strokeStyle = HALO;
-    ctx.lineWidth = width + Math.max(1, 2 * s);
+    ctx.lineWidth = width + Math.max(1, 2 * s) * Math.min(1, width);
     ctx.stroke(path);
     ctx.strokeStyle = p.color;
     ctx.lineWidth = width;

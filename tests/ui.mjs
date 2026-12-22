@@ -317,7 +317,17 @@ try {
     s.flowAdd({ type: 'shader', kind: 'bloom' });
     s.setTypo({ bars: false });
     s.setLang('ko');
+    // 한국어에서는 셀렉트 제목도 Flow 카드와 Studio 인스펙터 모두에서 번역된다
+    s.flowAdd({ type: 'shader', kind: 'specimen' });
+    const node = window.__fract.store.getState().doc.pipeline.find((n) => n.shader?.kind === 'specimen');
+    s.ui({ shaderSel: node.id, tab: 'shader' });
   });
+  for (const [key, scope] of [['2', '[data-flow-scroll]'], ['1', 'aside']]) {
+    await page.keyboard.press(key);
+    for (const name of ['열화상 팔레트', '열화상 적용']) {
+      await page.locator(scope).getByRole('combobox', { name, exact: true }).waitFor({ timeout: 5000 });
+    }
+  }
   await settle();
   await page.reload();
   await page.waitForFunction(() => window.__fract?.store.getState().source);

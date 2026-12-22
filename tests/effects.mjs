@@ -71,15 +71,10 @@ try {
     const same = (a, b) => a.every((v, i) => v === b[i]);
     source(192);
     const bypass = buildLook({ nodes: [] });
-    let original = pixels(bypass);
+    const original = pixels(bypass);
     const docs = {};
     let controls = 0;
     for (const kind of kinds) {
-      // 계측선은 1px 아래로 가늘어지지 않으므로 굵기 차이가 보이는 크기에서 검사한다.
-      if (kind === 'specimen') {
-        source(960);
-        original = pixels(bypass);
-      }
       const doc = buildLook(LOOKS.find(l => l.id === kind) ?? { nodes: [{ shader: kind }] });
       docs[kind] = doc;
       const shader = doc.pipeline[0].shader;
@@ -108,7 +103,9 @@ try {
       }
       const def = SHADER_DEFS[kind];
       for (const { key, options, min, max } of def.params) {
-        check(shader.p, key, options ? options.map((_, i) => i) : [min, max]);
+        // 계측선 굵기는 1px 보다 가는 구간에서도 값마다 달라야 한다(작은 프리뷰).
+        const range = key === 'weight' ? [0.5, 1, 1.5, 2, 2.5, 5] : [min, max];
+        check(shader.p, key, options ? options.map((_, i) => i) : range);
       }
       const inks = shader.p.inks;
       if (kind === 'risograph') shader.p.inks = 1;

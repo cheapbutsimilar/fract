@@ -48,7 +48,7 @@ export function ShaderOptions({ node }: { node: PipeNode }) {
             d.options ? (
               <Select<number>
                 key={d.key}
-                label={d.label}
+                label={t(d.label)}
                 value={Math.round(st.p[d.key] ?? d.def)}
                 options={d.options.map((o, i) => ({ value: i, label: t(o) }))}
                 onChange={(v) => a.setShaderParam(node.id, d.key, v)}
