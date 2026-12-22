@@ -15,7 +15,7 @@ import { needsTracking, trackingParams } from './masks';
 import { syncLayerVideos } from './layers';
 import { resetSubject, segmentSubject, wantsSubject, useSubject } from './subject';
 import { Renderer, type FrameInput } from './renderer';
-import { toGray, Tracker } from './tracker';
+import { sameDetection, toGray, Tracker, type DetectParams } from './tracker';
 
 const STAGE_PAD = 28;
 const PREVIEW_MAX = 2560;
@@ -90,7 +90,7 @@ class Engine {
   private grayH = 0;
   private grayStatic = false;
   private detectAcc = 1;
-  private lastHudRef: unknown = null;
+  private lastHudRef: DetectParams | null = null;
   private segment: Doc | null = null;
 
   private resetSegment(): void {
@@ -678,7 +678,7 @@ class Engine {
 
     this.syncCells(doc);
 
-    // 검출은 재생 중 최대 30Hz, 정지 화면은 프레임이나 HUD 설정이 바뀔 때만 수행한다.
+    // 검출은 재생 중 최대 30Hz, 정지 화면은 프레임이나 검출 설정이 바뀔 때만 수행한다.
     // 트래킹은 메인 체인의 HUD 가 켜져 있거나, 분기에 HUD 가 있거나, 트래킹 신호 와이어가 있거나,
     // 프리뷰 중 떠 있는 HUD 가 있을 때 돈다
     const trackWired = doc.mods.some((m) => m.src === 'motion' || m.src === 'trackX' || m.src === 'trackY');
@@ -698,7 +698,7 @@ class Engine {
       this.detectAcc += dt;
       const hud = trackingParams(doc, this.analysis);
       const detectVideo = this.video && (this.video.paused ? videoFrame : this.detectAcc >= 1 / 30);
-      if (hud !== this.lastHudRef || detectVideo || (generatedFrame && this.detectAcc >= 1 / 30)) {
+      if (!this.lastHudRef || !sameDetection(hud, this.lastHudRef) || detectVideo || (generatedFrame && this.detectAcc >= 1 / 30)) {
         this.detectAcc = 0;
         this.lastHudRef = hud;
         if (this.video || !this.gray || !this.grayStatic) {
@@ -711,6 +711,8 @@ class Engine {
           }
         }
         if (this.gray) {
+          // 정지 이미지에는 이전 프레임이 없다. 앞선 검출의 히스테리시스를 비워 같은 설정이면 늘 같은 박스가 나오게 한다
+          if (this.grayStatic) this.tracker.reset();
           const blobs = this.tracker.detect(this.gray, this.grayW, this.grayH, hud);
           if (this.generating ? !st.playing : !this.video || this.video.paused) this.tracker.prime(blobs);
           else this.tracker.update(blobs);

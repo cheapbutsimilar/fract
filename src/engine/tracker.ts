@@ -70,8 +70,15 @@ function easePeak(from: Peak | undefined, to: Peak | undefined): Peak | undefine
   return { x: from.x + (to.x - from.x) * 0.35, y: from.y + (to.y - from.y) * 0.35, v: from.v + (to.v - from.v) * 0.35 };
 }
 
+/** detect 가 읽는 HUD 값. 여기 없는 값(선 굵기·색·글로우·스무딩 등)은 검출 결과를 바꾸지 않는다 */
+const DETECT_KEYS = ['mode', 'threshold', 'invert', 'minArea', 'maxBlobs'] as const;
+
 /** fill: 화면을 거의 채우는 영역도 배경으로 버리지 않고 표본으로 잡는다 (Specimen HUD) */
-export type DetectParams = HudParams & { fill?: boolean };
+export type DetectParams = Pick<HudParams, (typeof DETECT_KEYS)[number]> & { fill?: boolean };
+
+/** 두 설정의 검출 입력이 같은가. 표시용 값만 바뀐 HUD 는 다시 검출하지 않는다 */
+export const sameDetection = (a: DetectParams, b: DetectParams): boolean =>
+  a === b || (a.fill === b.fill && DETECT_KEYS.every((k) => a[k] === b[k]));
 
 const hexOf = (id: number): string => ((Math.imul(id, 2654435761) >>> 0) & 0xffff).toString(16).toUpperCase().padStart(4, '0');
 
@@ -97,7 +104,7 @@ export class Tracker {
   }
 
   // Shi–Tomasi: 두 방향 모두 기울기가 강한 점만 남겨 긴 직선·평탄부를 배제한다.
-  private corners(g: Uint8Array, w: number, h: number, p: HudParams): Blob[] {
+  private corners(g: Uint8Array, w: number, h: number, p: DetectParams): Blob[] {
     const candidates: Blob[] = [];
     const size = Math.max(5, Math.sqrt((p.minArea * w * h) / 100));
     const half = size / 2;
@@ -139,7 +146,7 @@ export class Tracker {
   }
 
   /** 배경 링의 중앙값과 프레임 간 전역 노출 이동량을 기준으로 피사체·모션 에너지를 분리한다. */
-  private saliency(gray: Uint8Array, w: number, h: number, p: HudParams): void {
+  private saliency(gray: Uint8Array, w: number, h: number, p: DetectParams): void {
     const border = this.border.fill(0);
     const shifts = this.shifts.fill(0);
     let count = 0;
