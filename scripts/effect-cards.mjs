@@ -22,6 +22,7 @@ try {
     const { Renderer } = await import('/src/engine/renderer.ts');
     const { analyze, buildCells } = await import('/src/engine/quadtree.ts');
     const { Tracker, toGray } = await import('/src/engine/tracker.ts');
+    const { trackingParams } = await import('/src/engine/masks.ts');
     const { ZERO_SIGNALS } = await import('/src/engine/mods.ts');
     const { buildLook } = await import('/src/state/presets.ts');
     const { SHADER_ORDER } = await import('/src/state/shaderDefs.ts');
@@ -51,6 +52,7 @@ try {
       transform: { scale: 0.46, rotation: 24 }, feedback: { scale: 0.92, rotation: 5, hue: 12 },
       hueSat: { hue: 125 }, exposure: { ev: 1.3 }, levels: { curve: 0.8, gamma: 0.65 },
       overlay: { mode: 2 }, blurGrain: { radius: 13 }, glitch: { freq: 0.8 }, ascii: { cell: 24 },
+      slitscan: { slits: 34, displace: 0.6 }, specimen: { ticks: 48 },
     };
     const result = {};
     for (const kind of [...SHADER_ORDER, 'stretch', 'typo', 'hud']) {
@@ -61,7 +63,7 @@ try {
         useStore.setState({ doc });
         await exportLayers(doc);
       }
-      tracker.prime(tracker.detect(toGray(pixels), w, h, doc.hud));
+      tracker.prime(tracker.detect(toGray(pixels), w, h, trackingParams(doc, analysis)));
       const frame = {
         doc, cells: buildCells(analysis, doc.stretch, w / h), cellsVersion: 1,
         tracks: tracker.visible(doc.hud.maxBlobs), signals: ZERO_SIGNALS, split: -1, liveStroke: null,

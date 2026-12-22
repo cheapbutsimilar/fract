@@ -4,6 +4,7 @@ import { buildLook, LOOKS } from '../state/presets';
 import { useStore } from '../state/store';
 import { engine } from './engine';
 import { analyze, buildCells } from './quadtree';
+import { needsTracking, trackingParams } from './masks';
 import { ZERO_SIGNALS } from './mods';
 import { Renderer } from './renderer';
 import { toGray, Tracker } from './tracker';
@@ -73,9 +74,10 @@ export async function generateThumbs(): Promise<void> {
     const doc = buildLook(spec);
     const cells = buildCells(an, doc.stretch, w / h);
     let tracks = tracker.visible(0);
-    if (doc.pipeline.some((n) => n.type === 'hud' && n.enabled)) {
+    if (doc.pipeline.some(needsTracking)) {
+      const hud = trackingParams(doc, an);
       tracker.reset();
-      tracker.prime(tracker.detect(gray, w, h, { ...doc.hud, minArea: Math.max(doc.hud.minArea, 0.6) }));
+      tracker.prime(tracker.detect(gray, w, h, { ...hud, minArea: Math.max(hud.minArea, 0.6) }));
       tracks = tracker.visible(doc.hud.maxBlobs);
     }
     r.clearHistory();

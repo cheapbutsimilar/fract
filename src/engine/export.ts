@@ -14,7 +14,7 @@ import { buildCells, type Cell } from './quadtree';
 import { lfoValue, initTrackSig, trackSignals } from './mods';
 import { T, tf } from '../state/i18n';
 import { exportLayers, syncLayerVideos } from './layers';
-import { needsTracking } from './masks';
+import { needsTracking, trackingParams } from './masks';
 import { segmentSubject } from './subject';
 import { MASK } from '../fx/params';
 import { Renderer, type FrameInput } from './renderer';
@@ -152,11 +152,12 @@ export async function renderFrames(docs: Doc[], scale: number, capture: (canvas:
       r.clearHistory();
       let tracks: Track[] = [];
       if (sample && gray) {
-        if (engine.lastFrame?.doc.hud === doc.hud) {
+        const hud = trackingParams(doc, analysis);
+        if (engine.lastFrame && trackingParams(engine.lastFrame.doc, analysis) === hud) {
           tracks = engine.tracker.visible(doc.hud.maxBlobs);
         } else {
           const tracker = new Tracker();
-          tracker.prime(tracker.detect(gray, sample.width, sample.height, doc.hud));
+          tracker.prime(tracker.detect(gray, sample.width, sample.height, hud));
           tracks = tracker.visible(doc.hud.maxBlobs);
         }
       }
@@ -813,13 +814,13 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
         if (cut) {
           sampleGray();
           if (gray) {
-            const first = tracker.detect(gray, gw, gh, doc.hud);
+            const first = tracker.detect(gray, gw, gh, trackingParams(doc, engine.analysis));
             // 모션 모드는 첫 프레임에 이전 프레임이 없으므로 prime 대상이 없다 → 이후 프레임에서 정상 추적
             tracker.prime(first);
           }
         } else if ((generator || video) && i % Math.max(1, Math.round(fps / 30)) === 0) {
           sampleGray();
-          if (gray) tracker.update(tracker.detect(gray, gw, gh, doc.hud));
+          if (gray) tracker.update(tracker.detect(gray, gw, gh, trackingParams(doc, engine.analysis)));
         }
         tracker.step(dt, doc.hud.smoothing);
         tracks = tracker.visible(doc.hud.maxBlobs);

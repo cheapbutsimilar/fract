@@ -11,7 +11,7 @@ import type { Doc, ReactiveParams, SourceMeta } from '../state/types';
 import { AudioEngine, mapReact, Spectrum } from './audio';
 import { analyze, buildCells, cellAt, type Analysis, type Cell } from './quadtree';
 import { lfoValue, initTrackSig, trackSignals, ZERO_SIGNALS, type Signals } from './mods';
-import { needsTracking } from './masks';
+import { needsTracking, trackingParams } from './masks';
 import { syncLayerVideos } from './layers';
 import { resetSubject, segmentSubject, wantsSubject, useSubject } from './subject';
 import { Renderer, type FrameInput } from './renderer';
@@ -696,10 +696,11 @@ class Engine {
     }
     if (hudOn) {
       this.detectAcc += dt;
+      const hud = trackingParams(doc, this.analysis);
       const detectVideo = this.video && (this.video.paused ? videoFrame : this.detectAcc >= 1 / 30);
-      if (doc.hud !== this.lastHudRef || detectVideo || (generatedFrame && this.detectAcc >= 1 / 30)) {
+      if (hud !== this.lastHudRef || detectVideo || (generatedFrame && this.detectAcc >= 1 / 30)) {
         this.detectAcc = 0;
-        this.lastHudRef = doc.hud;
+        this.lastHudRef = hud;
         if (this.video || !this.gray || !this.grayStatic) {
           const img = this.sample(160);
           if (img) {
@@ -710,7 +711,7 @@ class Engine {
           }
         }
         if (this.gray) {
-          const blobs = this.tracker.detect(this.gray, this.grayW, this.grayH, doc.hud);
+          const blobs = this.tracker.detect(this.gray, this.grayW, this.grayH, hud);
           if (this.generating ? !st.playing : !this.video || this.video.paused) this.tracker.prime(blobs);
           else this.tracker.update(blobs);
         }

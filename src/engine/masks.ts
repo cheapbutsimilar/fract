@@ -1,11 +1,37 @@
 import { MASK, maskControls, maskValue, type MaskKey } from '../fx/params';
-import type { PipeNode, ShaderState } from '../state/types';
+import { allNodes } from '../state/graph';
+import type { Doc, HudParams, PipeNode, ShaderState } from '../state/types';
 import { makeTexture, type GL, type Program } from './gl';
 import { modValue } from './mods';
 import type { FrameInput } from './renderer';
+import type { DetectParams } from './tracker';
 import { SUBJECT_SIZE, useSubject } from './subject';
 
-export const needsTracking = (n: PipeNode) => n.enabled && (n.type === 'hud' || n.shader?.p.fxMask === MASK.track);
+const usesHud = (n: PipeNode) => n.enabled && (n.type === 'hud' || n.shader?.p.fxMask === MASK.track);
+const isSpecimen = (n: PipeNode) => n.enabled && n.shader?.kind === 'specimen';
+export const needsTracking = (n: PipeNode) => usesHud(n) || isSpecimen(n);
+
+/** 자동 레벨 구간. 셰이더의 u_autoLo·u_autoHi 와 같은 값이어야 검출 박스가 등온선과 맞는다 */
+type Range = { loLuma?: number; hiLuma?: number } | null | undefined;
+const specimenHud = new WeakMap<HudParams, DetectParams>();
+/**
+ * 트래커에 넘길 검출 설정. TrackingHUD 나 트래킹 마스크가 켜져 있으면 그 설정(doc.hud)의 트랙을 함께 쓴다.
+ * Specimen HUD 만 있으면 이 노드의 Threshold 보다 뜨거운 영역을 추적한다. 값이 같으면 같은 객체를 돌려줘 재검출을 막는다.
+ */
+export function trackingParams(doc: Doc, range: Range): DetectParams {
+  const p = allNodes(doc).find(isSpecimen)?.shader?.p;
+  if (!p || doc.pipeline.some(usesHud) || doc.branches.some((b) => b.pipeline.some(usesHud))) return doc.hud;
+  const invert = p.invert > 0.5;
+  const lo = range?.loLuma ?? 0;
+  const cut = p.threshold ?? 0.55;
+  const threshold = lo + (invert ? 1 - cut : cut) * Math.max((range?.hiLuma ?? 1) - lo, 0.25);
+  let hud = specimenHud.get(doc.hud);
+  if (hud?.threshold !== threshold || hud.invert !== invert) {
+    hud = { ...doc.hud, mode: 'brightness', threshold, invert, minArea: Math.max(0.5, doc.hud.minArea), fill: true };
+    specimenHud.set(doc.hud, hud);
+  }
+  return hud;
+}
 
 // 기본 패스는 손대지 않는다. 마스크가 있을 때만 같은 드로 호출 안에서 입력과 출력(히스토리 알파 포함)을 합성한다.
 export function withMask(source: string): string {

@@ -1,6 +1,13 @@
 // TrackingHUD: 임계값 마스크 → Connected-Component 블롭 → 이전 프레임 트랙과 매칭 → EMA 스무딩 + 지속 ID.
 import type { HudParams } from '../state/types';
 
+/** 상자 안에서 가장 밝은/어두운 지점 (0..1, y-down). v 는 그 자리의 휘도 0..1 */
+export interface Peak {
+  x: number;
+  y: number;
+  v: number;
+}
+
 export interface Blob {
   x: number;
   y: number;
@@ -8,6 +15,8 @@ export interface Blob {
   h: number;
   area: number;
   score?: number;
+  hot?: Peak;
+  cold?: Peak;
 }
 
 export interface Track {
@@ -28,7 +37,41 @@ export interface Track {
   conf: number;
   hits: number;
   missed: number;
+  hot?: Peak;
+  cold?: Peak;
 }
+
+/** 3×3 평균의 최댓값·최솟값을 찾아 단일 픽셀 노이즈가 피크로 잡히지 않게 한다 */
+function findPeaks(b: Blob, g: Uint8Array, w: number, h: number): void {
+  const x0 = Math.max(1, Math.floor(b.x * w));
+  const y0 = Math.max(1, Math.floor(b.y * h));
+  const x1 = Math.min(w - 2, Math.ceil((b.x + b.w) * w) - 1);
+  const y1 = Math.min(h - 2, Math.ceil((b.y + b.h) * h) - 1);
+  let hi = -1;
+  let lo = Infinity;
+  let hiAt = 0;
+  let loAt = 0;
+  for (let y = y0; y <= y1; y++) {
+    for (let i = y * w + x0; i <= y * w + x1; i++) {
+      const sum = g[i - w - 1] + g[i - w] + g[i - w + 1] + g[i - 1] + g[i] + g[i + 1] + g[i + w - 1] + g[i + w] + g[i + w + 1];
+      if (sum > hi) { hi = sum; hiAt = i; }
+      if (sum < lo) { lo = sum; loAt = i; }
+    }
+  }
+  if (hi < 0) return;
+  const at = (i: number, sum: number): Peak => ({ x: ((i % w) + 0.5) / w, y: (Math.floor(i / w) + 0.5) / h, v: sum / 2295 });
+  b.hot = at(hiAt, hi);
+  b.cold = at(loAt, lo);
+}
+
+/** 가까운 이동은 부드럽게 따라가고, 뚜렷하게 다른 지점으로 바뀌면 바로 옮긴다 */
+function easePeak(from: Peak | undefined, to: Peak | undefined): Peak | undefined {
+  if (!from || !to || Math.hypot(to.x - from.x, to.y - from.y) > 0.12) return to;
+  return { x: from.x + (to.x - from.x) * 0.35, y: from.y + (to.y - from.y) * 0.35, v: from.v + (to.v - from.v) * 0.35 };
+}
+
+/** fill: 화면을 거의 채우는 영역도 배경으로 버리지 않고 표본으로 잡는다 (Specimen HUD) */
+export type DetectParams = HudParams & { fill?: boolean };
 
 const hexOf = (id: number): string => ((Math.imul(id, 2654435761) >>> 0) & 0xffff).toString(16).toUpperCase().padStart(4, '0');
 
@@ -162,7 +205,13 @@ export class Tracker {
   }
 
   /** gray: 0..255 휘도, w*h */
-  detect(gray: Uint8Array, w: number, h: number, p: HudParams): Blob[] {
+  detect(gray: Uint8Array, w: number, h: number, p: DetectParams): Blob[] {
+    const blobs = this.find(gray, w, h, p);
+    for (const b of blobs) findPeaks(b, gray, w, h);
+    return blobs;
+  }
+
+  private find(gray: Uint8Array, w: number, h: number, p: DetectParams): Blob[] {
     const n = w * h;
     if (this.mode !== p.mode || this.mask.length !== n) this.reset();
     this.mode = p.mode;
@@ -280,7 +329,7 @@ export class Tracker {
       if (s[4] < minArea) continue;
       const bw = (s[2] - s[0] + 1) / w;
       const bh = (s[3] - s[1] + 1) / h;
-      if (bw > 0.96 && bh > 0.96) continue; // 프레임 전체를 덮는 블롭은 배경으로 본다
+      if (!p.fill && bw > 0.96 && bh > 0.96) continue; // 프레임 전체를 덮는 블롭은 배경으로 본다
       const x = s[0] / w,
         y = s[1] / h,
         area = s[4] / n;
@@ -292,7 +341,7 @@ export class Tracker {
       if (subject && border && area > 0.05 && energy < 0.01) continue;
       const priority = subject ? (border ? 0.45 : 1) * (1 - center) ** 2 : 1 - center * 0.65;
       const score = (subject ? Math.cbrt(area) : Math.sqrt(area)) * priority * (1 + energy * 4);
-      if (bw * bh > 0.72 || Math.max(bw / bh, bh / bw) > 20) continue;
+      if ((!p.fill && bw * bh > 0.72) || Math.max(bw / bh, bh / bw) > 20) continue;
       blobs.push({ x, y, w: bw, h: bh, area, score });
     }
     blobs.sort((a, b) => b.score! - a.score!);
@@ -341,6 +390,8 @@ export class Tracker {
       t.hits++;
       t.missed = 0;
       t.conf += (1 - t.conf) * 0.22;
+      t.hot = easePeak(t.hot, b.hot);
+      t.cold = easePeak(t.cold, b.cold);
     }
     this.tracks.forEach((t, ti) => {
       if (usedT.has(ti)) return;
@@ -369,6 +420,8 @@ export class Tracker {
         conf: 0.2,
         hits: 1,
         missed: 0,
+        hot: b.hot,
+        cold: b.cold,
       });
     });
   }

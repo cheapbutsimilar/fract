@@ -378,3 +378,209 @@ export function hudToSvg(W: number, H: number, tracks: Track[], p: HudParams): s
   out += '  </g>\n';
   return out;
 }
+
+// ── Specimen HUD (표본 계측) ──────────────────────────────────────────
+export interface SpecimenParams {
+  /** 프레임 너비를 나누는 눈금 수 */
+  ticks: number;
+  weight: number;
+  speed: number;
+  invert: boolean;
+  color: string;
+}
+
+const HALO = 'rgba(2,5,10,0.7)';
+const MAX_SPECIMENS = 6;
+
+/**
+ * 표본 계측 레이어: 프레임 가장자리 눈금자, 주 피사체의 박스와 크로스헤어, 피크 지점 마커.
+ * 트랙·박스 지오메트리·좌표 표기는 TrackingHUD 와 같다. 표시하는 글자는 좌표와 피크 수치뿐이다.
+ */
+export function drawSpecimen(ctx: Ctx2D, W: number, H: number, tracks: Track[], p: SpecimenParams, pulse: number, time: number): void {
+  ctx.clearRect(0, 0, W, H);
+  const s = H / 1080;
+  const lw = Math.max(1, p.weight * s * (1 + pulse * 0.5));
+  const thin = Math.max(1, lw * 0.5);
+  const fs = Math.max(Math.min(8, H / 36), 16 * s);
+  const phase = time * p.speed;
+  ctx.lineJoin = 'miter';
+  ctx.lineCap = 'butt';
+  ctx.font = `500 ${fs.toFixed(2)}px ${FONT_MONO}`;
+  ctx.textBaseline = 'alphabetic';
+
+  // 밝은 열 영역 위에서도 읽히도록 모든 선과 글자 밑에 어두운 테두리를 깐다.
+  const stroke = (path: Path2D, width: number, alpha: number): void => {
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = HALO;
+    ctx.lineWidth = width + Math.max(1, 2 * s);
+    ctx.stroke(path);
+    ctx.strokeStyle = p.color;
+    ctx.lineWidth = width;
+    ctx.stroke(path);
+  };
+  const text = (str: string, x: number, y: number, alpha: number): void => {
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = HALO;
+    ctx.lineWidth = Math.max(1.5, 3 * s);
+    ctx.strokeText(str, x, y);
+    ctx.fillStyle = p.color;
+    ctx.fillText(str, x, y);
+  };
+
+  // 눈금자 — 5칸마다 중간, 10칸마다 큰 눈금과 픽셀 좌표. 작은 프리뷰에서는 3px 보다 촘촘해지지 않게 솎는다.
+  let pitch = W / Math.max(1, Math.round(p.ticks));
+  pitch *= Math.ceil(3 / pitch);
+  const size = (i: number): number => Math.max(2, (i % 10 === 0 ? 17 : i % 5 === 0 ? 11 : 6) * s);
+  const ruler = new Path2D();
+  for (let i = 1; i * pitch < W; i++) {
+    const x = i * pitch;
+    ruler.moveTo(x, 0);
+    ruler.lineTo(x, size(i));
+    ruler.moveTo(x, H);
+    ruler.lineTo(x, H - size(i));
+  }
+  for (let i = 1; i * pitch < H; i++) {
+    const y = i * pitch;
+    ruler.moveTo(0, y);
+    ruler.lineTo(size(i), y);
+    ruler.moveTo(W, y);
+    ruler.lineTo(W - size(i), y);
+  }
+  stroke(ruler, Math.max(1, 1.1 * s), 0.72);
+  // 가장 오래 추적한 트랙이 주 피사체다(정지 이미지에서는 검출 점수 1위). 나머지는 모서리와 점으로만 표시한다.
+  const [main, ...others] = tracks.slice(0, MAX_SPECIMENS);
+  const g = main && hudGeom(main, W, H, 'rect', pulse * 0.4, lw);
+  const charW = fs * MONO_ADVANCE;
+  const pad = 3 * s;
+  const tagW = charW * 4 + pad * 2;
+  const rim = size(10);
+  if (pitch * 10 > charW * 6) {
+    // 주 피사체의 좌표 표시와 겹치는 숫자는 비운다
+    for (let x = pitch * 10; x < W - tagW; x += pitch * 10) {
+      if (!g || Math.abs(x + tagW / 2 - g.cx) > tagW * 1.15) text(pad4(x), x + 3 * s, rim + fs * 0.35, 0.85);
+    }
+    for (let y = pitch * 10; y < H - fs * 2; y += pitch * 10) {
+      if (!g || Math.abs(y - g.cy) > fs * 1.6) text(pad4(y), rim + 4 * s, y + fs * 0.36, 0.85);
+    }
+  }
+  if (!g) {
+    ctx.globalAlpha = 1;
+    return;
+  }
+
+  const peakOf = (t: Track): { x: number; y: number; v: number } | null => {
+    const at = p.invert ? t.cold : t.hot;
+    return at ? { x: at.x * W, y: at.y * H, v: p.invert ? 1 - at.v : at.v } : null;
+  };
+  const corners = (g: HudGeom, k: number): Path2D => {
+    const { x0, y0, bw, bh } = g;
+    const x1 = x0 + bw;
+    const y1 = y0 + bh;
+    return new Path2D(
+      `M${x0} ${y0 + k}V${y0}H${x0 + k}M${x1 - k} ${y0}H${x1}V${y0 + k}M${x1} ${y1 - k}V${y1}H${x1 - k}M${x0 + k} ${y1}H${x0}V${y1 - k}`,
+    );
+  };
+
+  for (const t of others) {
+    const box = hudGeom(t, W, H, 'rect', 0, thin);
+    stroke(corners(box, Math.max(3, Math.min(box.bw, box.bh, 120 * s) * 0.2)), thin, 0.6);
+    const peak = peakOf(t);
+    if (peak) {
+      const r = Math.max(1.5, 3 * s);
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = p.color;
+      ctx.fillRect(peak.x - r, peak.y - r, r * 2, r * 2);
+    }
+  }
+
+  const { cx, cy, x0, y0, bw, bh } = g;
+  const x1 = x0 + bw;
+  const y1 = y0 + bh;
+  const alpha = Math.min(1, 0.35 + main.conf);
+
+  // 박스 안을 오르내리는 계측선
+  const sweep = Math.abs(((phase * 0.22 + 0.62) % 1) * 2 - 1);
+  const down = (phase * 0.22 + 0.62) % 1 >= 0.5;
+  const sy = y0 + bh * sweep;
+  const tail = Math.min(bh * 0.3, 120 * s) * (down ? -1 : 1);
+  const fade = ctx.createLinearGradient(0, sy, 0, sy + tail);
+  fade.addColorStop(0, p.color);
+  fade.addColorStop(1, p.color + '00');
+  ctx.globalAlpha = 0.2 * alpha;
+  ctx.fillStyle = fade;
+  const ty = Math.max(y0, Math.min(sy, sy + tail));
+  ctx.fillRect(x0, ty, bw, Math.min(y1, Math.max(sy, sy + tail)) - ty);
+  ctx.globalAlpha = 0.75 * alpha;
+  ctx.fillStyle = p.color;
+  ctx.fillRect(x0, sy - thin / 2, bw, thin);
+
+  // 크로스헤어: 눈금자에서 박스까지 이어지는 얇은 선 + 박스 중심의 십자
+  const gap = 6 * s + lw;
+  const arm = Math.max(4, Math.min(bw, bh, 150 * s) * 0.16);
+  stroke(new Path2D(
+    `M${rim} ${cy}H${Math.max(rim, x0 - gap)}M${Math.min(W - rim, x1 + gap)} ${cy}H${W - rim}`
+    + `M${cx} ${rim}V${Math.max(rim, y0 - gap)}M${cx} ${Math.min(H - rim, y1 + gap)}V${H - rim}`,
+  ), thin, 0.5 * alpha);
+  stroke(new Path2D(
+    `M${cx - arm} ${cy}H${cx - arm * 0.3}M${cx + arm * 0.3} ${cy}H${cx + arm}M${cx} ${cy - arm}V${cy - arm * 0.3}M${cx} ${cy + arm * 0.3}V${cy + arm}`,
+  ), lw, alpha);
+
+  // 박스: 굵은 모서리 + 변을 따라 이어지는 미세 눈금
+  const k = Math.max(5, Math.min(54 * s, Math.min(bw, bh) * 0.2));
+  const edge = new Path2D();
+  const len = Math.max(2, 6 * s);
+  for (let x = x0 + k + pitch; x < x1 - k; x += pitch) {
+    edge.moveTo(x, y0);
+    edge.lineTo(x, y0 + len);
+    edge.moveTo(x, y1);
+    edge.lineTo(x, y1 - len);
+  }
+  for (let y = y0 + k + pitch; y < y1 - k; y += pitch) {
+    edge.moveTo(x0, y);
+    edge.lineTo(x0 + len, y);
+    edge.moveTo(x1, y);
+    edge.lineTo(x1 - len, y);
+  }
+  stroke(edge, thin, 0.7 * alpha);
+  stroke(corners(g, k), lw * 1.35, alpha);
+
+  // 채워진 태그 — 박스 중심의 좌표(눈금자 위)와 피크 수치에 쓴다
+  const tag = (str: string, x: number, y: number): void => {
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = p.color;
+    ctx.fillRect(x, y, charW * str.length + pad * 2, fs + pad * 2);
+    ctx.fillStyle = '#05070b';
+    ctx.fillText(str, x + pad, y + pad + fs * 0.84);
+  };
+  tag(pad4(cx), Math.max(0, Math.min(W - tagW, cx - tagW / 2)), 0);
+  tag(pad4(cy), 0, Math.max(0, Math.min(H - fs - pad * 2, cy - fs / 2 - pad)));
+
+  // 피크 지점: 조준 고리 + 퍼지는 파동 + 열 수치
+  const peak = peakOf(main);
+  if (peak) {
+    const r = Math.max(3, 9 * s + lw);
+    const wave = phase * 0.7 - Math.floor(phase * 0.7);
+    const ring = new Path2D();
+    ring.arc(peak.x, peak.y, r * (1 + 2.2 * wave), 0, Math.PI * 2);
+    stroke(ring, thin, 0.7 * (1 - wave) * alpha);
+    const mark = new Path2D();
+    mark.arc(peak.x, peak.y, r, 0, Math.PI * 2);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      mark.moveTo(peak.x + dx * r, peak.y + dy * r);
+      mark.lineTo(peak.x + dx * r * 1.8, peak.y + dy * r * 1.8);
+    }
+    const label = `${Math.round(peak.v * 100)}%`;
+    const side = peak.x + r * 5 + charW * 5 > W ? -1 : 1;
+    const up = peak.y - r * 5 < rim + fs * 2 ? 1 : -1;
+    const lx = peak.x + side * r * 3;
+    const ly = peak.y + up * r * 3;
+    mark.moveTo(peak.x + side * r * 1.15, peak.y + up * r * 1.15);
+    mark.lineTo(lx, ly);
+    mark.lineTo(lx + side * r, ly);
+    stroke(mark, lw, alpha);
+    tag(label, side > 0 ? lx + r : lx - r - charW * label.length - pad * 2, ly - fs / 2 - pad);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(peak.x - lw, peak.y - lw, lw * 2, lw * 2);
+  }
+  ctx.globalAlpha = 1;
+}

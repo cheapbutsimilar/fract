@@ -27,6 +27,8 @@ import { opaline } from './opaline';
 import { tremor } from './tremor';
 import { risograph } from './risograph';
 import { linocut } from './linocut';
+import { slitscan } from './slitscan';
+import { specimen } from './specimen';
 
 export const EXT_FX: Record<ExtShaderKind, FxModule> = {
   ascii,
@@ -47,6 +49,7 @@ export const EXT_FX: Record<ExtShaderKind, FxModule> = {
   disco,
   exposure, levels, hueSat, grade, overlay, transform, blurGrain, feedback, displace,
   magpie, afterglow, slipstream, codeveil, opaline, tremor, risograph, linocut,
+  slitscan, specimen,
 };
 
 export const EXT_ORDER = Object.keys(EXT_FX) as ExtShaderKind[];

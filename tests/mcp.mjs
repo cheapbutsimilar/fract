@@ -207,7 +207,7 @@ try {
   assert.ok(Math.abs(signal.rms - Math.sqrt(0.125)) < 1e-5);
   assert.ok(signal.mid > signal.bass && signal.mid > signal.treble);
   assert.deepEqual(await resource('catalog'), catalog);
-  assert.equal(catalog.total, 41);
+  assert.equal(catalog.total, 43);
   const effects = ['magpie', 'afterglow', 'slipstream', 'codeveil', 'opaline', 'tremor', 'risograph', 'linocut'];
   const presets = (await resource('looks')).looks;
   for (const kind of effects) {

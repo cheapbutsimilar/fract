@@ -53,6 +53,27 @@ float fbm(vec2 p) {
 vec2 loopVec(float k) { return vec2(cos(TAU * u_loop * k), sin(TAU * u_loop * k)); }
 `;
 
+// ── 프레임 히스토리(engine/frames.ts) ─────────────────────────────────
+export const FRAME_COUNT = 32;
+/** 레이어 사이 간격(초). 최대 지연 = (FRAME_COUNT - 1) × FRAME_STEP */
+export const FRAME_STEP = 1 / 30;
+
+/** past(uv, age): age 초 전 입력의 휘도. 정지 이미지처럼 히스토리가 없으면 현재 입력을 읽는다. */
+export const PAST = /* glsl */ `
+uniform highp sampler2DArray u_frames;
+uniform int u_frameHead, u_frameCount;
+uniform float u_frameLag;
+float past(vec2 uv, float age) {
+  if (u_frameCount < 2) return luma(texture(u_tex, uv).rgb);
+  // 레이어 0은 지금, 1은 u_frameLag 초 전, 이후는 일정한 간격이다.
+  float k = age < u_frameLag ? age / u_frameLag : 1.0 + (age - u_frameLag) * ${(1 / FRAME_STEP).toFixed(1)};
+  k = clamp(k, 0.0, float(u_frameCount - 1));
+  int a = int(k);
+  int b = min(a + 1, u_frameCount - 1);
+  ivec2 layer = (u_frameHead - ivec2(a, b) + ${FRAME_COUNT}) % ${FRAME_COUNT};
+  return mix(texture(u_frames, vec3(uv, layer.x)).r, texture(u_frames, vec3(uv, layer.y)).r, k - float(a));
+}
+`;
 
 export interface FxSource {
   main: string;
@@ -61,5 +82,9 @@ export interface FxSource {
   blurKey?: string;
   /** 이전 프레임 피드백 사용 */
   history?: boolean;
+  /** 움직이는 소스의 최근 입력 프레임 보관 (PAST 의 past() 로 읽는다) */
+  frames?: boolean;
+  /** TrackingHUD 트랙으로 그린 표본 계측 레이어를 u_hud 로 받는다 */
+  specimen?: boolean;
 }
 
