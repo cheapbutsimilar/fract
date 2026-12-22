@@ -50,6 +50,22 @@ try {
   const settle = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))));
   assert.ok(await btn('Subject Mask').isDisabled());
   assert.equal(workers, 0);
+  // 멈춘 영상에서도 표시 설정만 바꾸면 추적 상자가 그대로다
+  const boxes = await page.evaluate(async () => {
+    const { store, engine } = window.__fract;
+    const { doc } = store.getState();
+    const pipeline = doc.pipeline.map((n) => (n.type === 'hud' ? { ...n, enabled: true } : n));
+    const seen = async (hud) => {
+      store.setState({ doc: { ...doc, pipeline, hud: { ...doc.hud, ...hud } } });
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+      return engine.tracker.visible(8).map((t) => [t.hex, t.tx, t.ty, t.tw, t.th].join());
+    };
+    const out = [await seen({}), await seen({ lineWidth: 0.7 }), await seen({ glow: 1.4 }), await seen({ shape: 'rect' })];
+    store.setState({ doc });
+    return out;
+  });
+  assert.ok(boxes[0].length > 0);
+  for (const b of boxes) assert.deepEqual(b, boxes[0]);
   await page.keyboard.press('2');
   const flow = page.locator('[data-flow-root]');
   await flow.waitFor();

@@ -63,6 +63,30 @@ try {
     hud: { mode: 'subject', threshold: 0.98, minArea: 0.48, maxBlobs: 8, smoothing: 0.68, shape: 'lframe' },
   });
   await page.evaluate(async () => (await import('/src/state/store.ts')).useStore.getState().ui({ playing: false, zoom: 0.25 }));
+  // 정지 이미지의 추적 상자는 검출 설정에만 좌우된다. 표시 설정을 바꾸거나 검출 설정을 되돌리면 처음과 같아야 한다
+  const boxes = await page.evaluate(async () => {
+    const { useStore } = await import('/src/state/store.ts');
+    const { engine } = await import('/src/engine/engine.ts');
+    const { doc } = useStore.getState();
+    const seen = async (hud) => {
+      useStore.setState({ doc: { ...doc, hud: { ...doc.hud, ...hud } } });
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+      return JSON.stringify(engine.tracker.visible(8).map((t) => [t.hex, t.tx, t.ty, t.tw, t.th]));
+    };
+    const base = await seen({});
+    const out = { count: JSON.parse(base).length, display: [] };
+    for (const hud of [{ lineWidth: 0.7 }, { lineWidth: 3 }, { glow: 1.4 }, { color: '#ff0000' }, { shape: 'rect' }, { smoothing: 0.2 }]) {
+      out.display.push(await seen(hud) === base);
+    }
+    out.detects = await seen({ threshold: 0.3 }) !== base;
+    out.threshold = await seen({}) === base;
+    out.one = JSON.parse(await seen({ maxBlobs: 1 })).length;
+    out.maxBlobs = await seen({}) === base;
+    useStore.setState({ doc });
+    return out;
+  });
+  assert.ok(boxes.count > 1);
+  assert.deepEqual(boxes, { count: boxes.count, display: Array(6).fill(true), detects: true, threshold: true, one: 1, maxBlobs: true });
   await button('Media Library').click();
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button('+ Upload').click()]);
   await chooser.setFiles(['public/samples/v1-drift-tokyo.mp4', 'public/samples/thumbs/01-pink-field.jpg']);

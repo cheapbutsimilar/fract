@@ -73,6 +73,11 @@ function easePeak(from: Peak | undefined, to: Peak | undefined): Peak | undefine
 /** fill: 화면을 거의 채우는 영역도 배경으로 버리지 않고 표본으로 잡는다 (Specimen HUD) */
 export type DetectParams = HudParams & { fill?: boolean };
 
+/** 검출 결과를 바꾸는 설정이 모두 같은지. 색·선 두께 같은 표시 설정은 보지 않는다 */
+export const sameDetection = (a: DetectParams, b: DetectParams): boolean =>
+  a.mode === b.mode && a.threshold === b.threshold && a.invert === b.invert &&
+  a.minArea === b.minArea && a.maxBlobs === b.maxBlobs && a.fill === b.fill;
+
 const hexOf = (id: number): string => ((Math.imul(id, 2654435761) >>> 0) & 0xffff).toString(16).toUpperCase().padStart(4, '0');
 
 export class Tracker {

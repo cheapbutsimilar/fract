@@ -15,7 +15,7 @@ import { needsTracking, trackingParams } from './masks';
 import { syncLayerVideos } from './layers';
 import { resetSubject, segmentSubject, wantsSubject, useSubject } from './subject';
 import { Renderer, type FrameInput } from './renderer';
-import { toGray, Tracker } from './tracker';
+import { sameDetection, toGray, Tracker, type DetectParams } from './tracker';
 
 const STAGE_PAD = 28;
 const PREVIEW_MAX = 2560;
@@ -90,14 +90,14 @@ class Engine {
   private grayH = 0;
   private grayStatic = false;
   private detectAcc = 1;
-  private lastHudRef: unknown = null;
+  private lastHud: DetectParams | null = null;
   private segment: Doc | null = null;
 
   private resetSegment(): void {
     this.tracker.reset();
     this.trackSig = initTrackSig();
     this.detectAcc = 1;
-    this.lastHudRef = null;
+    this.lastHud = null;
     this.renderer?.clearHistory();
   }
 
@@ -280,7 +280,7 @@ class Engine {
       runtime.duration = settings.duration;
       runtime.time = time;
       this.renderer?.updateFrame(gen.canvas);
-      this.lastHudRef = null;
+      this.lastHud = null;
       if (st.source?.name !== name || st.source.duration !== settings.duration) st.ui({ source: meta });
       if (st.source?.name !== name || st.sources.ascii3d.palette !== settings.ascii3d.palette ||
           st.sources.hypnotic.palette !== settings.hypnotic.palette || st.sources.ascii3d.text !== settings.ascii3d.text) {
@@ -690,17 +690,17 @@ class Engine {
         // 연결 안 된(loose) HUD 는 미니 프리뷰에만 그려진다 → 프리뷰가 돌 때만 트래킹한다
         (this.previewActive && doc.loose.some(needsTracking)));
     let tracks = EMPTY_TRACKS;
-    if (!hudOn && this.lastHudRef) {
-      this.lastHudRef = null;
+    if (!hudOn && this.lastHud) {
+      this.lastHud = null;
       this.tracker.reset();
     }
     if (hudOn) {
       this.detectAcc += dt;
       const hud = trackingParams(doc, this.analysis);
       const detectVideo = this.video && (this.video.paused ? videoFrame : this.detectAcc >= 1 / 30);
-      if (hud !== this.lastHudRef || detectVideo || (generatedFrame && this.detectAcc >= 1 / 30)) {
+      if (!this.lastHud || !sameDetection(hud, this.lastHud) || detectVideo || (generatedFrame && this.detectAcc >= 1 / 30)) {
         this.detectAcc = 0;
-        this.lastHudRef = hud;
+        this.lastHud = hud;
         if (this.video || !this.gray || !this.grayStatic) {
           const img = this.sample(160);
           if (img) {
@@ -711,6 +711,8 @@ class Engine {
           }
         }
         if (this.gray) {
+          // 정지 이미지에는 이전 프레임이 없다. 직전 검출의 잔상을 지워야 같은 설정에서 항상 같은 상자가 나온다
+          if (this.grayStatic) this.tracker.reset();
           const blobs = this.tracker.detect(this.gray, this.grayW, this.grayH, hud);
           if (this.generating ? !st.playing : !this.video || this.video.paused) this.tracker.prime(blobs);
           else this.tracker.update(blobs);
