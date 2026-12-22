@@ -52,7 +52,7 @@ try {
       transform: { scale: 0.46, rotation: 24 }, feedback: { scale: 0.92, rotation: 5, hue: 12 },
       hueSat: { hue: 125 }, exposure: { ev: 1.3 }, levels: { curve: 0.8, gamma: 0.65 },
       overlay: { mode: 2 }, blurGrain: { radius: 13 }, glitch: { freq: 0.8 }, ascii: { cell: 24 },
-      slitscan: { slits: 34, displace: 0.6 }, specimen: { ticks: 48 },
+      slitscan: { slits: 34, displace: 0.6 }, specimen: { ticks: 48, weight: 5 },
     };
     const result = {};
     for (const kind of [...SHADER_ORDER, 'stretch', 'typo', 'hud']) {
