@@ -29,27 +29,29 @@ npm run dev        # http://localhost:5183
 
 - **Grid Stretch & Swiss Typo** — Sobel 엣지와 명암/알파 분산 기반 쿼드트리로 화면을 나누고 셀 단위로 픽셀을 늘립니다. 시드 잠금, 셀 클릭(원본 고정 / 방향 반전 / 추가 분할), 와이어프레임·인덱스·단어 자동 배치(한/영/일 커스텀 단어장), 하이라이트 바.
 - **Signature Looks** — 첫 화면은 `Tracking ASCII`(05-bokeh-bloom 위에 문자 매트릭스 + TrackingHUD)로 시작합니다. Inspire(I)는 38개 샘플 미디어(영상 4편 + 이미지 34장)에 그 색감·피사체에 맞춰 손으로 고른 룩을 1:1로 짝지어 함께 보여 줍니다(Luminous ASCII · LEGO Brick · Disco Sparkle · Pixel Mosaic · Crosshatch Print · Diagonal Print 등). 같은 순서로 돌면 같은 결과가 나오고, 매체마다 영상과 이미지가 번갈아 나옵니다. 내장 룩은 단일 효과 룩 8종을 포함해 78종입니다.
-- **4:3 이펙트 카드** — 왼쪽 탐색기의 **Effects** 탭(Studio)은 셰이더 41종을, **Nodes** 탭(Flow)은 레이어 3종(Grid Stretch · Swiss Typo · TrackingHUD)을 더한 44장을 4:3 카드 그리드로 보여 줍니다. 카드를 누르면 현재 셰이더 레이어의 종류가 바로 바뀌고 Flow에서는 끌어다 놓아 새 카드로 추가합니다. 카테고리 칩·검색어는 탐색기를 접었다 펴도 유지되고, `\`를 누르면 탐색기가 292px ↔ 72px **콤팩트 레일**로 접혀 캔버스를 넓게 씁니다.
+- **4:3 이펙트 카드** — 왼쪽 탐색기의 **Effects** 탭(Studio)은 셰이더 43종을, **Nodes** 탭(Flow)은 레이어 3종(Grid Stretch · Swiss Typo · TrackingHUD)을 더한 46장을 4:3 카드 그리드로 보여 줍니다. 카드를 누르면 현재 셰이더 레이어의 종류가 바로 바뀌고 Flow에서는 끌어다 놓아 새 카드로 추가합니다. 카테고리 칩·검색어는 탐색기를 접었다 펴도 유지되고, `\`를 누르면 탐색기가 292px ↔ 72px **콤팩트 레일**로 접혀 캔버스를 넓게 씁니다.
 - **Tracking HUD** — 배경과의 명암 차이로 피사체를 추정하고, 움직임 에너지와 Shi–Tomasi 코너를 추적합니다. 밝기와 엣지 모드도 사용할 수 있습니다. EMA와 히스테리시스로 위치와 ID를 안정화합니다. 사각·L-프레임·크로스헤어·타원·레티클 스타일, 직선·곡선·번개·직각·45° 모따기 연결선, 블룸.
-- **셰이더 41종** — 코어 8종(Rim Light, Shadow + Reflection, Color Threshold, Dual Bitmap, Liquid Chrome, Thermal Heat Trace, Acid Negative, Night Vision & CRT 98)에 더해 ASCII / Glyph Matrix·하프톤·디더·픽셀소트·데이터모시·유리 굴절·색수차·블룸·블렌드·글리치·듀오톤·만화경·스케치·**Pixel Art / Mosaic · LEGO · Disco**, 그리고 **Magpie · Afterglow · Slipstream · Codeveil · Opaline · Tremor · Risograph · Linocut**을 지원합니다. 노출·대비, 레벨·커브, 색상·채도, 컬러 그레이딩, 미디어 합성, 변형·타일, 블러·그레인, 피드백, 노이즈 변위도 추가할 수 있습니다.
+- **셰이더 43종** — 코어 8종(Rim Light, Shadow + Reflection, Color Threshold, Dual Bitmap, Liquid Chrome, Thermal Heat Trace, Acid Negative, Night Vision & CRT 98)에 더해 ASCII / Glyph Matrix·하프톤·디더·픽셀소트·데이터모시·유리 굴절·색수차·블룸·블렌드·글리치·듀오톤·만화경·스케치·**Pixel Art / Mosaic · LEGO · Disco**, 그리고 **Magpie · Afterglow · Slipstream · Codeveil · Opaline · Tremor · Risograph · Linocut · Slit-Scan · Specimen HUD**를 지원합니다. 노출·대비, 레벨·커브, 색상·채도, 컬러 그레이딩, 미디어 합성, 변형·타일, 블러·그레인, 피드백, 노이즈 변위도 추가할 수 있습니다.
 - **단일 효과 룩** — Looks에서 Magpie(화면 일부를 확대해 연결선·숫자가 달린 추적 상자), Afterglow(밝은 윤곽에서 번지는 빛과 잔상), Slipstream(방사형 빛줄기), Codeveil(코드·블록 글리치), Opaline(등고선), Tremor(파형 왜곡과 색 채널 분리), Risograph(2·3도 별색 망점 인쇄), Linocut(목판화 해칭)을 검색하세요. 현재 소스로 만든 4:3 카드를 누르면 해당 효과를 바로 편집할 수 있습니다.
+- **Slit-Scan** — 화면을 슬릿으로 나누고 슬릿마다 다른 순간을 읽어 X-ray 필름과 크롬 톤으로 이어 붙입니다. 영상에서는 `Time Delay`가 스캔 방향으로 갈수록 최대 1초 전의 프레임을 보여 주고, 정지 이미지에서는 `Displacement`가 슬릿마다 읽는 위치를 옮겨 같은 결을 만듭니다. 방향은 가로·세로·방사형입니다.
+- **Specimen HUD** — 명암을 Cold → Hot 팔레트(Ironbow · Spectrum · X-Ray)로 바꾸고 `Threshold`보다 뜨거운 영역에 추적 상자, 눈금자, 좌표와 최고점을 표시합니다. 열화상은 화면 전체, 원본과 혼합, 뜨거운 영역만 중에서 고릅니다. TrackingHUD와 같은 추적기를 쓰며, TrackingHUD를 함께 켜면 그 설정과 추적 결과를 공유합니다.
 - **ASCII 문자 세트 6종** — 아스키 명암·블록·0/1·매트릭스·점자에 **Alphanum**(영숫자 + 기호, `c a b 7 + 2 4 0 …`)을 더했습니다. Alphanum은 `Cell Padding`으로 글리프 사이를 띄우고, `Noise Amount`·`Noise Speed`로 셀마다 글리프를 흩어 성기게 만들며, `Black Cutoff`로 어두운 셀을 아예 비웁니다. 컷오프는 **원본 휘도**로 판단해서 `Auto Levels`·대비가 켜져 있어도 검은 배경이 글리프로 메워지지 않고, 비운 셀은 검은 판 대신 원본을 그대로 남깁니다.
 - **오디오 / 모션** — MP3·WAV 또는 영상 자체 오디오의 FFT(24밴드)를 글로우·스트레치·HUD 펄스에 매핑합니다. 오디오가 없으면 사인/스텝 LFO로 4~8초 루프를 만듭니다(기본값 Sine Wave · 8.0s · 4스텝, Shader Glow=Level 100% · Stretch Strength=Treble 73%). 드로어 상단 경계선을 끌면 높이가, 재생 열과 매핑 열의 경계선을 끌면 좌우 폭이 바뀌고(더블클릭 또는 Home으로 기본값, 마지막 크기는 기기에 저장), 상단 가운데에 현재/끝 프레임을 Export FPS 기준으로 표시합니다.
 - **Flow 뷰** — Nodes 팔레트에서 클릭하거나 빈 곳에 드롭하면 미연결 카드가 생깁니다. 선 위에 드롭하거나 선의 `+`를 누르면 해당 위치에 삽입됩니다. 하단 Insert on Main은 메인 체인 끝에 삽입합니다. 오른쪽 위 버튼으로 그래프, 좌우 분할, 배경 미리보기를 순환합니다. Split View에서는 경계선을 드래그해 프리뷰와 캔버스 비율을 20~75% 안에서 조절하고(더블클릭 또는 Home으로 50%), 마지막 비율은 기기에 저장됩니다.
 - **LFO / Signal** — Audio 아래 카드에서 파형, 속도(Hz), 위상을 고릅니다. 신호 포트를 효과 카드에 끌어다 놓고 파라미터를 선택합니다. Random과 Noise는 같은 타임라인 시각에 같은 값을 만듭니다.
 - **Effect Mask** — Studio의 Signature Shaders 또는 Flow 카드의 Options에서 휘도, 색상·윤곽선, 트래킹 박스·모션, 도형·브러시, AI 피사체를 선택합니다. Invert Mask로 적용 영역을 뒤집고 Feather로 가장자리를 부드럽게 만듭니다. 브러시 경로는 노드별로 저장됩니다.
-- **기본 마스크** — 표면·텍스처 이펙트(Disco · ASCII · Halftone · Dither · Mosaic · LEGO · Glitch · Pixel Sort · Chroma · Bloom)는 새로 추가해도 **Luma Range 마스크**로 시작합니다. 어두운 실루엣은 원본 그대로 두고 밝은 하이라이트에만 이펙트가 얹혀 훨씬 정리된 화면이 나옵니다(Disco 기본값 `Luma Min 0.30 · Luma Max 1.00 · Feather 0.10`). 색보정·톤 대체(노출·레벨·색상·그레이딩·듀오톤·임계값·열화상)와 전체 프레임 질감(크롬·유리·만화경·CRT·블렌드·피드백)은 `Off (Full)`이 자연스러워 기본값을 그대로 둡니다. 한 장면만 다르게 보고 싶으면 Effect Mask에서 `Off (Full)`로 바꾸면 됩니다.
+- **기본 마스크** — 표면·텍스처 이펙트(Disco · ASCII · Halftone · Dither · Mosaic · LEGO · Glitch · Pixel Sort · Chroma · Bloom · Slit-Scan)는 새로 추가해도 **Luma Range 마스크**로 시작합니다. 어두운 실루엣은 원본 그대로 두고 밝은 하이라이트에만 이펙트가 얹혀 훨씬 정리된 화면이 나옵니다(Disco 기본값 `Luma Min 0.30 · Luma Max 1.00 · Feather 0.10`). 색보정·톤 대체(노출·레벨·색상·그레이딩·듀오톤·임계값·열화상)와 전체 프레임 질감(크롬·유리·만화경·CRT·블렌드·피드백)은 `Off (Full)`이 자연스러워 기본값을 그대로 둡니다. 한 장면만 다르게 보고 싶으면 Effect Mask에서 `Off (Full)`로 바꾸면 됩니다.
 - **피사체 누끼** — 정지 이미지에서만 [U²-NetP](https://github.com/xuebinqin/U-2-Net)와 ONNX Runtime Web을 불러옵니다. 브라우저 워커가 320×320 입력을 한 번 처리하고 프리뷰와 내보내기가 결과를 공유합니다. 다른 이미지로 바꾸면 새 마스크를 만들고, 영상에서는 AI 마스크가 설정된 효과를 건너뜁니다.
 - **Image / Video Overlay** — 라이브러리에서 보조 레이어를 선택하거나 새 파일을 추가합니다. 보조 영상은 음소거 상태로 타임라인에 맞춰 반복됩니다. 룩 JSON은 라이브러리 ID만 저장하므로 다른 라이브러리에서는 파일을 다시 연결하세요.
 - **내보내기** — PNG 1×/2×/4×, JPG, 편집 가능한 SVG(그리드선 + 타이포 + 슬라이스), 60fps MP4(오디오 포함).
 
 ### 룩과 타임라인
 
-- 왼쪽 **Looks**는 현재 소스로 만든 룩 카드 78종과 **My Looks**를, **Effects**는 기본 샘플로 렌더한 개별 효과 카드 41종을 4:3 그리드로 보여 줍니다. Effects에서 카드를 선택하면 현재 셰이더 레이어의 종류가 바뀌고, 카테고리와 검색어는 탐색기를 접었다 펴도 유지됩니다.
+- 왼쪽 **Looks**는 현재 소스로 만든 룩 카드 78종과 **My Looks**를, **Effects**는 기본 샘플로 렌더한 개별 효과 카드 43종을 4:3 그리드로 보여 줍니다. Effects에서 카드를 선택하면 현재 셰이더 레이어의 종류가 바뀌고, 카테고리와 검색어는 탐색기를 접었다 펴도 유지됩니다.
 - **Shuffle**(`Shift+S`)은 켜진 효과의 수치만 흔들고 **Remix**(`Shift+R`)는 기존 룩 중 효과 1~3개 조합을 골라 변주합니다. 두 작업 모두 한 번의 Undo로 되돌릴 수 있고, 분할 비교와 원본 미리보기는 내보내기에 반영되지 않습니다.
 - 상단 **분할 비교** 버튼을 켜면 세로 비교선 왼쪽에 원본(BEFORE), 오른쪽에 적용 결과(AFTER)가 나뉘어 보이고 경계를 드래그할 수 있습니다. `Space`를 누르는 동안에는 전체 원본이 보이고 손을 떼면 되돌아옵니다.
 
-<p align="center"><img src="docs/screenshots/effects-cards.webp" width="860" alt="Effects 탭 — 셰이더 41종이 4:3 카드 그리드로 보이고 카테고리 칩과 검색창이 있는 화면"></p>
+<p align="center"><img src="docs/screenshots/effects-cards.webp" width="860" alt="Effects 탭 — 셰이더가 4:3 카드 그리드로 보이고 카테고리 칩과 검색창이 있는 화면"></p>
 <p align="center"><img src="docs/screenshots/effect-magpie.webp" width="860" alt="Magpie 적용 화면 — 화면 일부를 확대한 추적 상자와 연결선·숫자가 표시됨"></p>
 <p align="center"><img src="docs/screenshots/effect-linocut.webp" width="860" alt="Linocut 적용 화면 — 판화 해칭으로 변환된 결과"></p>
 <p align="center"><img src="docs/screenshots/split-compare.webp" width="860" alt="분할 비교 — 원본 BEFORE와 Linocut이 적용된 AFTER를 비교선으로 나눠 보는 화면"></p>
@@ -73,9 +75,9 @@ npm run dev        # http://localhost:5183
 
 루트에서 `npm ci --prefix packages/fract-mcp`와 `npm run build --prefix packages/fract-mcp`로 브리지를 준비하세요. `npm test`는 Studio, Flow, MCP, UI, 미디어, 프로시저럴 소스, 단일 효과 룩 픽셀 검사를 차례로 실행합니다. 브리지 패키지 자체는 `npm test --prefix packages/fract-mcp`로 검사합니다.
 
-`npm run test:ui`는 4:3 이펙트 카드(41장), `\` 콤팩트 레일, `Space` 홀드·분할 비교, `K` 재생 / 정지, `Shift+S` Shuffle · `Shift+R` Remix와 Undo 기록을 검사합니다.
+`npm run test:ui`는 4:3 이펙트 카드(43장), `\` 콤팩트 레일, `Space` 홀드·분할 비교, `K` 재생 / 정지, `Shift+S` Shuffle · `Shift+R` Remix와 Undo 기록을 검사합니다.
 
-`npm run test:effects`는 WebGL2에서 단일 효과 룩 8종의 Mix, 슬라이더 양 끝값, 선택 모드와 잉크·종이 색상을 검사합니다. `FRACT_CARDS=/tmp/fract-cards npm run test:effects`로 실행하면 샘플 05를 적용한 480×360 WebP 카드도 저장합니다.
+`npm run test:effects`는 WebGL2에서 단일 효과 룩 8종과 Slit-Scan·Specimen HUD의 Mix, 슬라이더 양 끝값, 선택 모드와 잉크·종이 색상을 검사합니다. Slit-Scan의 영상 시간 지연과 Specimen HUD의 최고점 추적도 확인합니다. `FRACT_CARDS=/tmp/fract-cards npm run test:effects`로 실행하면 샘플 05를 적용한 480×360 WebP 카드도 저장합니다.
 
 `FRACT_BENCH=1 npm run test:effects`는 Chromium의 기본 GPU 설정에서 원본과 각 룩의 480×360 프리뷰를 측정합니다. 20프레임을 예열한 뒤 90프레임의 평균 FPS와 프레임 간격의 95백분위수를 출력합니다. 출력에 표시된 WebGL 렌더러 이름으로 하드웨어 가속 여부를 확인하세요.
 

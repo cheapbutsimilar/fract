@@ -45,7 +45,7 @@ try {
     return imgs.every(i => i.naturalWidth >= 232 && i.naturalWidth * 3 === i.naturalHeight * 4);
   }));
   const beforeCards = await doc();
-  for (const kind of ['magpie', 'afterglow', 'slipstream', 'codeveil', 'opaline', 'tremor', 'risograph', 'linocut']) {
+  for (const kind of ['magpie', 'afterglow', 'slipstream', 'codeveil', 'opaline', 'tremor', 'risograph', 'linocut', 'slitscan', 'specimen']) {
     const card = cards.filter({ has: page.locator(`img[src$="/${kind}.webp"]`) });
     await card.click();
     await settle();

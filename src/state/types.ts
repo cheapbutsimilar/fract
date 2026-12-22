@@ -37,7 +37,9 @@ export type ExtShaderKind =
   | 'opaline'
   | 'tremor'
   | 'risograph'
-  | 'linocut';
+  | 'linocut'
+  | 'slitscan'
+  | 'specimen';
 
 export type ShaderKind = CoreShaderKind | ExtShaderKind;
 

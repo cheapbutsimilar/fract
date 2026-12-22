@@ -8,10 +8,12 @@ import { compile, freeTarget, hexToRgb, makeTarget, makeTexture, type GL, type P
 import type { Balance } from './balance';
 import { Masks, withMask } from './masks';
 import { MASK } from '../fx/params';
+import { SPECIMEN_INK } from '../fx/specimen';
 import { useSubject } from './subject';
 import { mediaAt } from '../state/media';
 import { LayerTextures } from './layers';
-import { drawHud } from './hud';
+import { FrameHistory } from './frames';
+import { drawHud, drawSpecimen } from './hud';
 import { hasMods, modValue, type Signals } from './mods';
 import { packCells, type Cell } from './quadtree';
 import * as S from './shaders';
@@ -127,6 +129,7 @@ export class Renderer {
   private pCells!: Program;
   private masks!: Masks;
   private layers!: LayerTextures;
+  private frames!: FrameHistory;
   private fx = new Map<ShaderKind, Fx>();
 
   private srcTex!: WebGLTexture;
@@ -229,6 +232,7 @@ export class Renderer {
     this.composite = null;
     this.masks = new Masks(gl);
     this.layers = new LayerTextures(gl);
+    this.frames = new FrameHistory(gl);
     this.history.clear();
     this.base = null;
     this.pp = [];
@@ -404,6 +408,7 @@ export class Renderer {
       freeTarget(this.gl, h.b);
     }
     this.history.clear();
+    this.frames.prune();
   }
 
   // ── 저수준 헬퍼 ──────────────────────────────────────────────────────
@@ -562,6 +567,20 @@ export class Renderer {
     return this.overlay(cur, this.hudTex, glowTex, hud.glow * 1.5 * (1 + f.reactHud * 1.5));
   }
 
+  /** Specimen HUD 의 계측 레이어를 TrackingHUD 와 같은 캔버스·텍스처에 그린다 */
+  private updateSpecimen(node: PipeNode, st: ShaderState, def: ShaderDef, f: FrameInput): void {
+    const val = (key: string): number => {
+      const d = def.params.find((p) => p.key === key)!;
+      return modValue(f.doc.mods, node.id, key, st.p[key] ?? d.def, d.min, d.max, f.signals);
+    };
+    drawSpecimen(this.hudCtx, this.w, this.h, f.tracks, {
+      ticks: val('ticks'), weight: val('weight'), speed: val('speed'), invert: (st.p.invert ?? 0) > 0.5,
+      color: SPECIMEN_INK[st.p.ramp ?? 0] ?? SPECIMEN_INK[0],
+    }, f.reactHud, f.time);
+    this.uploadCanvas(this.hudTex, this.hudCanvas, true);
+    this.hudEmpty = false;
+  }
+
   private updatePen(f: FrameInput): void {
     const pen = f.doc.pen;
     const k = this.penKey;
@@ -640,6 +659,12 @@ export class Renderer {
     let blurTex = this.black;
 
     if (st.kind === 'rim') this.updatePen(f);
+    if (src.specimen) this.updateSpecimen(node, st, def, f);
+    // 정지 이미지는 시간 축이 없으므로 히스토리를 만들지 않고 셰이더의 공간 변위만 쓴다.
+    if (src.frames && this.saved?.opts.video) {
+      this.frames.push(node.id, cur, f.time, this.w, this.h);
+      seen.add(node.id);
+    }
 
     if (fx.pre) {
       this.begin(fx.pre, this.half[0]);
@@ -693,6 +718,11 @@ export class Renderer {
       this.gl.uniform1i(main.u('u_media'), 7);
       this.gl.uniform1f(main.u('u_mediaAspect'), media.aspect);
       this.tex(7, media.tex);
+    }
+    if (src.frames) this.frames.bind(main, node.id);
+    if (src.specimen) {
+      this.gl.uniform1i(main.u('u_hud'), 8);
+      this.tex(8, this.hudTex);
     }
     this.tex(0, cur);
     this.tex(1, this.srcTex);
@@ -784,6 +814,7 @@ export class Renderer {
     }
     this.masks.finish();
     this.layers.finish();
+    this.frames.prune(seen);
     if (this.history.size > seen.size) {
       for (const [id, h] of this.history) {
         if (seen.has(id)) continue;
@@ -887,6 +918,7 @@ export class Renderer {
     this.curNode = null;
     this.masks.finish();
     this.layers.finish();
+    this.frames.prune(seen);
     if (this.history.size > seen.size) {
       for (const [id, h] of this.history) {
         if (seen.has(id)) continue;

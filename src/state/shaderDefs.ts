@@ -173,6 +173,7 @@ export const DEFAULT_EFFECT_MASK: Partial<Record<ShaderKind, Record<string, numb
   pixelsort: lumaMask(0.3),
   chroma: lumaMask(0.25, 0.15),
   bloom: lumaMask(0.3, 0.15),
+  slitscan: lumaMask(0.16, 0.16),
 };
 
 export function defaultShader(kind: ShaderKind, over?: Partial<ShaderState>): ShaderState {
