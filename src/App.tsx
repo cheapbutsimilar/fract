@@ -231,16 +231,20 @@ export default function App() {
           e.preventDefault();
           st.ui({ playing: !st.playing });
           break;
+        // A held key repeats: without the guard these toggles flicker and Inspire keeps cycling samples.
         case 'i':
         case 'I':
+          if (e.repeat) return;
           void inspire();
           break;
         case 'b':
         case 'B':
+          if (e.repeat) return;
           st.ui({ bypass: !st.bypass });
           break;
         case 'a':
         case 'A':
+          if (e.repeat) return;
           st.ui({ timelineOpen: !st.timelineOpen });
           break;
         case 'ArrowLeft':

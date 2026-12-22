@@ -105,6 +105,17 @@ try {
   assert.equal(await split(), -1);
   await page.keyboard.up('Space');
 
+  // A held key toggles once. Auto-repeat must not flip Bypass or the Audio panel back, or keep loading samples.
+  const flag = (key) => page.evaluate((key) => window.__fract.store.getState()[key], key);
+  for (const [key, state] of [['b', 'bypass'], ['a', 'timelineOpen']]) {
+    const before = await flag(state);
+    for (let i = 0; i < 4; i++) await page.keyboard.down(key);
+    await page.keyboard.up(key);
+    assert.equal(await flag(state), !before, key);
+    await page.keyboard.press(key);
+    assert.equal(await flag(state), before, key);
+  }
+
   // Each creative action is one undo step, including two actions inside the drag merge window.
   const snapshot = () => page.evaluate(() => {
     const { doc, lookId, shaderSel, past } = window.__fract.store.getState();
@@ -350,6 +361,23 @@ try {
   for (const el of [dialog, page.locator('[data-console-root]')]) {
     assert.ok(await el.evaluate((e) => e.scrollWidth <= e.clientWidth));
   }
+  // Holding I loads one sample. This runs last because Inspire replaces the source and the look.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('1');
+  await page.evaluate(() => {
+    window.sourceChanges = 0;
+    window.__fract.store.subscribe((s, prev) => {
+      if (s.source !== prev.source) window.sourceChanges++;
+    });
+  });
+  await page.keyboard.down('i');
+  await page.waitForFunction(() => window.sourceChanges === 1);
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.down('i');
+    await page.waitForTimeout(250);
+  }
+  await page.keyboard.up('i');
+  assert.equal(await page.evaluate(() => window.sourceChanges), 1);
   assert.deepEqual(errors, []);
   console.log('모드 탭 · 단축키 안내 · 브러시 크기([, ], Alt+우클릭) · 멀티 컬러 바 · 게스트 새로고침 초기화 통과');
 } finally {
