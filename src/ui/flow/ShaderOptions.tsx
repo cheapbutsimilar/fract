@@ -75,7 +75,7 @@ export function ShaderOptions({ node }: { node: PipeNode }) {
             ),
           )}
           {def.colors.map((c) => (
-            <ColorRow key={c.key} label={c.label} value={st.c[c.key] ?? c.def} onChange={(v) => a.setShaderColor(node.id, c.key, v)} />
+            <ColorRow key={c.key} label={t(c.label)} value={st.c[c.key] ?? c.def} onChange={(v) => a.setShaderColor(node.id, c.key, v)} />
           ))}
         </Section>
       )}

@@ -28,6 +28,7 @@ try {
     const { ZERO_SIGNALS } = await import('/src/engine/mods.ts');
     const { buildLook, LOOKS } = await import('/src/state/presets.ts');
     const { SHADER_DEFS } = await import('/src/state/shaderDefs.ts');
+    const { magpieLayout, magpieUnit } = await import('/src/fx/magpie.ts');
     const kinds = ['magpie', 'afterglow', 'slipstream', 'codeveil', 'opaline', 'tremor', 'risograph', 'linocut', 'slitscan', 'specimen'];
     const r = new Renderer(document.createElement('canvas'), { preserve: !benchmark });
     const img = new Image();
@@ -111,6 +112,100 @@ try {
       if (kind === 'risograph') shader.p.inks = 1;
       for (const { key } of def.colors) check(shader.c, key, ['#ff00ff', '#00ff00']);
       if (kind === 'risograph') shader.p.inks = inks;
+    }
+    // Magpie 연결선: 상자·원본 지점과 같은 배치로 그리고, 모양과 상관없이 상자를 덮지 않는다.
+    source(480);
+    {
+      const W = r.w, H = r.h;
+      const doc = structuredClone(docs.magpie);
+      doc.autoBalance = false;
+      const shader = doc.pipeline[0].shader;
+      const defaults = { ...shader.p };
+      const draw = (p, c = {}) => {
+        shader.p = { ...defaults, ...p };
+        shader.c = c;
+        return pixels(doc);
+      };
+      const fail = (message) => { throw Error('Magpie 연결선: ' + message); };
+      const at = (data, x, y) => [...data.subarray((H - 1 - Math.floor(y)) * W * 4 + Math.floor(x) * 4).subarray(0, 3)];
+      const isInk = (data, x, y) => at(data, x, y).every((v, i) => Math.abs(v - [255, 0, 0][i]) < 3);
+      const base = (() => { const d = buildLook({ nodes: [] }); d.autoBalance = false; return pixels(d); })();
+
+      // 이 설정이 생기기 전에 저장한 프리셋은 Straight + Chain 이다.
+      const current = draw({ connectors: 0, linkStyle: 0, lineWidth: 1.5 }, { lineColor: '#dbff40' });
+      const legacy = { ...defaults };
+      for (const key of ['connectors', 'linkStyle', 'lineWidth']) delete legacy[key];
+      shader.p = legacy;
+      shader.c = {};
+      if (!same(current, pixels(doc))) fail('파라미터가 없는 프리셋이 Straight + Chain 과 다름');
+
+      const unit = magpieUnit(H);
+      const { half, boxes } = magpieLayout(defaults.count, defaults.boxSize, defaults.shuffle, W, H, unit);
+      const edge = Math.floor(half + unit + 0.5);
+      const covered = (x, y) => boxes.some((b) => Math.max(Math.abs(x + 0.5 - b.x), Math.abs(y + 0.5 - b.y)) <= half + unit);
+      const none = draw({ connectors: 3 });
+      const ink = { lineColor: '#ff0000' };
+      const pairs = [
+        boxes.slice(1).map((b, i) => [boxes[i], b]),
+        boxes.map((b) => [b, { x: b.sx, y: b.sy }]),
+        boxes.map((b) => [b, { x: W / 2, y: H / 2 }]),
+      ];
+      const seen = [];
+      for (let linkStyle = 0; linkStyle < 5; linkStyle++) {
+        if (!same(none, draw({ connectors: 3, linkStyle }, ink))) fail('None 에서 선이 보임 ' + linkStyle);
+        for (let connectors = 0; connectors < 3; connectors++) {
+          const name = [linkStyle, connectors].join('/');
+          const out = draw({ connectors, linkStyle, lineWidth: 3 }, ink);
+          if (seen.some((prev) => same(prev, out))) fail('중복 출력 ' + name);
+          seen.push(out);
+          let drawn = 0;
+          for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+            const i = ((H - 1 - y) * W + x) * 4;
+            if (out[i] === none[i] && out[i + 1] === none[i + 1] && out[i + 2] === none[i + 2]) continue;
+            if (covered(x, y)) fail('상자를 덮음 ' + name);
+            drawn++;
+            // 직선·직각·모따기는 두 끝점이 만드는 사각형을 벗어나지 않는다(앵커·틱 여유 8px).
+            if (linkStyle < 3 && !pairs[connectors].some(([a, b]) =>
+              x > Math.min(a.x, b.x) - 8 && x < Math.max(a.x, b.x) + 8 && y > Math.min(a.y, b.y) - 8 && y < Math.max(a.y, b.y) + 8)) {
+              fail('경로 이탈 ' + name + ' ' + [x, y]);
+            }
+          }
+          if (!drawn) fail('선이 없음 ' + name);
+          const dots = connectors === 1 ? boxes.map((b) => [b.sx, b.sy]) : connectors === 2 ? [[W / 2, H / 2]] : [];
+          for (const [x, y] of dots) if (!covered(Math.floor(x), Math.floor(y)) && !isInk(out, x, y)) fail('앵커가 원본 지점과 어긋남 ' + name);
+          // 직각선은 상자 옆면 한가운데에서 나온다.
+          if (linkStyle === 1 && connectors === 0 && (!isInk(out, boxes[0].x + edge + 1, boxes[0].y) || !isInk(out, boxes[1].x - edge - 2, boxes[1].y))) {
+            fail('상자 변과 앵커가 어긋남');
+          }
+        }
+      }
+
+      // Mix 와 Effect Mask 는 선에도 똑같이 적용된다.
+      const elbow = { linkStyle: 1, lineWidth: 5 };
+      const full = draw(elbow, ink);
+      const [x, y] = [boxes[0].x + edge + 1, boxes[0].y];
+      shader.mix = 0.5;
+      const mixed = at(draw(elbow, ink), x, y);
+      shader.mix = 1;
+      const [from, to] = [at(base, x, y), at(full, x, y)];
+      if (mixed.some((v, i) => Math.abs(v - (from[i] + to[i]) / 2) > 2)) fail('Mix 가 적용되지 않음 ' + mixed);
+      const masked = draw({ ...elbow, fxMask: 4, fxShape: 1, fxX: 0.25, fxY: 0.5, fxW: 0.5, fxH: 2, fxFeather: 0 }, ink);
+      for (let i = 0; i < masked.length; i++) {
+        const px = (i >> 2) % W;
+        if (Math.abs(px - W / 2) > 2 && masked[i] !== (px < W / 2 ? full : base)[i]) fail('Effect Mask 가 적용되지 않음');
+      }
+
+      // Bolt 만 시간에 따라 움직인다.
+      const { time, reactHud } = frame;
+      for (let linkStyle = 0; linkStyle < 5; linkStyle++) {
+        const before = draw({ linkStyle });
+        frame.time = time + 0.5;
+        const moved = !same(before, draw({ linkStyle }));
+        Object.assign(frame, { time, reactHud: 1 });
+        const pulsed = !same(before, draw({ linkStyle }));
+        Object.assign(frame, { time, reactHud });
+        if (moved !== (linkStyle === 4) || !pulsed) fail('시간·펄스 반응 오류 ' + linkStyle);
+      }
     }
     // Slit-Scan 은 영상에서만 지난 프레임을 읽는다. 검은 화면이 흰색으로 바뀐 직후라면 스캔 끝 쪽 슬릿에는 아직 검은 화면이 남는다.
     const flat = document.createElement('canvas');
@@ -206,7 +301,7 @@ try {
       writeFileSync(join(dir, kind + '.webp'), Buffer.from(url.split(',')[1], 'base64'));
     }
   }
-  console.log('WebGL2 효과 10종 · 슬릿 시간 지연 · 열점 추적 · Mix · 파라미터 ' + result.controls + '개 픽셀 검사 통과');
+  console.log('WebGL2 효과 10종 · 슬릿 시간 지연 · 열점 추적 · Magpie 연결선 5×4 · Mix · 파라미터 ' + result.controls + '개 픽셀 검사 통과');
 } finally {
   await browser?.close();
   await server.close();

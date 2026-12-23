@@ -2,6 +2,7 @@
 import type { HudParams } from '../state/types';
 import type { Track } from './tracker';
 import { FONT_MONO } from './typo';
+import { magpieLayout, magpieUnit } from '../fx/magpie';
 
 type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -589,4 +590,103 @@ export function drawSpecimen(ctx: Ctx2D, W: number, H: number, tracks: Track[], 
     ctx.fillRect(peak.x - lw, peak.y - lw, lw * 2, lw * 2);
   }
   ctx.globalAlpha = 1;
+}
+
+// ── Magpie 연결선 ─────────────────────────────────────────────────────
+export interface MagpieParams {
+  count: number;
+  boxSize: number;
+  shuffle: number;
+  /** 0 Chain · 1 To source · 2 Hub · 3 None */
+  connectors: number;
+  linkStyle: number;
+  lineWidth: number;
+  color: string;
+}
+
+/** linkStyle 옵션 순서와 같다 */
+const MAGPIE_LINKS: HudParams['link'][] = ['line', 'elbow', 'chamfer', 'curve', 'bolt'];
+
+/**
+ * 두 중심을 잇는 선이 상자 밖으로 나오는 양 끝점. ra·rb 는 중심에서 끝점까지의 거리(점이면 0)다.
+ * 선이 상자에 모두 가려지면 null.
+ */
+function magpieEnds(a: Point, b: Point, ra: number, rb: number, ortho: boolean): [Point, Point] | null {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const span = Math.max(Math.abs(dx), Math.abs(dy));
+  if (span <= ra + rb) return null;
+  if (!ortho) {
+    return [{ x: a.x + (dx * ra) / span, y: a.y + (dy * ra) / span }, { x: b.x - (dx * rb) / span, y: b.y - (dy * rb) / span }];
+  }
+  if (Math.abs(dx) > ra + rb) {
+    const side = Math.sign(dx);
+    return [{ x: a.x + side * ra, y: a.y }, { x: b.x - side * rb, y: b.y }];
+  }
+  // 위아래로 놓여 옆면끼리 마주 보지 않으면 수직선으로 잇는다.
+  const x = a.x + (ra + rb ? (dx * ra) / (ra + rb) : 0);
+  const side = Math.sign(dy);
+  return [{ x, y: a.y + side * ra }, { x, y: b.y - side * rb }];
+}
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+/**
+ * Magpie 상자의 연결선 레이어. 셰이더가 상자 밖에만 합성하므로 상자를 덮지 않는다.
+ * 끝점을 상자 중심에 두면 앵커와 틱이 상자에 가려지므로 상자 바깥 변에 붙인다.
+ */
+export function drawMagpieLinks(ctx: Ctx2D, W: number, H: number, p: MagpieParams, time: number, pulse: number): void {
+  ctx.clearRect(0, 0, W, H);
+  const s = H / 1080;
+  const unit = magpieUnit(H);
+  const { half, boxes } = magpieLayout(p.count, p.boxSize, p.shuffle, W, H, unit);
+  const kind = MAGPIE_LINKS[p.linkStyle] ?? 'line';
+  const ortho = kind === 'elbow' || kind === 'chamfer';
+  const lw = p.lineWidth * s * (1 + pulse * 0.7);
+  // 직각선은 정수 굵기라야 linkPath 의 픽셀 스냅이 선명하게 떨어진다.
+  const width = ortho && lw > 1 ? Math.round(lw) : lw;
+  // 셰이더가 칠하는 상자의 바깥 변(테두리 포함)
+  const edge = Math.floor(half + unit + 0.5);
+  const r = 2.5 * s + lw;
+  ctx.globalAlpha = 1;
+  ctx.lineJoin = 'miter';
+  ctx.lineCap = 'butt';
+  ctx.lineWidth = width;
+  ctx.strokeStyle = p.color;
+  ctx.fillStyle = p.color;
+
+  const anchor = (at: Point, size = r): void => ctx.fillRect(at.x - size, at.y - size, size * 2, size * 2);
+  const link = (ends: [Point, Point], seed: number): void => {
+    // linkPath 의 모따기는 왼쪽에서 오른쪽으로 가는 선을 전제로 한다.
+    const [a, b] = ends[0].x <= ends[1].x ? ends : [ends[1], ends[0]];
+    ctx.stroke(new Path2D(linkPath(width, kind, a.x, a.y, b.x, b.y, seed, time, pulse)));
+  };
+
+  if (p.connectors === 0) {
+    for (let i = 1; i < boxes.length; i++) {
+      const ends = magpieEnds(boxes[i - 1], boxes[i], edge + r, edge + r, ortho);
+      if (!ends) continue;
+      link(ends, i);
+      ends.forEach((at) => anchor(at));
+    }
+  } else if (p.connectors === 1) {
+    boxes.forEach((box, i) => {
+      const at = { x: box.sx, y: box.sy };
+      const ends = magpieEnds(box, at, edge + (ortho ? width / 2 : 0), 0, ortho);
+      if (ends) link(ends, i);
+      anchor(at, 1.5 * s + lw);
+    });
+  } else if (p.connectors === 2 && boxes.length) {
+    const hub = { x: W / 2, y: H / 2 };
+    boxes.forEach((box, i) => {
+      const ends = magpieEnds(box, hub, edge + r, 0, ortho);
+      if (!ends) return;
+      link(ends, i);
+      anchor(ends[0]);
+    });
+    anchor(hub);
+  }
 }

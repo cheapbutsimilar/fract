@@ -86,5 +86,7 @@ export interface FxSource {
   frames?: boolean;
   /** TrackingHUD 트랙으로 그린 표본 계측 레이어를 u_hud 로 받는다 */
   specimen?: boolean;
+  /** 상자 배치(magpieLayout)를 u_spots 로, 연결선 레이어를 u_hud 로 받는다 */
+  magpie?: boolean;
 }
 
