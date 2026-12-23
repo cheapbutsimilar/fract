@@ -328,6 +328,57 @@ try {
       await page.locator(scope).getByRole('combobox', { name, exact: true }).waitFor({ timeout: 5000 });
     }
   }
+  // Magpie 연결선: 이전 프리셋(파라미터 없음)은 Straight + Chain 으로 열리고, 두 언어·두 화면에서 모든 선택지를 고를 수 있다
+  const magpieId = await page.evaluate(() => {
+    const s = window.__fract.store.getState();
+    s.flowAdd({ type: 'shader', kind: 'magpie' });
+    const { id } = window.__fract.store.getState().doc.pipeline.find((n) => n.shader?.kind === 'magpie');
+    s.mutate((d) => ({
+      ...d,
+      pipeline: d.pipeline.map((n) => {
+        if (n.id !== id) return n;
+        const { connectors, linkStyle, lineWidth, ...p } = n.shader.p;
+        return { ...n, shader: { ...n.shader, p, c: {} } };
+      }),
+    }));
+    s.ui({ shaderSel: id, tab: 'shader' });
+    return id;
+  });
+  const magpie = async () => (await doc()).pipeline.find((n) => n.id === magpieId).shader;
+  const magpieUi = {
+    en: {
+      connectors: ['Connector Lines', ['Chain', 'To source', 'Hub', 'None']],
+      linkStyle: ['Link Style', ['Straight', 'Elbow', 'Chamfer', 'Curve', 'Bolt']],
+      width: 'Line Width', color: 'Line Color',
+    },
+    ko: {
+      connectors: ['연결선', ['순서대로', '원본 지점으로', '중심으로', '없음']],
+      linkStyle: ['연결선 모양', ['직선', '직각', '모따기 (45°)', '곡선', '번개']],
+      width: '선 두께', color: '선 색상',
+    },
+  };
+  for (const [lang, labels] of Object.entries(magpieUi)) {
+    await page.evaluate((lang) => window.__fract.store.getState().setLang(lang), lang);
+    for (const [key, scope] of [['2', '[data-flow-scroll]'], ['1', 'aside']]) {
+      await page.keyboard.press(key);
+      // 다른 노드에도 같은 이름의 선 두께·색상 설정이 있다
+      const section = page.locator(scope).locator('section').filter({ has: page.getByRole('combobox', { name: labels.linkStyle[0], exact: true }) });
+      for (const param of ['connectors', 'linkStyle']) {
+        const [name, options] = labels[param];
+        const select = section.getByRole('combobox', { name, exact: true });
+        await select.waitFor({ timeout: 5000 });
+        assert.deepEqual(await select.locator('option').allTextContents(), options);
+        assert.equal(await select.evaluate((el) => el.selectedOptions[0].textContent), options[0]);
+        for (const i of [...options.keys()].reverse()) {
+          await select.selectOption({ label: options[i] });
+          assert.equal((await magpie()).p[param], i);
+        }
+        await select.blur();
+      }
+      await section.getByRole('slider', { name: labels.width, exact: true }).waitFor({ timeout: 5000 });
+      assert.equal(await section.getByLabel(labels.color, { exact: true }).inputValue(), '#dbff40');
+    }
+  }
   await settle();
   await page.reload();
   await page.waitForFunction(() => window.__fract?.store.getState().source);

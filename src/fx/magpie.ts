@@ -1,5 +1,44 @@
 import { adjustment } from './adjustments';
-import { f, sel } from './params';
+import { col, f, sel, type FxModule } from './params';
+
+// 정규화 좌표(y-up). xy는 상자 위치, zw는 확대할 원본 지점이다.
+const ANCHOR = [
+  [0.10, 0.73, 0.54, 0.91], [0.47, 0.62, 0.18, 0.77],
+  [0.88, 0.90, 0.38, 0.33], [0.79, 0.29, 0.05, 0.13],
+  [0.26, 0.13, 0.71, 0.62], [0.53, 0.05, 0.12, 0.45],
+  [0.96, 0.57, 0.33, 0.18], [0.35, 0.97, 0.51, 0.72],
+  [0.01, 0.36, 0.89, 0.42], [0.55, 0.34, 0.45, 0.55],
+];
+
+export interface MagpieLayout {
+  /** 상자 한 변의 절반(테두리 제외) */
+  half: number;
+  /** 캔버스 좌표(px, y-down). x·y는 상자 중심, sx·sy는 확대할 원본 지점 */
+  boxes: { x: number; y: number; sx: number; sy: number }[];
+}
+
+/** 테두리·숫자 태그의 기본 단위(px) */
+export const magpieUnit = (H: number): number => Math.max(1, Math.round(H / 540));
+
+/** 프레임마다 같은 배치. 셰이더의 상자와 연결선 오버레이(engine/hud.ts)가 이 값을 함께 쓴다. */
+export function magpieLayout(count: number, boxSize: number, shuffle: number, W: number, H: number, unit: number): MagpieLayout {
+  const half = 0.5 * boxSize * Math.min(W, H);
+  const margin = half + unit * 3;
+  const seed = Math.round(shuffle);
+  const at = (v: number, step: number, size: number): number => {
+    const k = v + seed * step;
+    return margin + (size - margin * 2) * (k - Math.floor(k));
+  };
+  return {
+    half,
+    boxes: ANCHOR.slice(0, Math.max(0, Math.round(count))).map(([x, y, sx, sy]) => ({
+      x: Math.floor(at(x, 0.317, W)),
+      y: H - Math.floor(at(y, 0.463, H)),
+      sx: at(sx, 0.573, W),
+      sy: H - at(sy, 0.733, H),
+    })),
+  };
+}
 
 // 3×5 비트 숫자. 작은 프리뷰에서도 한 칸은 최소 한 픽셀을 차지한다.
 const digits = [
@@ -7,7 +46,7 @@ const digits = [
   '111100111001111', '111100111101111', '111001001001001', '111101111101111', '111101111001111',
 ].map(bits => parseInt(bits, 2));
 
-export const magpie = adjustment({
+const fx = adjustment({
   kind: 'magpie', label: 'Magpie', cat: 'composite',
   blurb: '화면 일부를 확대해 연결선과 숫자가 달린 추적 상자에 표시합니다',
   params: [
@@ -17,37 +56,23 @@ export const magpie = adjustment({
     f('shuffle', 'Shuffle', 0, 100, 0, 1),
     sel('mode', 'Mode', ['Zoom', 'Mono', 'Invert', 'Thermal', 'Pixel', 'Blur']),
     sel('connectors', 'Connector Lines', ['Chain', 'To source', 'Hub', 'None']),
+    sel('linkStyle', 'Link Style', ['Straight', 'Elbow', 'Chamfer', 'Curve', 'Bolt']),
+    f('lineWidth', 'Line Width', 0.5, 5, 1.5, 0.1),
     sel('readout', 'Readout', ['Brightness', 'Number', 'Off']),
   ],
-  colors: [],
+  colors: [col('lineColor', 'Line Color', '#dbff40')],
 }, `
   vec2 p = v_uv * u_res;
-  float unit = max(1.0, floor(2.0 * u_px + 0.5));
-  float halfSide = 0.5 * u_boxSize * min(u_res.x, u_res.y);
-  vec2 margin = vec2(halfSide + unit * 3.0);
-  vec2 hub = u_res * 0.5;
-  vec2 prev = hub;
-  float wire = 0.0;
+  float halfSide = u_frame.x, unit = u_frame.y;
   vec3 accent = vec3(0.86, 1.0, 0.25);
 
   int box = 0;
   vec2 q = vec2(0), origin = vec2(0);
-  float seed = floor(u_shuffle + 0.5);
-  for (int i = 0; i < 10; ++i) {
-    if (float(i) >= floor(u_count + 0.5)) break;
-    // 프레임마다 같은 배치. xy는 상자 위치, zw는 확대할 원본 지점이다.
-    vec4 loc = fract(ANCHOR[i] + seed * vec4(0.317, 0.463, 0.573, 0.733));
-    vec2 center = floor(mix(margin, u_res - margin, loc.xy));
-    vec2 sampleAt = mix(margin, u_res - margin, loc.zw);
+  for (int i = 0; i < u_spotCount; ++i) {
+    // 배치는 y-down 이다.
+    vec2 center = vec2(u_spots[i].x, u_res.y - u_spots[i].y);
+    vec2 sampleAt = vec2(u_spots[i].z, u_res.y - u_spots[i].w);
     vec2 delta = p - center;
-    if (u_connectors < 2.5 && (i > 0 || u_connectors > 0.5)) {
-      vec2 end = u_connectors < 0.5 ? prev : (u_connectors < 1.5 ? sampleAt : hub);
-      vec2 v = end - center;
-      float d = length(delta - v * clamp(dot(delta, v) / max(dot(v,v), 1.0), 0.0, 1.0));
-      if (u_connectors > 0.5) d = min(d, length(p - end) - 1.8 * unit);
-      wire = max(wire, 1.0 - smoothstep(0.25 * unit, 0.25 * unit + 0.9, d));
-    }
-    prev = center;
     if (max(abs(delta.x), abs(delta.y)) <= halfSide + unit) {
       box = i + 1;
       origin = sampleAt;
@@ -55,9 +80,12 @@ export const magpie = adjustment({
     }
   }
 
-  // 겹친 영역은 맨 위 상자 한 번만 샘플링한다.
+  // 겹친 영역은 맨 위 상자 한 번만 샘플링한다. 연결선은 상자 밖에만 합성해 항상 상자 뒤에 놓인다.
   if (box == 0) {
-    c = mix(base, accent, wire);
+    if (u_connectors < 2.5) {
+      vec4 link = texture(u_hud, v_uv);
+      c = base * (1.0 - link.a) + link.rgb;
+    }
   } else {
     vec2 edge = abs(q) - halfSide;
     float d = max(edge.x, edge.y);
@@ -90,10 +118,9 @@ export const magpie = adjustment({
   }
 `, `
 const int DIGITS[10] = int[10](${digits.join(', ')});
-const vec4 ANCHOR[10] = vec4[10](
-  vec4(0.10,0.73, 0.54,0.91), vec4(0.47,0.62, 0.18,0.77),
-  vec4(0.88,0.90, 0.38,0.33), vec4(0.79,0.29, 0.05,0.13),
-  vec4(0.26,0.13, 0.71,0.62), vec4(0.53,0.05, 0.12,0.45),
-  vec4(0.96,0.57, 0.33,0.18), vec4(0.35,0.97, 0.51,0.72),
-  vec4(0.01,0.36, 0.89,0.42), vec4(0.55,0.34, 0.45,0.55)
-);`);
+uniform sampler2D u_hud;
+uniform int u_spotCount;
+uniform vec4 u_spots[10];
+uniform vec2 u_frame;`);
+
+export const magpie: FxModule = { ...fx, source: { ...fx.source, magpie: true } };

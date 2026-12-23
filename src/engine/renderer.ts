@@ -8,12 +8,13 @@ import { compile, freeTarget, hexToRgb, makeTarget, makeTexture, type GL, type P
 import type { Balance } from './balance';
 import { Masks, withMask } from './masks';
 import { MASK } from '../fx/params';
+import { magpieLayout, magpieUnit } from '../fx/magpie';
 import { SPECIMEN_INK } from '../fx/specimen';
 import { useSubject } from './subject';
 import { mediaAt } from '../state/media';
 import { LayerTextures } from './layers';
 import { FrameHistory } from './frames';
-import { drawHud, drawSpecimen } from './hud';
+import { drawHud, drawMagpieLinks, drawSpecimen } from './hud';
 import { hasMods, modValue, type Signals } from './mods';
 import { packCells, type Cell } from './quadtree';
 import * as S from './shaders';
@@ -581,6 +582,31 @@ export class Renderer {
     this.hudEmpty = false;
   }
 
+  /** Magpie 의 상자 배치를 셰이더에 넘기고, 같은 배치로 그린 연결선을 TrackingHUD 와 같은 텍스처에 올린다 */
+  private bindMagpie(main: Program, node: PipeNode, st: ShaderState, def: ShaderDef, f: FrameInput): void {
+    const gl = this.gl;
+    const val = (key: string): number => {
+      const d = def.params.find((p) => p.key === key)!;
+      const base = st.p[key] ?? d.def;
+      return d.options ? base : modValue(f.doc.mods, node.id, key, base, d.min, d.max, f.signals);
+    };
+    const p = {
+      count: val('count'), boxSize: val('boxSize'), shuffle: val('shuffle'),
+      connectors: val('connectors'), linkStyle: val('linkStyle'), lineWidth: val('lineWidth'),
+      color: st.c.lineColor ?? def.colors[0].def,
+    };
+    const unit = magpieUnit(this.h);
+    const { half, boxes } = magpieLayout(p.count, p.boxSize, p.shuffle, this.w, this.h, unit);
+    gl.uniform2f(main.u('u_frame'), half, unit);
+    gl.uniform1i(main.u('u_spotCount'), boxes.length);
+    if (boxes.length) gl.uniform4fv(main.u('u_spots[0]'), boxes.flatMap((b) => [b.x, b.y, b.sx, b.sy]));
+    if (p.connectors < 3) {
+      drawMagpieLinks(this.hudCtx, this.w, this.h, p, f.time, f.reactHud);
+      this.uploadCanvas(this.hudTex, this.hudCanvas, true);
+      this.hudEmpty = false;
+    }
+  }
+
   private updatePen(f: FrameInput): void {
     const pen = f.doc.pen;
     const k = this.penKey;
@@ -720,7 +746,8 @@ export class Renderer {
       this.tex(7, media.tex);
     }
     if (src.frames) this.frames.bind(main, node.id);
-    if (src.specimen) {
+    if (src.magpie) this.bindMagpie(main, node, st, def, f);
+    if (src.specimen || src.magpie) {
       this.gl.uniform1i(main.u('u_hud'), 8);
       this.tex(8, this.hudTex);
     }

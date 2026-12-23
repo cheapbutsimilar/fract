@@ -33,6 +33,7 @@ npm run dev        # http://localhost:5183
 - **Tracking HUD** — 배경과의 명암 차이로 피사체를 추정하고, 움직임 에너지와 Shi–Tomasi 코너를 추적합니다. 밝기와 엣지 모드도 사용할 수 있습니다. EMA와 히스테리시스로 위치와 ID를 안정화합니다. 사각·L-프레임·크로스헤어·타원·레티클 스타일, 직선·곡선·번개·직각·45° 모따기 연결선, 블룸.
 - **셰이더 43종** — 코어 8종(Rim Light, Shadow + Reflection, Color Threshold, Dual Bitmap, Liquid Chrome, Thermal Heat Trace, Acid Negative, Night Vision & CRT 98)에 더해 ASCII / Glyph Matrix·하프톤·디더·픽셀소트·데이터모시·유리 굴절·색수차·블룸·블렌드·글리치·듀오톤·만화경·스케치·**Pixel Art / Mosaic · LEGO · Disco**, 그리고 **Magpie · Afterglow · Slipstream · Codeveil · Opaline · Tremor · Risograph · Linocut · Slit-Scan · Specimen HUD**를 지원합니다. 노출·대비, 레벨·커브, 색상·채도, 컬러 그레이딩, 미디어 합성, 변형·타일, 블러·그레인, 피드백, 노이즈 변위도 추가할 수 있습니다.
 - **단일 효과 룩** — Looks에서 Magpie(화면 일부를 확대해 연결선·숫자가 달린 추적 상자), Afterglow(밝은 윤곽에서 번지는 빛과 잔상), Slipstream(방사형 빛줄기), Codeveil(코드·블록 글리치), Opaline(등고선), Tremor(파형 왜곡과 색 채널 분리), Risograph(2·3도 별색 망점 인쇄), Linocut(목판화 해칭)을 검색하세요. 현재 소스로 만든 4:3 카드를 누르면 해당 효과를 바로 편집할 수 있습니다.
+- **Magpie 연결선** — `Connector Lines`에서 잇는 방식(순서대로 · 원본 지점으로 · 중심으로 · 없음)을, `Link Style`에서 모양(직선 · 직각 · 45° 모따기 · 곡선 · 번개)을 고르고 두께와 색상을 바꿉니다. TrackingHUD와 같은 벡터 경로로 그리며 항상 확대 상자 뒤에 놓입니다.
 - **Slit-Scan** — 화면을 슬릿으로 나누고 슬릿마다 다른 순간을 읽어 X-ray 필름과 크롬 톤으로 이어 붙입니다. 영상에서는 `Time Delay`가 스캔 방향으로 갈수록 최대 1초 전의 프레임을 보여 주고, 정지 이미지에서는 `Displacement`가 슬릿마다 읽는 위치를 옮겨 같은 결을 만듭니다. 방향은 가로·세로·방사형입니다.
 - **Specimen HUD** — 명암을 Cold → Hot 팔레트(Ironbow · Spectrum · X-Ray)로 바꾸고 `Threshold`보다 뜨거운 영역에 추적 상자, 눈금자, 좌표와 최고점을 표시합니다. 열화상은 화면 전체, 원본과 혼합, 뜨거운 영역만 중에서 고릅니다. TrackingHUD와 같은 추적기를 쓰며, TrackingHUD를 함께 켜면 그 설정과 추적 결과를 공유합니다.
 - **ASCII 문자 세트 6종** — 아스키 명암·블록·0/1·매트릭스·점자에 **Alphanum**(영숫자 + 기호, `c a b 7 + 2 4 0 …`)을 더했습니다. Alphanum은 `Cell Padding`으로 글리프 사이를 띄우고, `Noise Amount`·`Noise Speed`로 셀마다 글리프를 흩어 성기게 만들며, `Black Cutoff`로 어두운 셀을 아예 비웁니다. 컷오프는 **원본 휘도**로 판단해서 `Auto Levels`·대비가 켜져 있어도 검은 배경이 글리프로 메워지지 않고, 비운 셀은 검은 판 대신 원본을 그대로 남깁니다.
@@ -53,6 +54,8 @@ npm run dev        # http://localhost:5183
 
 <p align="center"><img src="docs/screenshots/effects-cards.webp" width="860" alt="Effects 탭 — 셰이더가 4:3 카드 그리드로 보이고 카테고리 칩과 검색창이 있는 화면"></p>
 <p align="center"><img src="docs/screenshots/effect-magpie.webp" width="860" alt="Magpie 적용 화면 — 화면 일부를 확대한 추적 상자와 연결선·숫자가 표시됨"></p>
+
+<p align="center"><img src="docs/screenshots/magpie-links.webp" width="860" alt="Magpie 연결선 비교 — Elbow, Chamfer, Curve, Bolt"></p>
 <p align="center"><img src="docs/screenshots/effect-linocut.webp" width="860" alt="Linocut 적용 화면 — 판화 해칭으로 변환된 결과"></p>
 <p align="center"><img src="docs/screenshots/split-compare.webp" width="860" alt="분할 비교 — 원본 BEFORE와 Linocut이 적용된 AFTER를 비교선으로 나눠 보는 화면"></p>
 
@@ -77,7 +80,7 @@ npm run dev        # http://localhost:5183
 
 `npm run test:ui`는 4:3 이펙트 카드(43장), `\` 콤팩트 레일, `Space` 홀드·분할 비교, `K` 재생 / 정지, `Shift+S` Shuffle · `Shift+R` Remix와 Undo 기록을 검사합니다.
 
-`npm run test:effects`는 WebGL2에서 단일 효과 룩 8종과 Slit-Scan·Specimen HUD의 Mix, 슬라이더 양 끝값, 선택 모드와 잉크·종이 색상을 검사합니다. Slit-Scan의 영상 시간 지연과 Specimen HUD의 최고점 추적도 확인합니다. `FRACT_CARDS=/tmp/fract-cards npm run test:effects`로 실행하면 샘플 05를 적용한 480×360 WebP 카드도 저장합니다.
+`npm run test:effects`는 WebGL2에서 단일 효과 룩 8종과 Slit-Scan·Specimen HUD의 Mix, 슬라이더 양 끝값, 선택 모드와 잉크·종이 색상을 검사합니다. Slit-Scan의 영상 시간 지연과 Specimen HUD의 최고점 추적, Magpie 연결선 5종 × 4방식의 배치와 레이어 순서도 확인합니다. `FRACT_CARDS=/tmp/fract-cards npm run test:effects`로 실행하면 샘플 05를 적용한 480×360 WebP 카드도 저장합니다.
 
 `FRACT_BENCH=1 npm run test:effects`는 Chromium의 기본 GPU 설정에서 원본과 각 룩의 480×360 프리뷰를 측정합니다. 20프레임을 예열한 뒤 90프레임의 평균 FPS와 프레임 간격의 95백분위수를 출력합니다. 출력에 표시된 WebGL 렌더러 이름으로 하드웨어 가속 여부를 확인하세요.
 
