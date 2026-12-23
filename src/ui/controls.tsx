@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { T } from '../state/i18n';
+import { NumberField } from './NumberField';
 
 export const cx = (...a: (string | false | null | undefined)[]): string => a.filter(Boolean).join(' ');
 
@@ -32,7 +33,8 @@ export function Slider({
   min,
   max,
   step = 0.01,
-  unit = '',
+  unit,
+  scale,
   def,
   display,
   onChange,
@@ -43,15 +45,16 @@ export function Slider({
   max: number;
   step?: number;
   unit?: string;
+  /** 저장값 → 표시값 비율 (NumberField) */
+  scale?: number;
   def?: number;
   display?: string;
   onChange: (v: number) => void;
 }) {
   const pct = ((value - min) / (max - min)) * 100;
-  const text = display ?? `${step >= 1 ? Math.round(value) : value.toFixed(2)}${unit}`;
   return (
-    <label className="block">
-      <span className="flex items-baseline justify-between">
+    <div>
+      <span className="flex items-center justify-between gap-2">
         <span
           className="text-[12px] text-fg2"
           title={def !== undefined ? T('더블클릭: 기본값으로') : undefined}
@@ -59,7 +62,7 @@ export function Slider({
         >
           {label}
         </span>
-        <span className="font-mono text-[10.5px] tabular-nums text-fg3">{text}</span>
+        <NumberField label={label} value={value} min={min} max={max} step={step} scale={scale} unit={unit} display={display} onChange={onChange} />
       </span>
       <input
         type="range"
@@ -72,7 +75,7 @@ export function Slider({
         style={{ '--p': `${Math.max(0, Math.min(100, pct))}%` } as CSSProperties}
         onChange={(e) => onChange(Number(e.target.value))}
       />
-    </label>
+    </div>
   );
 }
 

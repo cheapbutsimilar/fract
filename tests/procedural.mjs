@@ -47,12 +47,17 @@ try {
     engine.seek(0);
     return { source: s.source, look: s.lookId, doc: s.doc };
   });
-  assert.equal(initial.source.name, '05-bokeh-bloom.jpg');
-  assert.equal(initial.look, 'tracking-ascii');
+  assert.equal(initial.source.name, '06-monitor-garden.jpg');
+  assert.equal(initial.look, 'thermal-magpie');
   assert.deepEqual(
     initial.doc.pipeline.filter(n => n.enabled).map(n => n.shader?.kind ?? n.type),
-    ['ascii', 'hud'],
+    ['magpie'],
   );
+  // 아래 장면 추적 검사는 TrackingHUD 가 켜진 룩에서 진행한다
+  initial.doc = await page.evaluate(() => {
+    window.__fract.store.getState().applyLook('tracking-ascii');
+    return window.__fract.store.getState().doc;
+  });
   assert.equal((await settings()).mode, 'media');
   await settle();
   if (dir) await page.screenshot({ path: dir + '/studio.png' });

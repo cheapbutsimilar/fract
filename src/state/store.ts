@@ -203,8 +203,8 @@ let toastTimer = 0;
 const toggle = (list: string[], v: string): string[] => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
 // 게스트 새로고침은 항상 깨끗하게 시작한다. 로그인 세션이 확인되면 App 이 저장본을 한 번 복원한다.
-/** 첫 진입에 바로 보여 주는 대표 룩 — 문자 매트릭스 + 추적 HUD(05-bokeh-bloom) */
-export const ENTRY_LOOK_ID = 'tracking-ascii';
+/** 첫 진입에 바로 보여 주는 대표 룩 — 열화상 Magpie(06-monitor-garden) */
+export const ENTRY_LOOK_ID = 'thermal-magpie';
 
 /** 저장본이 없는 첫 실행의 기본 문서 — 대표 룩으로 시작해 첫 화면이 살아 있게 한다 */
 const ENTRY_SPEC = LOOKS.find((l) => l.id === ENTRY_LOOK_ID) ?? LOOKS[0];

@@ -6,7 +6,7 @@
 
 **[▶ FRACT 웹 스튜디오 바로 열기](https://cheapbutsimilar.github.io/fract/)**
 
-<p align="center"><img src="docs/screenshots/studio.webp" width="860" alt="FRACT Studio 첫 화면 — 05-bokeh-bloom.jpg 위에 Tracking ASCII와 TrackingHUD가 적용되고, 왼쪽 탐색기에 룩 78종과 단일 효과 룩 카드가 4:3 카드로 보이는 화면"></p>
+<p align="center"><img src="docs/screenshots/studio.webp" width="860" alt="FRACT Studio 첫 화면 — 06-monitor-garden.jpg 위에 Thermal Magpie가 적용되고, 왼쪽 탐색기에 룩 79종과 단일 효과 룩 카드가 4:3 카드로 보이는 화면"></p>
 
 ## 시작하기
 
@@ -28,7 +28,7 @@ npm run dev        # http://localhost:5183
 ## 기능
 
 - **Grid Stretch & Swiss Typo** — Sobel 엣지와 명암/알파 분산 기반 쿼드트리로 화면을 나누고 셀 단위로 픽셀을 늘립니다. 시드 잠금, 셀 클릭(원본 고정 / 방향 반전 / 추가 분할), 와이어프레임·인덱스·단어 자동 배치(한/영/일 커스텀 단어장), 하이라이트 바.
-- **Signature Looks** — 첫 화면은 `Tracking ASCII`(05-bokeh-bloom 위에 문자 매트릭스 + TrackingHUD)로 시작합니다. Inspire(I)는 38개 샘플 미디어(영상 4편 + 이미지 34장)에 그 색감·피사체에 맞춰 손으로 고른 룩을 1:1로 짝지어 함께 보여 줍니다(Luminous ASCII · LEGO Brick · Disco Sparkle · Pixel Mosaic · Crosshatch Print · Diagonal Print 등). 같은 순서로 돌면 같은 결과가 나오고, 매체마다 영상과 이미지가 번갈아 나옵니다. 내장 룩은 단일 효과 룩 8종을 포함해 78종입니다.
+- **Signature Looks** — 첫 화면은 `Thermal Magpie`(06-monitor-garden 위에 열화상 확대 상자 + 45° 연결선)로 시작합니다. Inspire(I)는 38개 샘플 미디어(영상 4편 + 이미지 34장)에 그 색감·피사체에 맞춰 손으로 고른 룩을 1:1로 짝지어 함께 보여 줍니다(Luminous ASCII · LEGO Brick · Disco Sparkle · Pixel Mosaic · Crosshatch Print · Diagonal Print 등). 같은 순서로 돌면 같은 결과가 나오고, 매체마다 영상과 이미지가 번갈아 나옵니다. 내장 룩은 단일 효과 룩 8종을 포함해 79종입니다.
 - **4:3 이펙트 카드** — 왼쪽 탐색기의 **Effects** 탭(Studio)은 셰이더 43종을, **Nodes** 탭(Flow)은 레이어 3종(Grid Stretch · Swiss Typo · TrackingHUD)을 더한 46장을 4:3 카드 그리드로 보여 줍니다. 카드를 누르면 현재 셰이더 레이어의 종류가 바로 바뀌고 Flow에서는 끌어다 놓아 새 카드로 추가합니다. 카테고리 칩·검색어는 탐색기를 접었다 펴도 유지되고, `\`를 누르면 탐색기가 292px ↔ 72px **콤팩트 레일**로 접혀 캔버스를 넓게 씁니다.
 - **Tracking HUD** — 배경과의 명암 차이로 피사체를 추정하고, 움직임 에너지와 Shi–Tomasi 코너를 추적합니다. 밝기와 엣지 모드도 사용할 수 있습니다. EMA와 히스테리시스로 위치와 ID를 안정화합니다. 사각·L-프레임·크로스헤어·타원·레티클 스타일, 직선·곡선·번개·직각·45° 모따기 연결선, 블룸.
 - **셰이더 43종** — 코어 8종(Rim Light, Shadow + Reflection, Color Threshold, Dual Bitmap, Liquid Chrome, Thermal Heat Trace, Acid Negative, Night Vision & CRT 98)에 더해 ASCII / Glyph Matrix·하프톤·디더·픽셀소트·데이터모시·유리 굴절·색수차·블룸·블렌드·글리치·듀오톤·만화경·스케치·**Pixel Art / Mosaic · LEGO · Disco**, 그리고 **Magpie · Afterglow · Slipstream · Codeveil · Opaline · Tremor · Risograph · Linocut · Slit-Scan · Specimen HUD**를 지원합니다. 노출·대비, 레벨·커브, 색상·채도, 컬러 그레이딩, 미디어 합성, 변형·타일, 블러·그레인, 피드백, 노이즈 변위도 추가할 수 있습니다.
@@ -48,8 +48,9 @@ npm run dev        # http://localhost:5183
 
 ### 룩과 타임라인
 
-- 왼쪽 **Looks**는 현재 소스로 만든 룩 카드 78종과 **My Looks**를, **Effects**는 기본 샘플로 렌더한 개별 효과 카드 43종을 4:3 그리드로 보여 줍니다. Effects에서 카드를 선택하면 현재 셰이더 레이어의 종류가 바뀌고, 카테고리와 검색어는 탐색기를 접었다 펴도 유지됩니다.
+- 왼쪽 **Looks**는 현재 소스로 만든 룩 카드 79종과 **My Looks**를, **Effects**는 기본 샘플로 렌더한 개별 효과 카드 43종을 4:3 그리드로 보여 줍니다. Effects에서 카드를 선택하면 현재 셰이더 레이어의 종류가 바뀌고, 카테고리와 검색어는 탐색기를 접었다 펴도 유지됩니다.
 - **Shuffle**(`Shift+S`)은 켜진 효과의 수치만 흔들고 **Remix**(`Shift+R`)는 기존 룩 중 효과 1~3개 조합을 골라 변주합니다. 두 작업 모두 한 번의 Undo로 되돌릴 수 있고, 분할 비교와 원본 미리보기는 내보내기에 반영되지 않습니다.
+- 슬라이더 옆 **숫자 칸**에 값을 직접 입력하거나 ▲▼ 버튼으로 한 단계씩 바꿉니다. 버튼은 누르고 있으면 반복하고, 입력 중에는 `↑` `↓`(`Shift`는 10단계), `Enter` 적용, `Esc` 취소를 쓸 수 있습니다.
 - 상단 **분할 비교** 버튼을 켜면 세로 비교선 왼쪽에 원본(BEFORE), 오른쪽에 적용 결과(AFTER)가 나뉘어 보이고 경계를 드래그할 수 있습니다. `Space`를 누르는 동안에는 전체 원본이 보이고 손을 떼면 되돌아옵니다.
 
 <p align="center"><img src="docs/screenshots/effects-cards.webp" width="860" alt="Effects 탭 — 셰이더가 4:3 카드 그리드로 보이고 카테고리 칩과 검색창이 있는 화면"></p>

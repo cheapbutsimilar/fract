@@ -93,6 +93,7 @@ export function ModSection({ node }: { node: PipeNode }) {
                 max={1}
                 step={0.01}
                 def={0.5}
+                scale={100}
                 display={`${m.amount >= 0 ? '+' : ''}${Math.round(m.amount * 100)}%`}
                 onChange={(v) => a.modSet(m.id, v)}
               />
