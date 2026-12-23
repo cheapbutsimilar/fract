@@ -23,6 +23,7 @@ import { DEFAULT_MIX } from '../fx/params';
 import { useStore, useT } from '../state/store';
 import type { HudLink, HudMode, HudShape, NodeType, ReactSource } from '../state/types';
 import { Btn, ColorRow, cx, IconBtn, Section, Segmented, Select, Slider, Switch, Toggle } from './controls';
+import { NumberField } from './NumberField';
 import { SourceControls } from './SourceStack';
 import { EffectMask } from './EffectMask';
 
@@ -444,7 +445,15 @@ export function MappingRows() {
         <div key={row.key} className="flex flex-col gap-1">
           <div className="flex items-center justify-between">
             <span className="text-[12px] text-fg">{row.label}</span>
-            <span className="font-mono text-[10.5px] text-fg3">{Math.round(r[row.key].amount * 100)}%</span>
+            <NumberField
+              label={row.label}
+              value={r[row.key].amount}
+              min={0}
+              max={1}
+              scale={100}
+              unit="%"
+              onChange={(v) => set({ [row.key]: { ...r[row.key], amount: v } })}
+            />
           </div>
           <Segmented<ReactSource>
             value={r[row.key].src}

@@ -41,26 +41,35 @@ try {
   await page.waitForFunction(async () => (await import('/src/state/store.ts')).useStore.getState().source);
   assert.equal(await page.evaluate(async () => (await import('/src/engine/engine.ts')).engine.error), null);
 
-  // ── 첫 화면: 05-bokeh-bloom + 문자 매트릭스(0.84 · Luma 0.22–1.00) + TrackingHUD ──
+  // ── 첫 화면: 06-monitor-garden + 열화상 Magpie(Chamfer 연결선) ──
   const entry = await page.evaluate(async () => {
     const { useStore } = await import('/src/state/store.ts');
     const s = useStore.getState();
     const shader = s.doc.pipeline.find((n) => n.shader);
-    const hud = s.doc.pipeline.find((n) => n.type === 'hud');
     return {
       file: s.source?.name,
       lookId: s.lookId,
       chain: s.doc.pipeline.map((n) => `${n.type}:${n.enabled}`),
-      ascii: { kind: shader?.shader?.kind, mix: shader?.shader?.mix, fxMask: shader?.shader?.p.fxMask, fxMin: shader?.shader?.p.fxMin, fxMax: shader?.shader?.p.fxMax, charset: shader?.shader?.p.charset, threshold: shader?.shader?.p.threshold },
-      hud: hud && { mode: s.doc.hud.mode, threshold: s.doc.hud.threshold, minArea: s.doc.hud.minArea, maxBlobs: s.doc.hud.maxBlobs, smoothing: s.doc.hud.smoothing, shape: s.doc.hud.shape },
+      shader: shader?.shader && { kind: shader.shader.kind, mix: shader.shader.mix, p: shader.shader.p, c: shader.shader.c },
     };
   });
   assert.deepEqual(entry, {
-    file: '05-bokeh-bloom.jpg',
-    lookId: 'tracking-ascii',
-    chain: ['shader:true', 'hud:true', 'stretch:false', 'typo:false'],
-    ascii: { kind: 'ascii', mix: 0.84, fxMask: 1, fxMin: 0.22, fxMax: 1, charset: 5, threshold: 0.18 },
-    hud: { mode: 'subject', threshold: 0.98, minArea: 0.48, maxBlobs: 8, smoothing: 0.68, shape: 'lframe' },
+    file: '06-monitor-garden.jpg',
+    lookId: 'thermal-magpie',
+    chain: ['shader:true', 'stretch:false', 'typo:false', 'hud:false'],
+    shader: {
+      kind: 'magpie',
+      mix: 0.8,
+      p: { count: 5, boxSize: 0.21, magnify: 3.4, shuffle: 53, mode: 3, connectors: 0, linkStyle: 2, lineWidth: 2, readout: 0 },
+      c: { lineColor: '#f0f4ff' },
+    },
+  });
+  // 아래 추적·편집 검사는 TrackingHUD 가 켜진 룩과 인물 사진에서 진행한다
+  await page.evaluate(async () => {
+    const { useStore } = await import('/src/state/store.ts');
+    const { engine } = await import('/src/engine/engine.ts');
+    await engine.loadUrl('./samples/05-bokeh-bloom.jpg', '05-bokeh-bloom.jpg', {});
+    useStore.getState().applyLook('tracking-ascii');
   });
   await page.evaluate(async () => (await import('/src/state/store.ts')).useStore.getState().ui({ playing: false, zoom: 0.25 }));
 
@@ -137,8 +146,8 @@ try {
   );
   assert.equal(await page.getByRole('radio', { name: 'Sine Wave' }).getAttribute('aria-checked'), 'true');
   assert.equal(await page.getByRole('radio', { name: '4', exact: true }).getAttribute('aria-checked'), 'true');
-  assert.equal(await page.getByText('8.0s', { exact: true }).count(), 1);
-  assert.equal(await page.getByText('73%', { exact: true }).count(), 1);
+  assert.equal(await page.getByRole('spinbutton', { name: 'Kinetic Loop Length value' }).inputValue(), '8.0s');
+  assert.equal(await page.getByRole('spinbutton', { name: 'Stretch Strength value' }).inputValue(), '73%');
 
   // 상단 가운데 현재 / 끝 프레임 (Export FPS 기준)
   const frames = await page.evaluate(async () => {
@@ -165,7 +174,7 @@ try {
   await lookSelect.hover();
   await page.mouse.wheel(0, 120);
   await page.waitForTimeout(80);
-  assert.equal(await lookSelect.inputValue(), 'tracking-ascii');
+  assert.equal(await lookSelect.inputValue(), 'thermal-magpie');
   await page.mouse.wheel(0, -120);
   await page.waitForTimeout(80);
   assert.equal(await lookSelect.inputValue(), '');
@@ -312,14 +321,14 @@ try {
   await button('Duplicate').waitFor();
   await page.reload();
   await page.waitForFunction(async () => (await import('/src/state/store.ts')).useStore.getState().source);
-  // 게스트 새로고침은 저장본 없이 첫 화면(문자 매트릭스 + HUD)으로 돌아온다
+  // 게스트 새로고침은 저장본 없이 첫 화면(열화상 Magpie)으로 돌아온다
   await page.waitForFunction(async () => (await import('/src/state/store.ts')).useStore.getState().source?.name);
   assert.deepEqual(
     await page.evaluate(async () => {
       const s = (await import('/src/state/store.ts')).useStore.getState();
       return { lookId: s.lookId, file: s.source?.name, past: s.past.length };
     }),
-    { lookId: 'tracking-ascii', file: '05-bokeh-bloom.jpg', past: 0 },
+    { lookId: 'thermal-magpie', file: '06-monitor-garden.jpg', past: 0 },
   );
   await mine();
   await page.getByRole('button', { name: /Test.*Apply/ }).click();

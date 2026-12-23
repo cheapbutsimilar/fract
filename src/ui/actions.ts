@@ -51,8 +51,8 @@ export const AUDIO_ACCEPT = 'audio/mpeg,audio/wav,audio/*,.mp3,.wav';
 
 let inspiring = false;
 
-/** 진입 화면에 바로 까는 대표 샘플 — 문자 매트릭스 + 추적 HUD 가 가장 잘 맞는 보케 인물 사진 */
-export const ENTRY_SAMPLE_FILE = '05-bokeh-bloom.jpg';
+/** 진입 화면에 바로 까는 대표 샘플 — 진입 룩(ENTRY_LOOK_ID)을 맞춘 사진 */
+export const ENTRY_SAMPLE_FILE = '06-monitor-garden.jpg';
 
 interface RotStep {
   file: string;

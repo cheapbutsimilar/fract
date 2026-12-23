@@ -45,7 +45,7 @@ try {
   // ① 페어링 URL 로 진입 — 토큰은 주소창에서 지워지고 MCP 탭이 열린다
   const pairing = `${appUrl}#${new URLSearchParams({ mcp: bridge.url, t: TOKEN })}`;
   await page.goto(pairing);
-  // 첫 진입 샘플은 05-bokeh-bloom.jpg(이미지)
+  // 첫 진입 샘플은 06-monitor-garden.jpg(이미지)
   await page.waitForFunction(() => window.__fract?.store.getState().source);
   await page.locator('[data-console-root]').waitFor();
   assert.ok(!page.url().includes('t='), '주소창에서 토큰이 지워져야 한다');

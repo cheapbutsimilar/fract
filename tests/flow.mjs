@@ -31,7 +31,7 @@ try {
     localStorage.setItem('fract.v2.doc', JSON.stringify({ v: 2, doc: { pipeline: [] } }));
   });
   await page.goto(server.resolvedUrls.local[0]);
-  // 첫 진입 샘플은 05-bokeh-bloom.jpg(이미지) — 소스가 올라오면 된다
+  // 첫 진입 샘플은 06-monitor-garden.jpg(이미지) — 소스가 올라오면 된다
   await page.waitForFunction(() => window.__fract?.store.getState().source);
   // AI 피사체 누끼는 정지 이미지 전용 — 영상으로 바꿔 끄기는 상태를 확인한다
   await page.evaluate(async () => {

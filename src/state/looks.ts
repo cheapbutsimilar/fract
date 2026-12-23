@@ -45,7 +45,24 @@ export const DEFAULT_LOOK_ID = 'swiss-stretch';
 export const LOOKS: LookSpec[] = [
   // ── Signature · Inspire 가 바로 보여 주는 대표 룩 ─────────────────
   {
-    // 12-16 첫 화면 확정: 성진이 직접 맞춘 문자 매트릭스 + 추적 HUD 조합(05-bokeh-bloom).
+    // 첫 화면(06-monitor-garden): 열화상 확대 상자를 45° 모따기 연결선으로 잇는다. 켜진 노드는 Magpie 하나다.
+    id: 'thermal-magpie',
+    name: 'Thermal Magpie',
+    cat: 'signature',
+    signature: true,
+    sample: '06-monitor-garden.jpg',
+    tags: ['magpie', 'thermal', 'tracking', 'zoom', 'boxes', 'chamfer', '열화상', '추적', '상자', '연결선', '시그니처'],
+    nodes: [
+      {
+        shader: 'magpie',
+        mix: 0.8,
+        p: { count: 5, boxSize: 0.21, magnify: 3.4, shuffle: 53, mode: 3, connectors: 0, linkStyle: 2, lineWidth: 2, readout: 0 },
+        c: { lineColor: '#f0f4ff' },
+      },
+    ],
+  },
+  {
+    // 문자 매트릭스 + 추적 HUD 조합(05-bokeh-bloom).
     // Flow 체인은 아스키 → TrackingHUD 두 노드만 켜고 Grid Stretch·Swiss Typo 는 꺼 둔다.
     id: 'tracking-ascii',
     name: 'Tracking ASCII',

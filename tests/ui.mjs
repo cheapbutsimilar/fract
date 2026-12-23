@@ -331,7 +331,7 @@ try {
   // Magpie 연결선: 이전 프리셋(파라미터 없음)은 Straight + Chain 으로 열리고, 두 언어·두 화면에서 모든 선택지를 고를 수 있다
   const magpieId = await page.evaluate(() => {
     const s = window.__fract.store.getState();
-    s.flowAdd({ type: 'shader', kind: 'magpie' });
+    if (!s.doc.pipeline.some((n) => n.shader?.kind === 'magpie')) s.flowAdd({ type: 'shader', kind: 'magpie' });
     const { id } = window.__fract.store.getState().doc.pipeline.find((n) => n.shader?.kind === 'magpie');
     s.mutate((d) => ({
       ...d,
@@ -379,6 +379,56 @@ try {
       assert.equal(await section.getByLabel(labels.color, { exact: true }).inputValue(), '#dbff40');
     }
   }
+  // 숫자 칸: 직접 입력(Enter·포커스 이동)·Esc 취소·범위와 눈금 맞춤·방향키·▲▼ 버튼(누르고 있으면 반복)
+  const inspector = page.locator('aside').last();
+  const field = (name) => inspector.getByRole('spinbutton', { name: `${name} 값`, exact: true });
+  const param = async (key) => (await magpie()).p[key];
+  const type = async (name, text, key) => {
+    await field(name).click();
+    await field(name).fill(text);
+    await page.keyboard.press(key);
+  };
+  for (const [name, key, text, press, expected] of [
+    ['상자 수', 'count', '7', 'Enter', 7],
+    ['상자 수', 'count', '99', 'Tab', 10],
+    ['상자 수', 'count', '3.6', 'Enter', 4],
+    ['상자 수', 'count', 'abc', 'Enter', 4],
+    ['상자 수', 'count', '9', 'Escape', 4],
+    ['확대 배율', 'magnify', '3,42×', 'Enter', 3.4],
+    ['상자 크기', 'boxSize', '-1', 'Enter', 0.05],
+  ]) {
+    await type(name, text, press);
+    assert.equal(await param(key), expected, `${name} ${text} ${press}`);
+  }
+  assert.equal(await field('확대 배율').inputValue(), '3.40×');
+  const bypass = await flag('bypass');
+  await field('상자 수').click();
+  await page.keyboard.press('b');
+  assert.equal(await flag('bypass'), bypass, '입력 중에는 단축키가 동작하지 않는다');
+  await page.keyboard.press('Escape');
+  await field('상자 수').click();
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await param('count'), 5);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await field('상자 수').inputValue(), '3');
+  await page.keyboard.press('Enter');
+  assert.equal(await param('count'), 3);
+  const nudge = (name, dir) => inspector.getByRole('button', { name: `${name} ${dir}`, exact: true });
+  await nudge('상자 크기', '올리기').click();
+  assert.equal(await param('boxSize'), 0.06);
+  await nudge('상자 크기', '내리기').click();
+  assert.equal(await param('boxSize'), 0.05);
+  assert.ok(await nudge('상자 크기', '내리기').isDisabled());
+  await nudge('상자 수', '올리기').hover();
+  await page.mouse.down();
+  await page.waitForFunction((id) => window.__fract.store.getState().doc.pipeline.find((n) => n.id === id).shader.p.count === 10, magpieId);
+  await page.mouse.up();
+  // 끝값까지 반복한 뒤에는 슬라이더로 내린 값이 다시 올라가지 않는다
+  await inspector.getByRole('slider', { name: '상자 수', exact: true }).fill('2');
+  await page.waitForTimeout(300);
+  assert.equal(await param('count'), 2);
+
   await settle();
   await page.reload();
   await page.waitForFunction(() => window.__fract?.store.getState().source);

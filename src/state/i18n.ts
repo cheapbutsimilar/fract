@@ -116,6 +116,9 @@ const DICT: Record<string, string> = {
   '비어 있음': 'Empty',
   '교체': 'Replace',
   '업로드': 'Upload',
+  '{name} 값': '{name} value',
+  '{name} 올리기': 'Increase {name}',
+  '{name} 내리기': 'Decrease {name}',
   '더블클릭: 기본값으로': 'Double-click: reset to default',
   '{a} 켜기': 'Turn {a} on',
 
