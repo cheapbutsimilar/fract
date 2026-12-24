@@ -189,6 +189,69 @@ try {
   console.log('Tab 3단계, R, 검색 입력 예외, Look 전환과 카드 실측 통과');
 
   await btn('Nodes').click();
+  // 겹치지 않는 빈 영역에서 75% 줌 기준으로 드롭과 그룹 이동을 검증한다.
+  const library = page.locator('aside[aria-label="Nodes"]');
+  const riso = library.getByRole('button', { name: 'Risograph', exact: true });
+  await riso.click();
+  assert.equal((await doc()).loose.length, 0);
+  await page.evaluate(() => window.__fractFlow.vp.set(3000, 3000, 0.75));
+  await riso.dblclick();
+  await settle();
+  const first = await doc();
+  assert.equal(first.loose.length, 1);
+  const origin = first.layout[first.loose[0].id];
+  await page.evaluate(p => window.__fractFlow.vp.set(130 - p.x * 0.75, 160 - p.y * 0.75, 0.75), origin);
+  await library.getByRole('button', { name: 'Linocut', exact: true }).dragTo(flow, { targetPosition: { x: 550, y: 177 } });
+  await settle();
+  const pair = await doc();
+  assert.equal(pair.loose.length, 2);
+  const second = pair.layout[pair.loose.find(n => n.id !== first.loose[0].id).id];
+  assert.ok(Math.abs(second.x - origin.x - 410) < 2 && Math.abs(second.y - origin.y) < 2);
+
+  const selected = flow.locator('[data-selected]');
+  const area = await flow.boundingBox();
+  const drag = async (x, y, dx, dy, button = 'left') => {
+    await page.mouse.move(area.x + x, area.y + y);
+    await page.mouse.down({ button });
+    await page.mouse.move(area.x + x + dx, area.y + y + dy);
+    await page.mouse.up({ button });
+    await settle();
+  };
+  const startView = await view();
+  await drag(90, 110, 520, 210);
+  assert.equal(await selected.count(), 2);
+  assert.deepEqual(await view(), startView);
+  await drag(190, 176, 60, 45);
+  const moved = await doc();
+  for (const { id } of pair.loose) {
+    assert.deepEqual(moved.layout[id], { x: pair.layout[id].x + 80, y: pair.layout[id].y + 60 });
+  }
+  await drag(90, 110, -40, 30, 'middle');
+  assert.equal((await view()).x, startView.x - 40);
+  await page.keyboard.down('Space');
+  await drag(90, 110, 20, 25);
+  await page.keyboard.up('Space');
+  assert.equal((await view()).y, startView.y + 55);
+  await page.keyboard.press('Escape');
+  assert.equal(await selected.count(), 0);
+  await drag(100, 175, 100, 120);
+  assert.equal(await selected.count(), 1);
+  await page.keyboard.down('Shift');
+  await drag(420, 175, 100, 120);
+  await page.keyboard.up('Shift');
+  assert.equal(await selected.count(), 2);
+  await page.keyboard.press('Delete');
+  assert.equal((await doc()).loose.length, 0);
+  await page.keyboard.press('Control+z');
+  assert.deepEqual((await doc()).loose, pair.loose);
+  await page.keyboard.press('Control+z');
+  assert.deepEqual((await doc()).layout, pair.layout);
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('f');
+  await settle();
+  console.log('카드 더블클릭 · 드롭 좌표 · 박스 선택 · 다중 이동과 삭제 · 팬 통과');
+
   const palette = page.locator('aside[aria-label="Nodes"] button').filter({ hasText: 'Exposure / Contrast' });
   const before = await doc();
   await palette.dragTo(flow, { targetPosition: { x: 32, y: 145 } });
@@ -196,7 +259,13 @@ try {
   assert.deepEqual((await doc()).pipeline, before.pipeline);
   const wire = page.locator('[data-wire-from="source"] circle').first();
   await wire.click();
-  await page.locator('[data-flow-menu] input').fill('feedback loop');
+  const quick = page.locator('[data-flow-menu] input');
+  await quick.fill('feedback loop');
+  assert.equal(await quick.evaluate(el => getComputedStyle(el).outlineStyle), 'none');
+  await page.locator('[data-qa-idx="0"]').click();
+  assert.equal(await quick.evaluate(el => document.activeElement === el), true);
+  await quick.press('ArrowDown');
+  await quick.press('ArrowUp');
   await page.keyboard.press('Enter');
   await settle();
   assert.equal((await doc()).pipeline[0].shader.kind, 'feedback');

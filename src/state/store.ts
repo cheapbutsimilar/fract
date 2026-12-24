@@ -147,7 +147,7 @@ interface State {
   flowAdd: (spec: G.NewNodeSpec, opts?: { pos?: NodePos; at?: { chain: string; after: string } }) => string;
   flowDuplicate: (id: string) => string | null;
   flowDisconnect: (id: string) => void;
-  flowDelete: (id: string) => void;
+  flowDelete: (id: string | readonly string[]) => void;
   /** 노드를 chain 의 after(노드 id 또는 'source') 뒤에 연결 */
   flowConnect: (id: string, chain: string, after: string) => void;
   flowAddBranch: (fromNode?: string) => string;
@@ -452,11 +452,16 @@ export const useStore = create<State>()((set, get) => ({
     return out;
   },
   flowDisconnect: (id) => get().mutate((d) => G.disconnectNode(d, id), { fresh: true }),
-  flowDelete: (id) => {
-    const loc = G.locate(get().doc, id);
-    if (loc && G.isCoreSingleton(loc.node)) get().notify(tr('기본 레이어는 삭제 대신 끕니다(바이패스)', get().lang));
-    get().mutate((d) => G.deleteNode(d, id), { fresh: true });
-    if (get().shaderSel === id) set({ shaderSel: null });
+  flowDelete: (selection) => {
+    const ids = typeof selection === 'string' ? [selection] : selection;
+    const { doc, shaderSel, notify, lang, mutate } = get();
+    if (ids.some((id) => {
+      const loc = G.locate(doc, id);
+      return loc && G.isCoreSingleton(loc.node);
+    })) notify(tr('기본 레이어는 삭제 대신 끕니다(바이패스)', lang));
+    mutate((d) => ids.reduce((next, id) => id.startsWith('out:')
+      ? G.removeBranch(next, id.slice(4)) : G.deleteNode(next, id), d), { fresh: true });
+    if (shaderSel && (ids.includes(shaderSel) || !G.locate(get().doc, shaderSel))) set({ shaderSel: null });
   },
   flowConnect: (id, chain, after) =>
     get().mutate(

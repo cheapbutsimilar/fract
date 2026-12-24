@@ -1,7 +1,7 @@
 // Flow 2.0 노드 캔버스: 자유 배치 · 팬/줌 · 미니맵 · 베지어 배선 · 병렬 브랜치 · 신호→파라미터 패칭 · 전용 우클릭 메뉴.
 //
 // 조작 규칙
-// - 좌클릭: 헤더 드래그 = 노드 이동, 포트 드래그 = 배선, 빈 곳 드래그 = 팬, 빈 곳 더블클릭 = 퀵 추가
+// - 좌클릭: 헤더 드래그 = 노드 이동, 포트 드래그 = 배선, 빈 곳 드래그 = 박스 선택, 빈 곳 더블클릭 = 퀵 추가
 // - Space + 좌클릭 드래그 / 휠 클릭 드래그 = 팬, 휠 = 커서 기준 줌
 // - 우클릭: 제자리 메뉴 전용 (우클릭 드래그에는 어떤 동작도 배정하지 않는다 — 웨일 제스처 방어)
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -72,7 +72,10 @@ export function FlowCanvas() {
   splitRef.current = split;
   const divider = useRef<HTMLDivElement>(null);
   const [splitDrag, setSplitDrag] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelection] = useState<string[]>([]);
+  const setSelected = useCallback((id: string | null) => setSelection(id ? [id] : []), []);
+  const marquee = useRef<HTMLDivElement>(null);
+  const selecting = useRef(false);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [quick, setQuick] = useState<QuickState | null>(null);
   const [panning, setPanning] = useState(false);
@@ -118,7 +121,7 @@ export function FlowCanvas() {
       // 좁은 분할창에서는 선택한 카드부터 편집 가능한 크기로 보여 준다. F로 전체 보기.
       if (changed && mode === 'Split View') {
         const rects = ctl.rects();
-        const focus = rects.find((r) => r.id === selRef.current) ?? rects.find((r) => r.kind === 'pipe');
+        const focus = rects.find((r) => r.id === selRef.current.at(-1)) ?? rects.find((r) => r.kind === 'pipe');
         if (focus) {
           ctl.vp.fit(focus, 76, 0.72);
           return;
@@ -256,7 +259,7 @@ export function FlowCanvas() {
     const keys = (e: KeyboardEvent) => {
       if (blocked(e)) return;
       const s = useStore.getState();
-      const sel = selRef.current;
+      const sel = selRef.current.at(-1);
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'd') {
         e.preventDefault();
@@ -278,9 +281,7 @@ export function FlowCanvas() {
       if (e.key === 'Delete' || e.key === 'Backspace') {
         if (!sel) return;
         e.preventDefault();
-        if (G.locate(s.doc, sel)) s.flowDelete(sel);
-        else if (sel.startsWith('out:')) s.flowRemoveBranch(sel.slice(4));
-        else return;
+        s.flowDelete(selRef.current);
         setSelected(null);
       } else if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
@@ -289,6 +290,8 @@ export function FlowCanvas() {
         e.preventDefault();
         reset();
       } else if (e.key === 'Escape') {
+        selecting.current = false;
+        if (marquee.current) marquee.current.hidden = true;
         setSelected(null);
       }
     };
@@ -322,16 +325,12 @@ export function FlowCanvas() {
     const el = e.currentTarget;
     let lx = e.clientX;
     let ly = e.clientY;
-    let moved = false;
-    const sx = e.clientX;
-    const sy = e.clientY;
     setPanning(true);
     setMenu(null);
     track(
       el,
       e,
       (ev) => {
-        if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) > SLOP) moved = true;
         ctl.vp.pan(ev.clientX - lx, ev.clientY - ly);
         lx = ev.clientX;
         ly = ev.clientY;
@@ -342,42 +341,70 @@ export function FlowCanvas() {
     );
   };
 
-  const startNodeDrag = (e: React.PointerEvent<HTMLDivElement>, id: string) => {
-    const card = ctl.element(id);
-    if (!card) return;
-    const start = readPos(card);
+  const startMarquee = (e: React.PointerEvent<HTMLDivElement>) => {
+    const box = marquee.current!;
+    const rootRect = e.currentTarget.getBoundingClientRect();
+    const cards = ctl.rects();
+    const base = e.shiftKey ? selected : [];
+    const x = e.clientX;
+    const y = e.clientY;
+    setSelection(base);
+    selecting.current = true;
+    track(e.currentTarget, e, (ev) => {
+      if (!selecting.current) return;
+      if (box.hidden && Math.hypot(ev.clientX - x, ev.clientY - y) < SLOP) return;
+      box.hidden = false;
+      const left = Math.min(x, ev.clientX);
+      const top = Math.min(y, ev.clientY);
+      const width = Math.abs(ev.clientX - x);
+      const height = Math.abs(ev.clientY - y);
+      Object.assign(box.style, {
+        left: left - rootRect.left + 'px', top: top - rootRect.top + 'px',
+        width: width + 'px', height: height + 'px',
+      });
+      const a = ctl.vp.toWorld(left, top);
+      const b = ctl.vp.toWorld(left + width, top + height);
+      const hits = new Set(base);
+      for (const r of cards) {
+        if (r.x <= b.x && r.x + r.w >= a.x && r.y <= b.y && r.y + r.h >= a.y) hits.add(r.id);
+      }
+      setSelection((prev) => prev.length === hits.size && prev.every(id => hits.has(id)) ? prev : [...hits]);
+    }, (_, cancel) => {
+      if (cancel && selecting.current) setSelection(selected);
+      selecting.current = false;
+      box.hidden = true;
+    });
+  };
+
+  const startNodeDrag = (e: React.PointerEvent<HTMLDivElement>, ids: string[]) => {
+    const cards = ids.flatMap(id => {
+      const el = ctl.element(id);
+      return el ? [{ id, el, start: readPos(el) }] : [];
+    });
     const w0 = ctl.vp.toWorld(e.clientX, e.clientY);
-    const sx = e.clientX;
-    const sy = e.clientY;
     let moved = false;
-    let p = start;
-    card.style.zIndex = '5';
-    track(
-      e.currentTarget,
-      e,
-      (ev) => {
-        if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < SLOP) return;
-        moved = true;
-        const w = ctl.vp.toWorld(ev.clientX, ev.clientY);
-        p = { x: Math.round(start.x + w.x - w0.x), y: Math.round(start.y + w.y - w0.y) };
-        writePos(card, p);
-        ctl.schedule();
-      },
-      (_ev, cancel) => {
-        // 드래그한 카드는 선택 상태이므로 선택 z-index 로 되돌린다
-        card.style.zIndex = '4';
-        if (!moved) return;
-        if (cancel) {
-          writePos(card, start);
-          ctl.schedule();
-          return;
-        }
-        // 저장 좌표가 없는 뒤쪽 노드(·Output)가 놓은 카드를 따라 튀지 않도록 현재 좌표로 함께 고정 (한 번의 undo 스텝)
-        // 충돌 보정 결과가 원래 좌표와 같아 React가 transform을 생략하는 경우도 복원한다.
-        writePos(card, start);
-        useStore.getState().mutate((d) => keepPlaced(d, G.setPos(d, id, p), ctl.sizeOf), { fresh: true });
-      },
-    );
+    track(e.currentTarget, e, (ev) => {
+      if (!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < SLOP) return;
+      moved = true;
+      const w = ctl.vp.toWorld(ev.clientX, ev.clientY);
+      const dx = Math.round(w.x - w0.x);
+      const dy = Math.round(w.y - w0.y);
+      for (const { el, start } of cards) writePos(el, { x: start.x + dx, y: start.y + dy });
+      ctl.schedule();
+    }, (_, cancel) => {
+      if (!moved) return;
+      const positions: Record<string, NodePos> = {};
+      for (const { id, el, start } of cards) {
+        positions[id] = readPos(el);
+        writePos(el, start);
+      }
+      ctl.schedule();
+      if (cancel) return;
+      // 자동 배치된 이웃은 제자리에 두고 전체 이동을 한 번에 되돌린다.
+      useStore.getState().mutate((d) => keepPlaced(d, {
+        ...d, layout: { ...d.layout, ...positions },
+      }, ctl.sizeOf), { fresh: true });
+    });
   };
 
   const highlight = useRef<HTMLElement | null>(null);
@@ -482,7 +509,7 @@ export function FlowCanvas() {
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button === 2) return; // 우클릭은 메뉴 전용 (가드가 이미 막는다)
+    if (!e.isPrimary || e.button === 2) return; // 우클릭은 메뉴 전용 (가드가 이미 막는다)
     const t = e.target as Element;
     if (t.closest('[data-flow-menu],[data-flow-ui]')) return;
     if (e.button === 1 || e.button === 3 || e.button === 4) {
@@ -512,19 +539,25 @@ export function FlowCanvas() {
     const card = t.closest<HTMLElement>('[data-node-id]');
     if (card) {
       const id = card.dataset.nodeId!;
-      if (selRef.current !== id) setSelected(id);
       // 카드 어디를 잡아도 드래그(헤더·프리뷰·본문·라벨). 컨트롤·포트·스크롤 영역 위에서는 양보한다.
-      if (!t.closest('[data-port]') && !isInteractive(t) && !t.closest('[data-flow-scroll]')) {
+      if (!isInteractive(t) && !t.closest('[data-flow-scroll]')) {
         e.preventDefault();
-        startNodeDrag(e, id);
+        (document.activeElement as HTMLElement | null)?.blur?.();
+        const included = selected.includes(id);
+        if (e.shiftKey && included) {
+          setSelection(selected.filter(key => key !== id));
+          return;
+        }
+        const ids = included ? selected : e.shiftKey ? [...selected, id] : [id];
+        setSelection(ids);
+        startNodeDrag(e, ids);
       }
       return;
     }
     // 빈 캔버스
-    setSelected(null);
     e.preventDefault();
     (document.activeElement as HTMLElement | null)?.blur?.();
-    startPan(e);
+    startMarquee(e);
   };
 
   const onDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -607,7 +640,7 @@ export function FlowCanvas() {
 
   const card = (v: VNode) => {
     const p = pos[v.id] ?? { x: 0, y: 0 };
-    const sel = selected === v.id;
+    const sel = selected.includes(v.id);
     switch (v.kind) {
       case 'source':
         return <SourceCard key={v.id} x={p.x} y={p.y} selected={sel} />;
@@ -686,6 +719,7 @@ export function FlowCanvas() {
           <Wires edges={edges} mods={mods} />
           {model.nodes.map(card)}
         </div>
+        <div ref={marquee} hidden data-flow-marquee="" className="pointer-events-none absolute border border-accent/70 bg-accent/15" />
         <Minimap />
       </div>
       {/* 좌우 경계선: 얇은 히트 영역. hover·drag 에만 은은하게 밝아지고 커서는 col-resize */}
