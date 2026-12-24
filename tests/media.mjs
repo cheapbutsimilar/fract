@@ -30,7 +30,7 @@ try {
       s.ui({ playing: false, zoom: 0.25 });
       s.setExp({ fps: 24 });
     });
-    await page.keyboard.press('4');
+    await page.keyboard.press('3');
     await page.locator('[data-media-workspace]').waitFor();
   };
   await ready();

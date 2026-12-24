@@ -111,7 +111,7 @@ try {
   await rpc('flow.toggleNode', { nodeId: 'stretch', enabled: false });
   await rpc('set_procedural_source', { mode: 'ascii3d', params: { turn: 0 } });
   await rpc('set_procedural_source', { mode: 'media' });
-  await page.keyboard.press('4');
+  await page.keyboard.press('3');
   await radio('3D ASCII').click();
   assert.equal((await settings()).duration, 5);
 
