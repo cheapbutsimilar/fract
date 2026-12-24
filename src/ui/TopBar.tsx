@@ -27,8 +27,8 @@ function ModeTabs() {
   const modes: ModeSpec[] = [
     { id: 'studio', label: 'Studio', icon: <MonitorPlay size={15} strokeWidth={1.8} />, title: t('Studio — 캔버스에서 직접 편집'), shortcut: '1' },
     { id: 'flow', label: 'Flow', icon: <Workflow size={15} strokeWidth={1.8} />, title: t('Flow — 노드 그래프로 조립'), shortcut: '2' },
-    { id: 'media', label: t('미디어'), icon: <Images size={15} />, title: t('미디어 라이브러리'), shortcut: '4' },
-    { id: 'console', label: 'MCP', icon: <ConsoleModeIcon size={15} />, title: t('MCP — 로컬 fract-mcp 연결과 호출 로그'), shortcut: '3' },
+    { id: 'media', label: t('미디어'), icon: <Images size={15} />, title: t('미디어 라이브러리'), shortcut: '3' },
+    { id: 'console', label: 'MCP', icon: <ConsoleModeIcon size={15} />, title: t('MCP — 로컬 fract-mcp 연결과 호출 로그'), shortcut: '4' },
   ];
   return (
     <div className="flex items-center gap-1 rounded-xl border border-line bg-s1/80 p-1" role="tablist" aria-label="Workspace">

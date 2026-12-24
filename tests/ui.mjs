@@ -153,13 +153,11 @@ try {
   await page.evaluate(() => window.__fract.store.getState().ui({ zoom: 1, playing: true }));
   console.log('Effect cards, rail, hold/split comparison, shuffle and remix history passed');
 
-  // ① 모드 탭 3개 + 툴팁에 단축키
-  for (const [name, key] of [
-    ['Studio', '1'],
-    ['Flow', '2'],
-    ['MCP', '3'],
-  ]) {
-    const tab = page.getByRole('tab', { name, exact: true });
+  // ① 화면에 표시된 탭 순서와 단축키가 일치해야 한다.
+  const workspaceTabs = page.getByRole('tablist', { name: 'Workspace' }).getByRole('tab');
+  for (const [index, name] of ['Studio', 'Flow', 'Media', 'MCP'].entries()) {
+    const key = String(index + 1);
+    const tab = workspaceTabs.nth(index);
     await tab.waitFor();
     assert.equal(await tab.textContent(), name);
     assert.equal(await tab.getAttribute('aria-keyshortcuts'), key);
@@ -187,7 +185,7 @@ try {
   await page.keyboard.press('2');
   await page.locator('[data-flow-root]').waitFor();
   await page.evaluate(() => window.__fract.store.getState().ui({ tool: 'pen' }));
-  await page.keyboard.press('3');
+  await page.keyboard.press('4');
   assert.equal(await page.evaluate(() => window.__fract.store.getState().tool), 'select');
   await page.locator('[data-console-root]').waitFor();
   await page.evaluate(() => window.__fract.engine.setViewport(300, 240));
@@ -464,7 +462,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.keyboard.press('2');
   await page.getByTitle('Output preview (Tab)').click();
-  await page.keyboard.press('3');
+  await page.keyboard.press('4');
   await page.locator('[data-console-root]').waitFor();
   await page.keyboard.press('?');
   const dialog = page.locator('[data-shortcuts-dialog]');

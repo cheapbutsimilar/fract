@@ -271,10 +271,10 @@ export default function App() {
         case '2':
           st.ui({ view: 'flow' });
           break;
-        case '4':
+        case '3':
           st.ui({ view: 'media' });
           break;
-        case '3':
+        case '4':
           st.ui({ view: 'console' });
           break;
         case 'Escape':
