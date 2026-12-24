@@ -86,6 +86,7 @@ function HelpDialog({ onClose, t }: { onClose: () => void; t: (s: string) => str
     { keys: ['0'], label: t('100% 줌 리셋') },
     { keys: ['Ctrl/⌘', 'D'], label: t('노드 복제') },
     { keys: ['Delete'], label: t('선택한 노드 · 브랜치 삭제') },
+    { keys: ['drag'], label: t('빈 곳에서 박스 선택 · Shift로 선택 추가') },
     { keys: ['Space', 'drag'], label: t('누른 채 드래그 = 캔버스 팬') },
     { keys: ['Esc'], label: t('선택 해제') },
   ];

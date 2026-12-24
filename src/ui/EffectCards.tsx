@@ -11,15 +11,16 @@ interface CardProps {
   active?: boolean;
   compact?: boolean;
   detail?: string;
-  onClick: () => void;
+  onClick?: () => void;
+  onDoubleClick?: () => void;
   onDragStart?: DragEventHandler<HTMLButtonElement>;
 }
 
-export function EffectCard({ label, image, active, compact, detail, onClick, onDragStart }: CardProps) {
+export function EffectCard({ label, image, active, compact, detail, onClick, onDoubleClick, onDragStart }: CardProps) {
   return (
     <button type="button" className="effect-card" data-compact={compact || undefined}
       title={detail && !compact ? label + ' · ' + detail : label} aria-label={label} aria-pressed={active}
-      draggable={!!onDragStart} onDragStart={onDragStart} onClick={onClick}>
+      draggable={!!onDragStart} onDragStart={onDragStart} onClick={onClick} onDoubleClick={onDoubleClick}>
       {image && <img src={image} alt="" draggable={false} loading="lazy" />}
       {!compact && <span>{label}</span>}
     </button>
@@ -90,11 +91,8 @@ export function EffectBrowser({ node, compact, palette, inspector }: {
                 e.dataTransfer.effectAllowed = 'copy';
                 e.dataTransfer.setData(NODE_MIME, key);
               } : undefined}
-              onClick={() => {
-                if (palette) {
-                  window.dispatchEvent(new CustomEvent('fract:add-node', { detail: key }));
-                  return;
-                }
+              onDoubleClick={palette ? () => window.dispatchEvent(new CustomEvent('fract:add-node', { detail: key })) : undefined}
+              onClick={palette ? undefined : () => {
                 if (!spec.kind) return;
                 const s = useStore.getState();
                 if (node) s.setShaderKind(node.id, spec.kind);

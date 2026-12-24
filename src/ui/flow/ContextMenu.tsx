@@ -10,6 +10,7 @@ export interface MenuItem {
   icon?: ReactNode;
   hint?: string;
   danger?: boolean;
+  doubleClick?: boolean;
   disabled?: boolean;
   /** 앞에 구분선 */
   sep?: boolean;
@@ -158,7 +159,9 @@ function MenuList({ x, y, flipX, title, items, onDone, onBack, depth, autoFocus 
                   if (it.items && !it.disabled) openSub(i, false);
                   else setSub(null);
                 }}
-                onClick={() => pick(i)}
+                onMouseDown={it.doubleClick ? (e) => e.preventDefault() : undefined}
+                onClick={(e) => { if (!it.doubleClick || !e.detail) pick(i); }}
+                onDoubleClick={it.doubleClick ? () => pick(i) : undefined}
                 className={cx(
                   'flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[12.5px] outline-none',
                   it.disabled ? 'text-fg3/60' : it.danger ? 'text-danger' : 'text-fg',

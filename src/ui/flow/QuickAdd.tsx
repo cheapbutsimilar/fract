@@ -80,8 +80,8 @@ export function QuickAdd({
       className="kx-glass kx-pop fixed z-[85] flex w-[300px] flex-col rounded-xl p-1.5"
       style={{ left: pos.left, top: pos.top, visibility: pos.ready ? 'visible' : 'hidden' }}
     >
-      <div className="flex h-9 items-center gap-2 rounded-lg border border-line2 bg-s2 px-2.5">
-        <Search size={13} className="text-fg3" />
+      <label className="flex h-10 shrink-0 items-center gap-2.5 rounded-lg border border-line2 bg-s2 px-3 focus-within:border-accent/40">
+        <Search size={14} className="shrink-0 text-fg3" />
         <input
           ref={input}
           value={q}
@@ -105,14 +105,14 @@ export function QuickAdd({
               onClose();
             }
           }}
-          className="h-full min-w-0 flex-1 bg-transparent text-[12.5px] text-fg outline-none placeholder:text-fg3"
+          className="min-w-0 flex-1 bg-transparent px-0.5 text-[12.5px] leading-5 text-fg outline-none! shadow-none! placeholder:text-fg3"
         />
-      </div>
-      <div ref={list} className="kx-scroll mt-1 max-h-[min(340px,calc(100dvh-100px))]" role="listbox" aria-label={t('노드 목록')}>
+      </label>
+      <div ref={list} className="kx-scroll mt-1 max-h-[min(340px,calc(100dvh-112px))]" role="listbox" aria-label={t('노드 목록')}>
         {!flat.length && <div className="px-3 py-4 text-center text-[12px] text-fg3">{t('일치하는 노드가 없습니다')}</div>}
         {groups.map((g) => (
           <div key={g.id} className="pb-1">
-            <div className="kx-label px-2.5 pb-1 pt-2">{g.label}</div>
+            <div className="kx-label px-3 pb-1.5 pt-2.5">{g.label}</div>
             {g.entries.map((e) => {
               idx++;
               const i = idx;
@@ -125,7 +125,9 @@ export function QuickAdd({
                   data-qa-idx={i}
                   data-qa-key={e.key}
                   onPointerEnter={() => setActive(i)}
-                  onClick={() => choose(e)}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={(event) => event.detail === 0 ? choose(e) : setActive(i)}
+                  onDoubleClick={() => choose(e)}
                   className={cx('flex w-full flex-col rounded-md px-2.5 py-1.5 text-left', i === active ? 'bg-white/[0.09]' : 'hover:bg-white/[0.05]')}
                 >
                   <span className="text-[12.5px] text-fg">{e.label}</span>
@@ -136,7 +138,7 @@ export function QuickAdd({
           </div>
         ))}
       </div>
-      <div className="flex items-center justify-between px-2 pb-0.5 pt-1.5 font-mono text-[9.5px] text-fg3">
+      <div className="flex items-center justify-between border-t border-line px-3 pb-1 pt-2 font-mono text-[9.5px] text-fg3">
         <span>{t('↑↓ 이동 · ENTER 추가 · ESC 닫기')}</span>
         <span>{flat.length}</span>
       </div>

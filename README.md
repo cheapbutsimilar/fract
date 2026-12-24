@@ -38,7 +38,7 @@ npm run dev        # http://localhost:5183
 - **Specimen HUD** — 명암을 Cold → Hot 팔레트(Ironbow · Spectrum · X-Ray)로 바꾸고 `Threshold`보다 뜨거운 영역에 추적 상자, 눈금자, 좌표와 최고점을 표시합니다. 열화상은 화면 전체, 원본과 혼합, 뜨거운 영역만 중에서 고릅니다. TrackingHUD와 같은 추적기를 쓰며, TrackingHUD를 함께 켜면 그 설정과 추적 결과를 공유합니다.
 - **ASCII 문자 세트 6종** — 아스키 명암·블록·0/1·매트릭스·점자에 **Alphanum**(영숫자 + 기호, `c a b 7 + 2 4 0 …`)을 더했습니다. Alphanum은 `Cell Padding`으로 글리프 사이를 띄우고, `Noise Amount`·`Noise Speed`로 셀마다 글리프를 흩어 성기게 만들며, `Black Cutoff`로 어두운 셀을 아예 비웁니다. 컷오프는 **원본 휘도**로 판단해서 `Auto Levels`·대비가 켜져 있어도 검은 배경이 글리프로 메워지지 않고, 비운 셀은 검은 판 대신 원본을 그대로 남깁니다.
 - **오디오 / 모션** — MP3·WAV 또는 영상 자체 오디오의 FFT(24밴드)를 글로우·스트레치·HUD 펄스에 매핑합니다. 오디오가 없으면 사인/스텝 LFO로 4~8초 루프를 만듭니다(기본값 Sine Wave · 8.0s · 4스텝, Shader Glow=Level 100% · Stretch Strength=Treble 73%). 드로어 상단 경계선을 끌면 높이가, 재생 열과 매핑 열의 경계선을 끌면 좌우 폭이 바뀌고(더블클릭 또는 Home으로 기본값, 마지막 크기는 기기에 저장), 상단 가운데에 현재/끝 프레임을 Export FPS 기준으로 표시합니다.
-- **Flow 뷰** — Nodes 팔레트에서 클릭하거나 빈 곳에 드롭하면 미연결 카드가 생깁니다. 선 위에 드롭하거나 선의 `+`를 누르면 해당 위치에 삽입됩니다. 하단 Insert on Main은 메인 체인 끝에 삽입합니다. 오른쪽 위 버튼으로 그래프, 좌우 분할, 배경 미리보기를 순환합니다. Split View에서는 경계선을 드래그해 프리뷰와 캔버스 비율을 20~75% 안에서 조절하고(더블클릭 또는 Home으로 50%), 마지막 비율은 기기에 저장됩니다.
+- **Flow 뷰** — Nodes 팔레트에서 더블클릭하거나 빈 곳에 드롭하면 미연결 카드가 생깁니다. 선 위에 드롭하거나 선의 `+`를 누르면 해당 위치에 삽입됩니다. 하단 Insert on Main은 메인 체인 끝에 삽입합니다. 오른쪽 위 버튼으로 그래프, 좌우 분할, 배경 미리보기를 순환합니다. Split View에서는 경계선을 드래그해 프리뷰와 캔버스 비율을 20~75% 안에서 조절하고(더블클릭 또는 Home으로 50%), 마지막 비율은 기기에 저장됩니다.
 - **LFO / Signal** — Audio 아래 카드에서 파형, 속도(Hz), 위상을 고릅니다. 신호 포트를 효과 카드에 끌어다 놓고 파라미터를 선택합니다. Random과 Noise는 같은 타임라인 시각에 같은 값을 만듭니다.
 - **Effect Mask** — Studio의 Signature Shaders 또는 Flow 카드의 Options에서 휘도, 색상·윤곽선, 트래킹 박스·모션, 도형·브러시, AI 피사체를 선택합니다. Invert Mask로 적용 영역을 뒤집고 Feather로 가장자리를 부드럽게 만듭니다. 브러시 경로는 노드별로 저장됩니다.
 - **기본 마스크** — 표면·텍스처 이펙트(Disco · ASCII · Halftone · Dither · Mosaic · LEGO · Glitch · Pixel Sort · Chroma · Bloom · Slit-Scan)는 새로 추가해도 **Luma Range 마스크**로 시작합니다. 어두운 실루엣은 원본 그대로 두고 밝은 하이라이트에만 이펙트가 얹혀 훨씬 정리된 화면이 나옵니다(Disco 기본값 `Luma Min 0.30 · Luma Max 1.00 · Feather 0.10`). 색보정·톤 대체(노출·레벨·색상·그레이딩·듀오톤·임계값·열화상)와 전체 프레임 질감(크롬·유리·만화경·CRT·블렌드·피드백)은 `Off (Full)`이 자연스러워 기본값을 그대로 둡니다. 한 장면만 다르게 보고 싶으면 Effect Mask에서 `Off (Full)`로 바꾸면 됩니다.
@@ -91,7 +91,7 @@ npm run dev        # http://localhost:5183
 
 ### Flow 뷰와 노드 카드
 
-Nodes 팔레트도 Effects와 같은 4:3 카드 그리드를 쓰며, 카드를 클릭하거나 빈 캔버스에 끌어다 놓으면 노드가 생깁니다. 선 위에 드롭하거나 선의 `+`를 누르면 그 위치에 삽입되고, 노드 카드의 Options에서 Effect Mask와 LFO 연결을 편집합니다. 노드마다 적용 후·적용 전 미리보기를 번갈아 볼 수 있고, `\`로 콤팩트 레일(72px)로 접으면 캔버스를 더 넓게 씁니다.
+Nodes 팔레트도 Effects와 같은 4:3 카드 그리드를 쓰며, 카드를 더블클릭하거나 빈 캔버스에 끌어다 놓으면 노드가 생깁니다. 선 위에 드롭하거나 선의 `+`를 누르면 그 위치에 삽입되고, 노드 카드의 Options에서 Effect Mask와 LFO 연결을 편집합니다. 노드마다 적용 후·적용 전 미리보기를 번갈아 볼 수 있고, `\`로 콤팩트 레일(72px)로 접으면 캔버스를 더 넓게 씁니다.
 
 <p align="center"><img src="docs/screenshots/flow.webp" width="860" alt="Flow 뷰 — Hypnotic 소스 위에 Afterglow·Grid Stretch·Swiss Typo·TrackingHUD 노드가 이어지고 왼쪽 Nodes 팔레트에 4:3 카드가 보이는 화면"></p>
 
@@ -124,7 +124,7 @@ Nodes 팔레트도 Effects와 같은 4:3 카드 그리드를 쓰며, 카드를 �
 
 | 키 | 동작 |
 | --- | --- |
-| `Space` | 누르는 동안 원본 보기 (상단 분할 비교 버튼으로 Before / After 경계 조절, Flow에서는 누른 채 드래그 = 캔버스 팬) |
+| `Space` | 누르는 동안 원본 보기 (상단 분할 비교 버튼으로 Before / After 경계 조절, Flow에서는 Space + 좌클릭 드래그 또는 휠 버튼 드래그로 팬) |
 | `K` | 재생 / 정지 |
 | `I` | Inspire — 샘플 미디어와 룩 함께 바꾸기 |
 | `S` / `Shift+S` | Shuffle — 켜진 효과 설정 섞기 (한 번에 Undo) |
@@ -137,6 +137,7 @@ Nodes 팔레트도 Effects와 같은 4:3 카드 그리드를 쓰며, 카드를 �
 | `1` / `2` / `3` / `4` | Studio / Flow / MCP / 미디어 |
 | `←` / `→` | 1프레임 뒤로 / 앞으로 (Export FPS 기준) |
 | `Shift + ←` / `Shift + →` | 5프레임 뒤로 / 앞으로 |
+| 좌클릭 드래그 | Flow 빈 곳에서 박스 선택, 선택한 노드 위에서 함께 이동. Shift + 드래그로 선택 추가, Shift + 클릭으로 개별 선택 전환 |
 | `Tab` | Flow에서 Graph Only → Split View → Backdrop |
 | `R` / `F` / `0` | Flow에서 Auto Arrange / 전체 그래프 맞춤 / 100% 줌 리셋 |
 | `Ctrl/⌘+D` / `Delete` | Flow 노드 복제 / 선택한 노드·브랜치 삭제 |

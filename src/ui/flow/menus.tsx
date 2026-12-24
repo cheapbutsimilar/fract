@@ -42,6 +42,7 @@ export function addNodeItems(pos: NodePos, env: MenuEnv): MenuItem[] {
       items: g.entries.map((e) => ({
         key: `add:${e.key}`,
         label: e.label,
+        doubleClick: true,
         onSelect: () => env.select(addNodeAt(e.spec, pos)),
       })),
     })),

@@ -44,6 +44,7 @@ export function NodeFrame({
       ref={ref}
       data-node-id={id}
       data-node-kind={kind}
+      data-selected={selected || undefined}
       data-x={x}
       data-y={y}
       className="absolute left-0 top-0"
