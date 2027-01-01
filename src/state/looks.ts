@@ -358,6 +358,20 @@ export const LOOKS: LookSpec[] = [
       { shader: 'bloom', p: { threshold: 0.62, intensity: 0.9, halo: 0.5, tintAmt: 0.1 }, c: { tint: '#cfe8ff' } },
     ],
   },
+  {
+    id: 'resonance-pentone',
+    name: 'Resonance Pentone',
+    cat: 'color',
+    tags: ['pentone', 'toner', 'radial blur', 'echo', 'posterize', 'grain', 'indigo', 'ivory', '펜톤', '방사형', '잔상', '인디고', '아이보리'],
+    nodes: [
+      {
+        shader: 'pentone',
+        mix: 1,
+        p: { radial: 0.26, repeats: 3, spacing: 0.1, vary: 0.25, levels: 5, mode: 0, blend: 0.12, grainType: 0, grain: 0.42, grainSize: 2.5 },
+        c: { shadows: '#0d0b2e', darktones: '#2a2580', midtones: '#5a55c9', brights: '#b9b0d8', highlights: '#fbf3df' },
+      },
+    ],
+  },
 
   // ── Print · 글리프·망점·디더 ────────────────────────────────────────
   {

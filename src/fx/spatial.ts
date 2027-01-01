@@ -27,7 +27,7 @@ export const overlay = adjustment({
   if (u_fit == 3.0) uv = mirrorB(uv);
   if (all(equal(clamp(uv, 0.0, 1.0), uv))) {
     vec4 layer = texture(u_media, uv);
-    c = mix(base, blendB(base, layer.rgb), layer.a * u_opacity);
+    c = mix(base, blendB(base, layer.rgb, u_mode), layer.a * u_opacity);
   }
 `, `uniform sampler2D u_media;
 uniform float u_mediaAspect;
