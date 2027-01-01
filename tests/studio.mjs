@@ -375,7 +375,7 @@ try {
       const p = defaultShader(k).p;
       if (p.fxMask !== 1 || p.fxMax !== 1 || !(p.fxMin >= 0.1 && p.fxMin <= 0.4)) throw Error('mask ' + k + ' ' + p.fxMin);
     }
-    for (const k of ['exposure', 'levels', 'hueSat', 'grade', 'duotone', 'threshold', 'thermal', 'acid', 'crt', 'transform', 'blurGrain', 'feedback', 'displace', 'blend', 'overlay', 'kaleido', 'sketch', 'chrome', 'mosh', 'rim', 'shadow', 'dualbit', 'glass']) {
+    for (const k of ['exposure', 'levels', 'hueSat', 'grade', 'duotone', 'pentone', 'threshold', 'thermal', 'acid', 'crt', 'transform', 'blurGrain', 'feedback', 'displace', 'blend', 'overlay', 'kaleido', 'sketch', 'chrome', 'mosh', 'rim', 'shadow', 'dualbit', 'glass']) {
       if (defaultShader(k).p.fxMask) throw Error('mask should be off ' + k);
     }
     const disco = defaultShader('disco').p;

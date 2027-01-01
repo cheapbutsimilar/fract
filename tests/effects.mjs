@@ -29,7 +29,7 @@ try {
     const { buildLook, LOOKS } = await import('/src/state/presets.ts');
     const { SHADER_DEFS } = await import('/src/state/shaderDefs.ts');
     const { magpieLayout, magpieUnit } = await import('/src/fx/magpie.ts');
-    const kinds = ['magpie', 'afterglow', 'slipstream', 'codeveil', 'opaline', 'tremor', 'risograph', 'linocut', 'slitscan', 'specimen'];
+    const kinds = ['magpie', 'afterglow', 'slipstream', 'codeveil', 'opaline', 'tremor', 'risograph', 'linocut', 'slitscan', 'specimen', 'pentone'];
     const r = new Renderer(document.createElement('canvas'), { preserve: !benchmark });
     const img = new Image();
     img.src = '/samples/05-bokeh-bloom.jpg';
@@ -103,6 +103,11 @@ try {
         controls++;
       }
       const def = SHADER_DEFS[kind];
+      // 트림 링은 기본으로 꺼져 있다. 링 설정은 켠 상태에서 비교한다.
+      if (kind === 'pentone') {
+        if (shader.p.ring) throw Error('Trim Ring 기본값이 꺼짐이 아님');
+        shader.p.ring = 1;
+      }
       for (const { key, options, min, max } of def.params) {
         // 계측선 굵기는 1px 보다 가는 구간에서도 값마다 달라야 한다(작은 프리뷰).
         const range = key === 'weight' ? [0.5, 1, 1.5, 2, 2.5, 5] : [min, max];
@@ -112,6 +117,27 @@ try {
       if (kind === 'risograph') shader.p.inks = 1;
       for (const { key } of def.colors) check(shader.c, key, ['#ff00ff', '#00ff00']);
       if (kind === 'risograph') shader.p.inks = inks;
+      if (kind === 'pentone') shader.p.ring = 0;
+    }
+    // Pentone: 블러·합성·입자를 끄면 팔레트 다섯 색만 남는다. Hard Mix 는 채널마다 0 아니면 255 다.
+    {
+      const colors = (spec) => {
+        const doc = buildLook({ nodes: [{ mix: 1, ...spec }] });
+        doc.autoBalance = false;
+        const data = pixels(doc);
+        const seen = new Set();
+        for (let i = 0; i < data.length; i += 4) seen.add('#' + [...data.subarray(i, i + 3)].map(v => v.toString(16).padStart(2, '0')).join(''));
+        return [...seen].sort();
+      };
+      const flat = { radial: 0, repeats: 0, levels: 5, blend: 0, grain: 0 };
+      const palette = SHADER_DEFS.pentone.colors.slice(0, 5).map(c => c.def).sort();
+      const steps = colors({ shader: 'pentone', p: flat });
+      if (steps.join() !== palette.join()) throw Error('Pentone 5스톱 오류 ' + steps);
+      const hard = [
+        colors({ shader: 'pentone', p: { ...flat, mode: 1, blend: 1 } }),
+        colors({ shader: 'blend', p: { layer: 4, mode: 10, opacity: 1, pulse: 0 } }),
+      ];
+      for (const seen of hard) if (seen.length < 2 || !seen.every(c => /^#(00|ff){3}$/.test(c))) throw Error('Hard Mix 오류 ' + seen.slice(0, 8));
     }
     // Magpie 연결선: 상자·원본 지점과 같은 배치로 그리고, 모양과 상관없이 상자를 덮지 않는다.
     source(480);
@@ -301,7 +327,7 @@ try {
       writeFileSync(join(dir, kind + '.webp'), Buffer.from(url.split(',')[1], 'base64'));
     }
   }
-  console.log('WebGL2 효과 10종 · 슬릿 시간 지연 · 열점 추적 · Magpie 연결선 5×4 · Mix · 파라미터 ' + result.controls + '개 픽셀 검사 통과');
+  console.log('WebGL2 효과 11종 · 슬릿 시간 지연 · 열점 추적 · Pentone 5스톱 · Hard Mix · Magpie 연결선 5×4 · Mix · 파라미터 ' + result.controls + '개 픽셀 검사 통과');
 } finally {
   await browser?.close();
   await server.close();

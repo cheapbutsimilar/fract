@@ -29,6 +29,7 @@ import { risograph } from './risograph';
 import { linocut } from './linocut';
 import { slitscan } from './slitscan';
 import { specimen } from './specimen';
+import { pentone } from './pentone';
 
 export const EXT_FX: Record<ExtShaderKind, FxModule> = {
   ascii,
@@ -49,7 +50,7 @@ export const EXT_FX: Record<ExtShaderKind, FxModule> = {
   disco,
   exposure, levels, hueSat, grade, overlay, transform, blurGrain, feedback, displace,
   magpie, afterglow, slipstream, codeveil, opaline, tremor, risograph, linocut,
-  slitscan, specimen,
+  slitscan, specimen, pentone,
 };
 
 export const EXT_ORDER = Object.keys(EXT_FX) as ExtShaderKind[];

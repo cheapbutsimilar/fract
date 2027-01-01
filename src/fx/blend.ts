@@ -1,23 +1,24 @@
 // Blend / Mix — 현재 체인 이미지 위에 두 번째 레이어(원본·이전 프레임·단색·반전·미러)를
-// 10가지 블렌드 모드로 합성. 마스크(루마 키·원형·직선 와이프)로 영역을 나눠 비교할 수 있다.
+// 11가지 블렌드 모드로 합성. 마스크(루마 키·원형·직선 와이프)로 영역을 나눠 비교할 수 있다.
 import { FX } from '../engine/glsl';
 import { col, f, sel, type FxModule } from './params';
 import { LIB_B } from './libB';
 
-export const BLEND = `vec3 blendB(vec3 b, vec3 l) {
-  if (u_mode < 0.5) return l;                                               // Normal
-  if (u_mode < 1.5) return b * l;                                           // Multiply
-  if (u_mode < 2.5) return 1.0 - (1.0 - b) * (1.0 - l);                     // Screen
-  if (u_mode < 3.5) {                                                       // Overlay
+export const BLEND = `vec3 blendB(vec3 b, vec3 l, float mode) {
+  if (mode < 0.5) return l;                                                // Normal
+  if (mode < 1.5) return b * l;                                            // Multiply
+  if (mode < 2.5) return 1.0 - (1.0 - b) * (1.0 - l);                      // Screen
+  if (mode < 3.5) {                                                        // Overlay
     vec3 lo = 2.0 * b * l, hi = 1.0 - 2.0 * (1.0 - b) * (1.0 - l);
     return mix(lo, hi, step(0.5, b));
   }
-  if (u_mode < 4.5) return (1.0 - 2.0 * l) * b * b + 2.0 * l * b;          // Soft Light
-  if (u_mode < 5.5) return abs(b - l);                                      // Difference
-  if (u_mode < 6.5) return min(b + l, 1.0);                                 // Add
-  if (u_mode < 7.5) return max(b - l, 0.0);                                 // Subtract
-  if (u_mode < 8.5) return setLumB(setSatB(l, satB(b)), luma(b));           // Hue
-  return setLumB(l, luma(b));                                               // Color
+  if (mode < 4.5) return (1.0 - 2.0 * l) * b * b + 2.0 * l * b;            // Soft Light
+  if (mode < 5.5) return abs(b - l);                                       // Difference
+  if (mode < 6.5) return min(b + l, 1.0);                                  // Add
+  if (mode < 7.5) return max(b - l, 0.0);                                  // Subtract
+  if (mode < 8.5) return setLumB(setSatB(l, satB(b)), luma(b));            // Hue
+  if (mode < 9.5) return setLumB(l, luma(b));                              // Color
+  return step(vec3(0.999), b + l);                                         // Hard Mix (8비트 반올림 여유)
 }`;
 
 const MAIN = `${FX}${LIB_B}
@@ -87,7 +88,7 @@ void main() {
   if (u_invert > 0.5) m = 1.0 - m;
 
   float op = clamp(u_opacity * (1.0 + u_pulse * (u_bass * 0.8 + u_react * 0.4)), 0.0, 1.0);
-  vec3 col = mix(base, clamp(blendB(base, lay), 0.0, 1.0), m * op * la);
+  vec3 col = mix(base, clamp(blendB(base, lay, u_mode), 0.0, 1.0), m * op * la);
   col = mix(col, vec3(1.0), edge * u_divider);
   o = vec4(mix(base, col, u_mix), 1.0);
 }`;
@@ -100,7 +101,7 @@ export const blend: FxModule = {
     cat: 'composite',
     params: [
       sel('layer', 'Layer', ['Original Source', 'Previous Frame', 'Solid Color', 'Luma Inverted', 'Mirrored Self'], 4),
-      sel('mode', 'Blend Mode', ['Normal', 'Multiply', 'Screen', 'Overlay', 'Soft Light', 'Difference', 'Add', 'Subtract', 'Hue', 'Color'], 2),
+      sel('mode', 'Blend Mode', ['Normal', 'Multiply', 'Screen', 'Overlay', 'Soft Light', 'Difference', 'Add', 'Subtract', 'Hue', 'Color', 'Hard Mix'], 2),
       f('opacity', 'Opacity', 0, 1, 0.8),
       sel('maskMode', 'Mask', ['None', 'Luma Key', 'Radial', 'Linear Wipe']),
       sel('invert', 'Invert Mask', ['Off', 'On']),

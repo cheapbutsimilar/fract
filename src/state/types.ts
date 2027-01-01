@@ -39,7 +39,8 @@ export type ExtShaderKind =
   | 'risograph'
   | 'linocut'
   | 'slitscan'
-  | 'specimen';
+  | 'specimen'
+  | 'pentone';
 
 export type ShaderKind = CoreShaderKind | ExtShaderKind;
 

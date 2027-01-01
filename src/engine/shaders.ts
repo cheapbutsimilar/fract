@@ -34,7 +34,7 @@ ${BLEND}
 void main() {
   vec3 base = texture(u_tex, v_uv).rgb;
   vec3 layer = texture(u_src, v_uv).rgb;
-  o = vec4(mix(base, blendB(base, layer), u_opacity), 1.0);
+  o = vec4(mix(base, blendB(base, layer, u_mode), u_opacity), 1.0);
 }`;
 
 export const FS_PRESENT = `${HEAD}
