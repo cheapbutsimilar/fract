@@ -51,7 +51,8 @@ export const pentone = adjustment({
   c = pentoneRamp(tone);
 
   // 03 — 2 = Screen, 10 = Hard Mix (blend.ts 의 모드 번호)
-  c = mix(c, blendB(base, c, u_mode < 0.5 ? 2.0 : 10.0), u_blend);
+  // 모드는 상수로 넘긴다. 삼항식으로 넘기면 Windows(ANGLE D3D11)의 HLSL 컴파일러가 내부 오류로 죽는다.
+  c = mix(c, u_mode < 0.5 ? blendB(base, c, 2.0) : blendB(base, c, 10.0), u_blend);
 
   // 04
   if (u_ring > 0.5) for (int i = 0; i < 3; ++i) c = mix(c, u_ringColor, trimRing(float(i)));
